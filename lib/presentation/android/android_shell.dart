@@ -3,9 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/database/database_provider.dart';
 import '../../domain/services/alerts_service.dart';
+import 'alerts/android_alerts_screen.dart';
+import 'cleaning/android_cleaning_screen.dart';
 import 'dashboard/android_dashboard_screen.dart';
+import 'industrial/android_industrial_screen.dart';
+import 'inventory/android_inventory_screen.dart';
 import 'production/android_fornada_screen.dart';
 import 'production/android_perda_screen.dart';
+import 'production/android_venda_screen.dart';
 
 class AndroidShell extends ConsumerStatefulWidget {
   const AndroidShell({super.key});
@@ -19,6 +24,10 @@ class _AndroidShellState extends ConsumerState<AndroidShell> {
 
   static const _titles = ['Padaria 511', 'Fornada', 'Perda', 'Inventário', 'Mais Módulos'];
 
+  void _openPage(Widget page) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  }
+
   @override
   Widget build(BuildContext context) {
     final bootstrapAsync = ref.watch(appBootstrapProvider);
@@ -31,15 +40,14 @@ class _AndroidShellState extends ConsumerState<AndroidShell> {
         title: Text(_titles[_tabIndex], style: const TextStyle(fontWeight: FontWeight.w700)),
         actions: [
           if (liveAlertsCount > 0)
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: Center(
-                child: Badge(
-                  label: Text('$liveAlertsCount'),
-                  backgroundColor: Colors.white,
-                  textColor: AppColors.diaRed,
-                  child: const Icon(Icons.notifications_active_outlined),
-                ),
+            IconButton(
+              tooltip: 'Ver Alertas',
+              onPressed: () => _openPage(const AndroidAlertsScreen()),
+              icon: Badge(
+                label: Text('$liveAlertsCount'),
+                backgroundColor: Colors.white,
+                textColor: AppColors.diaRed,
+                child: const Icon(Icons.notifications_active_outlined),
               ),
             ),
         ],
@@ -54,9 +62,13 @@ class _AndroidShellState extends ConsumerState<AndroidShell> {
             ),
           1 => const AndroidFornadaScreen(),
           2 => const AndroidPerdaScreen(),
-          3 => const _Phase2BPlaceholder(label: 'Inventário Mobile (+ PDFs Corporativo e Equipe)'),
-          _ => const _Phase2BPlaceholder(
-              label: 'Venda • Pães Industriais • Limpeza POP-14 • Alertas',
+          3 => const AndroidInventoryScreen(),
+          _ => _AndroidMoreMenu(
+              liveAlertsCount: liveAlertsCount,
+              onOpenVenda: () => _openPage(const AndroidVendaScreen()),
+              onOpenIndustrial: () => _openPage(const AndroidIndustrialScreen()),
+              onOpenCleaning: () => _openPage(const AndroidCleaningScreen()),
+              onOpenAlerts: () => _openPage(const AndroidAlertsScreen()),
             ),
         },
       ),
@@ -98,20 +110,78 @@ class _AndroidShellState extends ConsumerState<AndroidShell> {
   }
 }
 
-class _Phase2BPlaceholder extends StatelessWidget {
-  final String label;
-  const _Phase2BPlaceholder({required this.label});
+class _AndroidMoreMenu extends StatelessWidget {
+  final int liveAlertsCount;
+  final VoidCallback onOpenVenda;
+  final VoidCallback onOpenIndustrial;
+  final VoidCallback onOpenCleaning;
+  final VoidCallback onOpenAlerts;
+
+  const _AndroidMoreMenu({
+    required this.liveAlertsCount,
+    required this.onOpenVenda,
+    required this.onOpenIndustrial,
+    required this.onOpenCleaning,
+    required this.onOpenAlerts,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Text(
-          '$label\n\nSerá conectado na próxima etapa (Fase 2B).',
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.textSecondary),
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        _menuTile(
+          icon: Icons.point_of_sale_outlined,
+          color: AppColors.success,
+          title: 'Venda (Calculada)',
+          subtitle: 'Cálculo automático Fornada − Perda por dia',
+          onTap: onOpenVenda,
         ),
+        _menuTile(
+          icon: Icons.bakery_dining_outlined,
+          color: AppColors.warning,
+          title: 'Pães Industriais (DV)',
+          subtitle: 'Controle de prateleira, Preço Reduzido e Retirada',
+          onTap: onOpenIndustrial,
+        ),
+        _menuTile(
+          icon: Icons.cleaning_services_outlined,
+          color: AppColors.info,
+          title: 'Limpeza (POP-14)',
+          subtitle: 'Diária, Semanal, Quinzenal, Mensal + PDF Auditoria',
+          onTap: onOpenCleaning,
+        ),
+        _menuTile(
+          icon: Icons.notifications_active_outlined,
+          color: AppColors.diaRed,
+          title: 'Alertas & Pipeline de Pedidos',
+          subtitle: liveAlertsCount > 0
+              ? '$liveAlertsCount alerta(s) ativo(s) • Aviso, Pedido e Resolvidos'
+              : 'Tudo sob controle • Pipeline e Resolvidos',
+          onTap: onOpenAlerts,
+        ),
+      ],
+    );
+  }
+
+  Widget _menuTile({
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: color.withValues(alpha: 0.14),
+          child: Icon(icon, color: color),
+        ),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+        subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: onTap,
       ),
     );
   }
