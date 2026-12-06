@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../data/database/database_provider.dart';
 import '../../domain/services/alerts_service.dart';
 import 'alerts/alerts_screen.dart';
+import 'analytics/analytics_screen.dart';
 import 'cleaning/cleaning_screen.dart';
 import 'dashboard/dashboard_screen.dart';
 import 'industrial/industrial_breads_screen.dart';
@@ -335,6 +336,7 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
                         5 => const IndustrialBreadsScreen(),
                         6 => const CleaningScreen(),
                         7 => AlertsScreen(onNavigate: _navigateTo),
+                        8 => const AnalyticsScreen(),
                         _ => _ModulePlaceholder(item: currentNav),
                       },
                     ),
@@ -370,7 +372,7 @@ class _ModulePlaceholder extends StatelessWidget {
               Text(item.subtitle, style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: 16),
               const Text(
-                'Será implementado na Fase 1C (Análises, Planejador, Leitor e Configurações)',
+                'Será implementado nos próximos módulos da Fase 1C',
                 style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
               ),
             ],
