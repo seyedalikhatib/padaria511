@@ -4,7 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import '../../core/theme/app_theme.dart';
 import '../../data/database/database_provider.dart';
+import '../../domain/services/alerts_service.dart';
+import 'alerts/alerts_screen.dart';
 import 'cleaning/cleaning_screen.dart';
+import 'dashboard/dashboard_screen.dart';
 import 'industrial/industrial_breads_screen.dart';
 import 'inventory/inventory_screen.dart';
 import 'production/fornada_screen.dart';
@@ -81,9 +84,15 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
     }
   }
 
+  void _navigateTo(int index) {
+    if (index < 0 || index >= _navItems.length) return;
+    setState(() => _selectedIndex = index);
+  }
+
   @override
   Widget build(BuildContext context) {
     final bootstrapAsync = ref.watch(appBootstrapProvider);
+    final liveAlertsCount = ref.watch(liveAlertsProvider).valueOrNull?.length ?? 0;
     final currentNav = _navItems[_selectedIndex];
 
     return Scaffold(
@@ -179,13 +188,15 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
                       itemBuilder: (context, index) {
                         final item = _navItems[index];
                         final selected = index == _selectedIndex;
+                        final showBadge = index == 7 && liveAlertsCount > 0;
+
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 2),
                           child: Tooltip(
                             message: _sidebarCollapsed ? item.label : '',
                             child: InkWell(
                               borderRadius: BorderRadius.circular(8),
-                              onTap: () => setState(() => _selectedIndex = index),
+                              onTap: () => _navigateTo(index),
                               child: Container(
                                 height: 42,
                                 padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -195,10 +206,16 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
                                 ),
                                 child: Row(
                                   children: [
-                                    Icon(
-                                      item.icon,
-                                      size: 20,
-                                      color: selected ? Colors.white : AppColors.sidebarMuted,
+                                    Badge(
+                                      isLabelVisible: _sidebarCollapsed && showBadge,
+                                      label: Text('$liveAlertsCount'),
+                                      backgroundColor: selected ? Colors.white : AppColors.diaRed,
+                                      textColor: selected ? AppColors.diaRed : Colors.white,
+                                      child: Icon(
+                                        item.icon,
+                                        size: 20,
+                                        color: selected ? Colors.white : AppColors.sidebarMuted,
+                                      ),
                                     ),
                                     if (!_sidebarCollapsed) ...[
                                       const SizedBox(width: 12),
@@ -213,6 +230,22 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
+                                      if (showBadge)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: selected ? Colors.white : AppColors.diaRed,
+                                            borderRadius: BorderRadius.circular(10),
+                                          ),
+                                          child: Text(
+                                            '$liveAlertsCount',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w800,
+                                              color: selected ? AppColors.diaRed : Colors.white,
+                                            ),
+                                          ),
+                                        ),
                                     ],
                                   ],
                                 ),
@@ -291,13 +324,17 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
                     child: Padding(
                       padding: const EdgeInsets.all(24),
                       child: switch (_selectedIndex) {
-                        0 => _Phase1ASummaryView(itemFilePath: itemFilePath),
+                        0 => DashboardScreen(
+                            itemFilePath: itemFilePath,
+                            onNavigate: _navigateTo,
+                          ),
                         1 => const FornadaScreen(),
                         2 => const PerdaScreen(),
                         3 => const VendaScreen(),
                         4 => const InventoryScreen(),
                         5 => const IndustrialBreadsScreen(),
                         6 => const CleaningScreen(),
+                        7 => AlertsScreen(onNavigate: _navigateTo),
                         _ => _ModulePlaceholder(item: currentNav),
                       },
                     ),
@@ -306,151 +343,6 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Phase1ASummaryView extends ConsumerWidget {
-  final String itemFilePath;
-
-  const _Phase1ASummaryView({required this.itemFilePath});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final summaryAsync = ref.watch(catalogSummaryProvider);
-
-    return summaryAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Text('Erro: $e'),
-      data: (stats) => ListView(
-        children: [
-          Wrap(
-            spacing: 16,
-            runSpacing: 16,
-            children: [
-              _StatCard(
-                title: 'Produtos no Catálogo',
-                value: '${stats['productsTotal']}',
-                detail: '${stats['productsActive']} ativos • ${(stats['productsTotal']! - stats['productsActive']!)} inativos',
-                color: AppColors.diaRed,
-                bgColor: AppColors.diaRedSoft,
-                icon: Icons.bakery_dining,
-              ),
-              _StatCard(
-                title: 'Consumíveis & Químicos',
-                value: '${stats['consumables']}',
-                detail: 'Embalagens, Preparo, Higienização e Sanitização',
-                color: AppColors.info,
-                bgColor: AppColors.infoSoft,
-                icon: Icons.inventory_2,
-              ),
-              _StatCard(
-                title: 'Tarefas POP-14',
-                value: '${stats['cleaningTasks']}',
-                detail: 'Diária, Semanal, Quinzenal e Mensal',
-                color: AppColors.success,
-                bgColor: AppColors.successSoft,
-                icon: Icons.cleaning_services,
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.check_circle, color: AppColors.success, size: 20),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Núcleo e Banco SQLite prontos',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Arquivo editável sincronizado em 2 vias:',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 4),
-                  SelectableText(
-                    itemFilePath,
-                    style: const TextStyle(
-                      fontFamily: 'Consolas',
-                      fontSize: 13,
-                      color: AppColors.textPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatCard extends StatelessWidget {
-  final String title;
-  final String value;
-  final String detail;
-  final Color color;
-  final Color bgColor;
-  final IconData icon;
-
-  const _StatCard({
-    required this.title,
-    required this.value,
-    required this.detail,
-    required this.color,
-    required this.bgColor,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 280,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Row(
-            children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: bgColor,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, color: color, size: 24),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: Theme.of(context).textTheme.bodySmall),
-                    const SizedBox(height: 2),
-                    Text(
-                      value,
-                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: color),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(detail, style: Theme.of(context).textTheme.bodySmall),
-                  ],
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );
@@ -478,7 +370,7 @@ class _ModulePlaceholder extends StatelessWidget {
               Text(item.subtitle, style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: 16),
               const Text(
-                'Será implementado na próxima etapa',
+                'Será implementado na Fase 1C (Análises, Planejador, Leitor e Configurações)',
                 style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
               ),
             ],

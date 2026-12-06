@@ -6623,6 +6623,28 @@ class $StockAlertsTable extends StockAlerts
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _resolutionReasonMeta = const VerificationMeta(
+    'resolutionReason',
+  );
+  @override
+  late final GeneratedColumn<String> resolutionReason = GeneratedColumn<String>(
+    'resolution_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _resolvedAtMeta = const VerificationMeta(
+    'resolvedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> resolvedAt = GeneratedColumn<DateTime>(
+    'resolved_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -6643,6 +6665,8 @@ class $StockAlertsTable extends StockAlerts
     status,
     daysRemainingEst,
     message,
+    resolutionReason,
+    resolvedAt,
     updatedAt,
   ];
   @override
@@ -6701,6 +6725,21 @@ class $StockAlertsTable extends StockAlerts
     } else if (isInserting) {
       context.missing(_messageMeta);
     }
+    if (data.containsKey('resolution_reason')) {
+      context.handle(
+        _resolutionReasonMeta,
+        resolutionReason.isAcceptableOrUnknown(
+          data['resolution_reason']!,
+          _resolutionReasonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('resolved_at')) {
+      context.handle(
+        _resolvedAtMeta,
+        resolvedAt.isAcceptableOrUnknown(data['resolved_at']!, _resolvedAtMeta),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -6740,6 +6779,14 @@ class $StockAlertsTable extends StockAlerts
         DriftSqlType.string,
         data['${effectivePrefix}message'],
       )!,
+      resolutionReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}resolution_reason'],
+      ),
+      resolvedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}resolved_at'],
+      ),
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -6760,6 +6807,8 @@ class StockAlert extends DataClass implements Insertable<StockAlert> {
   final String status;
   final double? daysRemainingEst;
   final String message;
+  final String? resolutionReason;
+  final DateTime? resolvedAt;
   final DateTime updatedAt;
   const StockAlert({
     required this.id,
@@ -6768,6 +6817,8 @@ class StockAlert extends DataClass implements Insertable<StockAlert> {
     required this.status,
     this.daysRemainingEst,
     required this.message,
+    this.resolutionReason,
+    this.resolvedAt,
     required this.updatedAt,
   });
   @override
@@ -6781,6 +6832,12 @@ class StockAlert extends DataClass implements Insertable<StockAlert> {
       map['days_remaining_est'] = Variable<double>(daysRemainingEst);
     }
     map['message'] = Variable<String>(message);
+    if (!nullToAbsent || resolutionReason != null) {
+      map['resolution_reason'] = Variable<String>(resolutionReason);
+    }
+    if (!nullToAbsent || resolvedAt != null) {
+      map['resolved_at'] = Variable<DateTime>(resolvedAt);
+    }
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
   }
@@ -6795,6 +6852,12 @@ class StockAlert extends DataClass implements Insertable<StockAlert> {
           ? const Value.absent()
           : Value(daysRemainingEst),
       message: Value(message),
+      resolutionReason: resolutionReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(resolutionReason),
+      resolvedAt: resolvedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(resolvedAt),
       updatedAt: Value(updatedAt),
     );
   }
@@ -6811,6 +6874,8 @@ class StockAlert extends DataClass implements Insertable<StockAlert> {
       status: serializer.fromJson<String>(json['status']),
       daysRemainingEst: serializer.fromJson<double?>(json['daysRemainingEst']),
       message: serializer.fromJson<String>(json['message']),
+      resolutionReason: serializer.fromJson<String?>(json['resolutionReason']),
+      resolvedAt: serializer.fromJson<DateTime?>(json['resolvedAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
   }
@@ -6824,6 +6889,8 @@ class StockAlert extends DataClass implements Insertable<StockAlert> {
       'status': serializer.toJson<String>(status),
       'daysRemainingEst': serializer.toJson<double?>(daysRemainingEst),
       'message': serializer.toJson<String>(message),
+      'resolutionReason': serializer.toJson<String?>(resolutionReason),
+      'resolvedAt': serializer.toJson<DateTime?>(resolvedAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
@@ -6835,6 +6902,8 @@ class StockAlert extends DataClass implements Insertable<StockAlert> {
     String? status,
     Value<double?> daysRemainingEst = const Value.absent(),
     String? message,
+    Value<String?> resolutionReason = const Value.absent(),
+    Value<DateTime?> resolvedAt = const Value.absent(),
     DateTime? updatedAt,
   }) => StockAlert(
     id: id ?? this.id,
@@ -6845,6 +6914,10 @@ class StockAlert extends DataClass implements Insertable<StockAlert> {
         ? daysRemainingEst.value
         : this.daysRemainingEst,
     message: message ?? this.message,
+    resolutionReason: resolutionReason.present
+        ? resolutionReason.value
+        : this.resolutionReason,
+    resolvedAt: resolvedAt.present ? resolvedAt.value : this.resolvedAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
   StockAlert copyWithCompanion(StockAlertsCompanion data) {
@@ -6857,6 +6930,12 @@ class StockAlert extends DataClass implements Insertable<StockAlert> {
           ? data.daysRemainingEst.value
           : this.daysRemainingEst,
       message: data.message.present ? data.message.value : this.message,
+      resolutionReason: data.resolutionReason.present
+          ? data.resolutionReason.value
+          : this.resolutionReason,
+      resolvedAt: data.resolvedAt.present
+          ? data.resolvedAt.value
+          : this.resolvedAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
@@ -6870,6 +6949,8 @@ class StockAlert extends DataClass implements Insertable<StockAlert> {
           ..write('status: $status, ')
           ..write('daysRemainingEst: $daysRemainingEst, ')
           ..write('message: $message, ')
+          ..write('resolutionReason: $resolutionReason, ')
+          ..write('resolvedAt: $resolvedAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
@@ -6883,6 +6964,8 @@ class StockAlert extends DataClass implements Insertable<StockAlert> {
     status,
     daysRemainingEst,
     message,
+    resolutionReason,
+    resolvedAt,
     updatedAt,
   );
   @override
@@ -6895,6 +6978,8 @@ class StockAlert extends DataClass implements Insertable<StockAlert> {
           other.status == this.status &&
           other.daysRemainingEst == this.daysRemainingEst &&
           other.message == this.message &&
+          other.resolutionReason == this.resolutionReason &&
+          other.resolvedAt == this.resolvedAt &&
           other.updatedAt == this.updatedAt);
 }
 
@@ -6905,6 +6990,8 @@ class StockAlertsCompanion extends UpdateCompanion<StockAlert> {
   final Value<String> status;
   final Value<double?> daysRemainingEst;
   final Value<String> message;
+  final Value<String?> resolutionReason;
+  final Value<DateTime?> resolvedAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
   const StockAlertsCompanion({
@@ -6914,6 +7001,8 @@ class StockAlertsCompanion extends UpdateCompanion<StockAlert> {
     this.status = const Value.absent(),
     this.daysRemainingEst = const Value.absent(),
     this.message = const Value.absent(),
+    this.resolutionReason = const Value.absent(),
+    this.resolvedAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -6924,6 +7013,8 @@ class StockAlertsCompanion extends UpdateCompanion<StockAlert> {
     this.status = const Value.absent(),
     this.daysRemainingEst = const Value.absent(),
     required String message,
+    this.resolutionReason = const Value.absent(),
+    this.resolvedAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -6937,6 +7028,8 @@ class StockAlertsCompanion extends UpdateCompanion<StockAlert> {
     Expression<String>? status,
     Expression<double>? daysRemainingEst,
     Expression<String>? message,
+    Expression<String>? resolutionReason,
+    Expression<DateTime>? resolvedAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
   }) {
@@ -6947,6 +7040,8 @@ class StockAlertsCompanion extends UpdateCompanion<StockAlert> {
       if (status != null) 'status': status,
       if (daysRemainingEst != null) 'days_remaining_est': daysRemainingEst,
       if (message != null) 'message': message,
+      if (resolutionReason != null) 'resolution_reason': resolutionReason,
+      if (resolvedAt != null) 'resolved_at': resolvedAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -6959,6 +7054,8 @@ class StockAlertsCompanion extends UpdateCompanion<StockAlert> {
     Value<String>? status,
     Value<double?>? daysRemainingEst,
     Value<String>? message,
+    Value<String?>? resolutionReason,
+    Value<DateTime?>? resolvedAt,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
   }) {
@@ -6969,6 +7066,8 @@ class StockAlertsCompanion extends UpdateCompanion<StockAlert> {
       status: status ?? this.status,
       daysRemainingEst: daysRemainingEst ?? this.daysRemainingEst,
       message: message ?? this.message,
+      resolutionReason: resolutionReason ?? this.resolutionReason,
+      resolvedAt: resolvedAt ?? this.resolvedAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
     );
@@ -6995,6 +7094,12 @@ class StockAlertsCompanion extends UpdateCompanion<StockAlert> {
     if (message.present) {
       map['message'] = Variable<String>(message.value);
     }
+    if (resolutionReason.present) {
+      map['resolution_reason'] = Variable<String>(resolutionReason.value);
+    }
+    if (resolvedAt.present) {
+      map['resolved_at'] = Variable<DateTime>(resolvedAt.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -7013,6 +7118,8 @@ class StockAlertsCompanion extends UpdateCompanion<StockAlert> {
           ..write('status: $status, ')
           ..write('daysRemainingEst: $daysRemainingEst, ')
           ..write('message: $message, ')
+          ..write('resolutionReason: $resolutionReason, ')
+          ..write('resolvedAt: $resolvedAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -11823,6 +11930,8 @@ typedef $$StockAlertsTableCreateCompanionBuilder =
       Value<String> status,
       Value<double?> daysRemainingEst,
       required String message,
+      Value<String?> resolutionReason,
+      Value<DateTime?> resolvedAt,
       Value<DateTime> updatedAt,
       Value<int> rowid,
     });
@@ -11834,6 +11943,8 @@ typedef $$StockAlertsTableUpdateCompanionBuilder =
       Value<String> status,
       Value<double?> daysRemainingEst,
       Value<String> message,
+      Value<String?> resolutionReason,
+      Value<DateTime?> resolvedAt,
       Value<DateTime> updatedAt,
       Value<int> rowid,
     });
@@ -11874,6 +11985,16 @@ class $$StockAlertsTableFilterComposer
 
   ColumnFilters<String> get message => $composableBuilder(
     column: $table.message,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get resolutionReason => $composableBuilder(
+    column: $table.resolutionReason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get resolvedAt => $composableBuilder(
+    column: $table.resolvedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -11922,6 +12043,16 @@ class $$StockAlertsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get resolutionReason => $composableBuilder(
+    column: $table.resolutionReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get resolvedAt => $composableBuilder(
+    column: $table.resolvedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -11956,6 +12087,16 @@ class $$StockAlertsTableAnnotationComposer
 
   GeneratedColumn<String> get message =>
       $composableBuilder(column: $table.message, builder: (column) => column);
+
+  GeneratedColumn<String> get resolutionReason => $composableBuilder(
+    column: $table.resolutionReason,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get resolvedAt => $composableBuilder(
+    column: $table.resolvedAt,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
@@ -11998,6 +12139,8 @@ class $$StockAlertsTableTableManager
                 Value<String> status = const Value.absent(),
                 Value<double?> daysRemainingEst = const Value.absent(),
                 Value<String> message = const Value.absent(),
+                Value<String?> resolutionReason = const Value.absent(),
+                Value<DateTime?> resolvedAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StockAlertsCompanion(
@@ -12007,6 +12150,8 @@ class $$StockAlertsTableTableManager
                 status: status,
                 daysRemainingEst: daysRemainingEst,
                 message: message,
+                resolutionReason: resolutionReason,
+                resolvedAt: resolvedAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),
@@ -12018,6 +12163,8 @@ class $$StockAlertsTableTableManager
                 Value<String> status = const Value.absent(),
                 Value<double?> daysRemainingEst = const Value.absent(),
                 required String message,
+                Value<String?> resolutionReason = const Value.absent(),
+                Value<DateTime?> resolvedAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StockAlertsCompanion.insert(
@@ -12027,6 +12174,8 @@ class $$StockAlertsTableTableManager
                 status: status,
                 daysRemainingEst: daysRemainingEst,
                 message: message,
+                resolutionReason: resolutionReason,
+                resolvedAt: resolvedAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),

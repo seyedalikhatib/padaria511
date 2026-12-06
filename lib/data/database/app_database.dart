@@ -80,7 +80,7 @@ class Consumables extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get name => text()();
   TextColumn get category => text()(); // Embalagens, Preparo, Higienização, Sanitização
-  IntColumn get priorityTier => integer().withDefault(const Constant(2))(); // 1: 14/10/5/3/1 | 2: 14/7/3
+  IntColumn get priorityTier => integer().withDefault(const Constant(2))(); // 1 ou 2
   RealColumn get sealedQty => real().withDefault(const Constant(0.0))(); // double p/ 0.5 celofane
   TextColumn get unitLabel => text().withDefault(const Constant('unid'))();
   TextColumn get postOpenCode => text().nullable()(); // ex: 33482 (Óleo de Soja)
@@ -192,14 +192,16 @@ class CleaningLogs extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 12. Alertas e Pipeline de Pedidos
+/// 12. Alertas e Pipeline de Pedidos (com justificativa de resolução)
 class StockAlerts extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get itemId => text()();
   TextColumn get itemType => text()(); // product, consumable, industrial, oil_wash
-  TextColumn get status => text().withDefault(const Constant('aviso'))(); // aviso, pedido, recebido, resolvido
+  TextColumn get status => text().withDefault(const Constant('aviso'))(); // aviso, pedido, resolvido
   RealColumn get daysRemainingEst => real().nullable()();
   TextColumn get message => text()();
+  TextColumn get resolutionReason => text().nullable()(); // Motivo (Recebido auto ou Forçado)
+  DateTimeColumn get resolvedAt => dateTime().nullable()();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
   @override
@@ -224,7 +226,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -238,6 +240,10 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(openPackages, openPackages.cdReceivedDate);
             await m.addColumn(perdaEntries, perdaEntries.causeDate);
             await m.addColumn(perdaEntries, perdaEntries.openPackageId);
+          }
+          if (from < 3) {
+            await m.addColumn(stockAlerts, stockAlerts.resolutionReason);
+            await m.addColumn(stockAlerts, stockAlerts.resolvedAt);
           }
         },
       );
