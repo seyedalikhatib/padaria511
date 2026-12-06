@@ -11,6 +11,7 @@ import '../../../domain/services/industrial_bread_service.dart';
 import '../../../domain/services/inventory_service.dart';
 import '../../../domain/services/label_scanner_service.dart';
 import '../../../domain/services/production_service.dart';
+import '../../shared/confirm_delete_dialog.dart';
 
 class LabelScannerScreen extends ConsumerStatefulWidget {
   const LabelScannerScreen({super.key});
@@ -85,7 +86,6 @@ class _LabelScannerScreenState extends ConsumerState<LabelScannerScreen> {
     }
   }
 
-  /// Importar 1 foto única (FilePicker.pickFile)
   Future<void> _pickSinglePhoto() async {
     final file = await FilePicker.pickFile(type: FileType.image);
     final path = file?.path;
@@ -93,7 +93,6 @@ class _LabelScannerScreenState extends ConsumerState<LabelScannerScreen> {
     await _processImagePaths([path]);
   }
 
-  /// Importar múltiplas fotos em lote (FilePicker.pickFiles)
   Future<void> _pickBatchPhotos() async {
     final files = await FilePicker.pickFiles(type: FileType.image);
     if (files.isEmpty) return;
@@ -101,7 +100,6 @@ class _LabelScannerScreenState extends ConsumerState<LabelScannerScreen> {
     await _processImagePaths(paths);
   }
 
-  /// Recebe arquivos arrastados e soltos do Windows Explorer (desktop_drop)
   Future<void> _handleDrop(DropDoneDetails details) async {
     setState(() => _isDragging = false);
     final imagePaths = <String>[];
@@ -408,7 +406,6 @@ class _LabelScannerScreenState extends ConsumerState<LabelScannerScreen> {
         children: [
           Column(
             children: [
-              // Barra Superior: Destino, Data, Enviar 1 Foto e Enviar em Lote
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(14),
@@ -535,8 +532,6 @@ class _LabelScannerScreenState extends ConsumerState<LabelScannerScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-
-              // Cabeçalho da Fila + Confirmar Lote
               Row(
                 children: [
                   Text(
@@ -551,7 +546,15 @@ class _LabelScannerScreenState extends ConsumerState<LabelScannerScreen> {
                   const Spacer(),
                   if (_queue.isNotEmpty) ...[
                     OutlinedButton.icon(
-                      onPressed: () => setState(() => _queue.clear()),
+                      onPressed: () async {
+                        final ok = await confirmDeleteDialog(
+                          context,
+                          title: 'Limpar Fila de Revisão?',
+                          message: 'Deseja remover todos os ${_queue.length} item(ns) da fila?',
+                          confirmLabel: 'Limpar Fila',
+                        );
+                        if (ok && mounted) setState(() => _queue.clear());
+                      },
                       icon: const Icon(Icons.clear_all, size: 17),
                       label: const Text('Limpar Fila'),
                     ),
@@ -572,8 +575,6 @@ class _LabelScannerScreenState extends ConsumerState<LabelScannerScreen> {
                 ],
               ),
               const SizedBox(height: 10),
-
-              // Área Principal: Zona de Drag-and-Drop vazia OU Lista de Revisão
               Expanded(
                 child: _queue.isEmpty
                     ? Center(
@@ -823,7 +824,14 @@ class _LabelScannerScreenState extends ConsumerState<LabelScannerScreen> {
                                   else
                                     IconButton(
                                       tooltip: 'Remover da fila',
-                                      onPressed: () => setState(() => _queue.removeAt(index)),
+                                      onPressed: () async {
+                                        final ok = await confirmDeleteDialog(
+                                          context,
+                                          title: 'Remover da Fila?',
+                                          message: 'Deseja remover "${item.sourceLabel}" da fila?',
+                                        );
+                                        if (ok && mounted) setState(() => _queue.removeAt(index));
+                                      },
                                       icon: const Icon(Icons.delete_outline, color: AppColors.danger, size: 20),
                                     ),
                                 ],
@@ -835,8 +843,6 @@ class _LabelScannerScreenState extends ConsumerState<LabelScannerScreen> {
               ),
             ],
           ),
-
-          // Sobreposição visual quando arrastar arquivos sobre a lista preenchida
           if (_isDragging && _queue.isNotEmpty)
             Positioned.fill(
               child: IgnorePointer(

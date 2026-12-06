@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../domain/services/inventory_service.dart';
 import '../../../domain/services/production_service.dart';
+import '../../shared/confirm_delete_dialog.dart';
 
 class PerdaScreen extends ConsumerStatefulWidget {
   const PerdaScreen({super.key});
@@ -24,12 +25,6 @@ class _PerdaScreenState extends ConsumerState<PerdaScreen> {
     super.dispose();
   }
 
-  String _fmtIsoToBr(String iso) {
-    final dt = DateTime.tryParse(iso);
-    if (dt == null) return iso;
-    return DateFormat('dd/MM/yyyy').format(dt);
-  }
-
   Future<void> _pickLoggedDate() async {
     final now = DateTime.now();
     final picked = await showDatePicker(
@@ -39,7 +34,7 @@ class _PerdaScreenState extends ConsumerState<PerdaScreen> {
       lastDate: now,
       locale: const Locale('pt', 'BR'),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() => _loggedDate = picked);
     }
   }
@@ -55,42 +50,27 @@ class _PerdaScreenState extends ConsumerState<PerdaScreen> {
     String cause = kCauseVencida;
     DateTime originDate = parseIsoDate(defaultOriginDateIso);
     DateTime causeDate = _loggedDate;
-
-    // Pré-seleciona o pacote aberto ativo mais recente caso escolha "Defeito de fabricação"
     final activeOpens = productOpenPackages.where((o) => !o.isFinished).toList();
-    String? selectedOpenPackageId = activeOpens.isNotEmpty
+    String? selectedOpenPkgId = activeOpens.isNotEmpty
         ? activeOpens.first.id
         : (productOpenPackages.isNotEmpty ? productOpenPackages.first.id : null);
-
     final fmt = DateFormat('dd/MM/yyyy');
 
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          final isExpiration = cause == kCauseVencida;
-          final isQualityDefect = cause == kCauseDefeito;
-
           final qty = int.tryParse(qtyCtrl.text) ?? 0;
-          // Só aplica o limite de lote se a data vinculada corresponder ao lote clicado
-          final effectiveDateIso = formatIsoDate(isExpiration ? originDate : causeDate);
-          final capApplies = maxCap != null && effectiveDateIso == defaultOriginDateIso;
+          final isExpiration = cause == kCauseVencida;
+          final isDefect = cause == kCauseDefeito;
+          final effectiveIso = formatIsoDate(isExpiration ? originDate : causeDate);
+          final capApplies = maxCap != null && effectiveIso == defaultOriginDateIso;
           final exceedsCap = capApplies && qty > maxCap;
-
-          OpenPackage? selectedPkg;
-          if (selectedOpenPackageId != null) {
-            for (final pkg in productOpenPackages) {
-              if (pkg.id == selectedOpenPackageId) {
-                selectedPkg = pkg;
-                break;
-              }
-            }
-          }
 
           return AlertDialog(
             title: const Text('Registrar Perda'),
             content: SizedBox(
-              width: 500,
+              width: 480,
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -100,12 +80,10 @@ class _PerdaScreenState extends ConsumerState<PerdaScreen> {
                       '${product.scaleCode} | ${product.name} | ${product.brand}',
                       style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                     ),
-                    const SizedBox(height: 14),
-
-                    // Causa da Perda primeiro (define a regra de data e rastreio)
+                    const SizedBox(height: 12),
                     InputDecorator(
                       decoration: const InputDecoration(
-                        labelText: 'Causa da Perda *',
+                        labelText: 'Causa da Perda',
                         border: OutlineInputBorder(),
                         contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                       ),
@@ -123,7 +101,6 @@ class _PerdaScreenState extends ConsumerState<PerdaScreen> {
                               if (cause == kCauseVencida) {
                                 originDate = parseIsoDate(defaultOriginDateIso);
                               } else {
-                                // Causas não-vencimento vinculam-se à data da causa (perda do dia assado)
                                 causeDate = _loggedDate;
                               }
                             });
@@ -132,153 +109,73 @@ class _PerdaScreenState extends ConsumerState<PerdaScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-
-                    // Regra de Data dinâmica conforme a causa
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: AppColors.background,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  isExpiration
-                                      ? 'Fornada de origem (Vencimento): ${fmt.format(originDate)}'
-                                      : 'Data da Causa / Dia Assado: ${fmt.format(causeDate)}',
-                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  isExpiration
-                                      ? 'Desconta da Fornada original para cálculo da Venda.'
-                                      : 'Registra a perda diretamente no dia em que a causa ocorreu.',
-                                  style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
-                                ),
-                              ],
-                            ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            isExpiration
+                                ? 'Fornada de origem: ${fmt.format(originDate)}'
+                                : 'Data da causa/evento: ${fmt.format(causeDate)}',
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                           ),
-                          const SizedBox(width: 8),
-                          OutlinedButton(
-                            onPressed: () async {
-                              final current = isExpiration ? originDate : causeDate;
-                              final picked = await showDatePicker(
-                                context: ctx,
-                                initialDate: current,
-                                firstDate: _loggedDate.subtract(const Duration(days: 7)),
-                                lastDate: _loggedDate,
-                                locale: const Locale('pt', 'BR'),
-                              );
-                              if (picked != null) {
-                                setDialogState(() {
-                                  if (isExpiration) {
-                                    originDate = picked;
-                                  } else {
-                                    causeDate = picked;
-                                  }
-                                });
-                              }
-                            },
-                            child: const Text('Alterar Data'),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // Vínculo obrigatório/recomendado de Pacote Aberto -> CD para Defeito de fabricação
-                    if (isQualityDefect) ...[
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: AppColors.infoSoft,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppColors.info),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Row(
-                              children: [
-                                Icon(Icons.local_shipping_outlined, size: 17, color: AppColors.info),
-                                SizedBox(width: 6),
-                                Text(
-                                  'Rastreio de Qualidade (Pacote Aberto → CD)',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.info,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            if (productOpenPackages.isEmpty)
-                              const Text(
-                                'Nenhum pacote aberto encontrado para este produto no Inventário. Abra o pacote no Inventário (com data do CD) para habilitar o rastreio completo.',
-                                style: TextStyle(fontSize: 12, color: AppColors.warning, fontWeight: FontWeight.w600),
-                              )
-                            else ...[
-                              InputDecorator(
-                                decoration: const InputDecoration(
-                                  labelText: 'Pacote Aberto com Defeito',
-                                  filled: true,
-                                  fillColor: AppColors.surface,
-                                  border: OutlineInputBorder(),
-                                  contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                ),
-                                child: DropdownButtonHideUnderline(
-                                  child: DropdownButton<String?>(
-                                    value: selectedOpenPackageId,
-                                    isExpanded: true,
-                                    items: [
-                                      ...productOpenPackages.map((pkg) {
-                                        final statusTag = pkg.isFinished ? '[Finalizado]' : '[Aberto]';
-                                        final cdText = pkg.cdReceivedDate != null
-                                            ? 'CD ${_fmtIsoToBr(pkg.cdReceivedDate!)}'
-                                            : 'CD não informado';
-                                        return DropdownMenuItem<String?>(
-                                          value: pkg.id,
-                                          child: Text(
-                                            '$statusTag Aberto ${fmt.format(pkg.openedAt)} • $cdText',
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(fontSize: 12.5),
-                                          ),
-                                        );
-                                      }),
-                                      const DropdownMenuItem<String?>(
-                                        value: null,
-                                        child: Text('Sem vínculo de pacote aberto'),
-                                      ),
-                                    ],
-                                    onChanged: (v) => setDialogState(() => selectedOpenPackageId = v),
+                        OutlinedButton(
+                          onPressed: () async {
+                            final picked = await showDatePicker(
+                              context: ctx,
+                              initialDate: isExpiration ? originDate : causeDate,
+                              firstDate: _loggedDate.subtract(const Duration(days: 7)),
+                              lastDate: _loggedDate,
+                              locale: const Locale('pt', 'BR'),
+                            );
+                            if (picked != null) {
+                              setDialogState(() {
+                                if (isExpiration) {
+                                  originDate = picked;
+                                } else {
+                                  causeDate = picked;
+                                }
+                              });
+                            }
+                          },
+                          child: Text(isExpiration ? 'Alterar Origem' : 'Alterar Data'),
+                        ),
+                      ],
+                    ),
+                    if (isDefect && productOpenPackages.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'Pacote Aberto (Rastreio de Lote CD)',
+                          border: OutlineInputBorder(),
+                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String?>(
+                            value: selectedOpenPkgId,
+                            isExpanded: true,
+                            items: [
+                              ...productOpenPackages.map(
+                                (pkg) => DropdownMenuItem<String?>(
+                                  value: pkg.id,
+                                  child: Text(
+                                    'Aberto ${fmt.format(pkg.openedAt)} • ${pkg.cdReceivedDate ?? "CD s/ data"}'
+                                    '${pkg.isFinished ? " (Finalizado)" : ""}',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12.5),
                                   ),
                                 ),
                               ),
-                              if (selectedPkg != null) ...[
-                                const SizedBox(height: 6),
-                                Text(
-                                  selectedPkg.cdReceivedDate != null
-                                      ? 'Rastreio confirmado: pacote recebido do CD em ${_fmtIsoToBr(selectedPkg.cdReceivedDate!)}.'
-                                      : 'Atenção: data de recebimento do CD ainda não informada neste pacote (edite em Inventário → Pacotes Abertos).',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: selectedPkg.cdReceivedDate != null ? AppColors.success : AppColors.warning,
-                                  ),
-                                ),
-                              ],
+                              const DropdownMenuItem<String?>(
+                                value: null,
+                                child: Text('Sem vínculo a pacote aberto'),
+                              ),
                             ],
-                          ],
+                            onChanged: (v) => setDialogState(() => selectedOpenPkgId = v),
+                          ),
                         ),
                       ),
                     ],
-
                     const SizedBox(height: 12),
                     TextField(
                       controller: qtyCtrl,
@@ -297,11 +194,7 @@ class _PerdaScreenState extends ConsumerState<PerdaScreen> {
                     TextField(
                       controller: notesCtrl,
                       decoration: InputDecoration(
-                        labelText: cause == 'Outro'
-                            ? 'Descreva o motivo *'
-                            : isQualityDefect
-                                ? 'Detalhes do defeito (opcional)'
-                                : 'Observação (opcional)',
+                        labelText: cause == 'Outro' ? 'Descreva o motivo *' : 'Observação (opcional)',
                         border: const OutlineInputBorder(),
                       ),
                     ),
@@ -320,10 +213,10 @@ class _PerdaScreenState extends ConsumerState<PerdaScreen> {
                         if (cause == 'Outro' && notesCtrl.text.trim().isEmpty) return;
                         await ref.read(productionServiceProvider).logPerda(
                               product: product,
-                              originDateIso: formatIsoDate(originDate),
+                              originDateIso: formatIsoDate(isExpiration ? originDate : causeDate),
                               loggedDateIso: formatIsoDate(_loggedDate),
                               causeDateIso: formatIsoDate(isExpiration ? _loggedDate : causeDate),
-                              openPackageId: isQualityDefect ? selectedOpenPackageId : null,
+                              openPackageId: isDefect ? selectedOpenPkgId : null,
                               retailPacksQty: qty,
                               cause: cause,
                               notes: notesCtrl.text,
@@ -358,19 +251,16 @@ class _PerdaScreenState extends ConsumerState<PerdaScreen> {
     final productsAsync = ref.watch(productsStreamProvider);
     final allFornadasAsync = ref.watch(allFornadaStreamProvider);
     final allPerdasAsync = ref.watch(allPerdaStreamProvider);
-    final allOpenPackagesAsync = ref.watch(allOpenPackagesStreamProvider);
+    final allOpenPkgs = ref.watch(allOpenPackagesStreamProvider).valueOrNull ?? [];
     final todayPerdasAsync = ref.watch(perdaByLoggedDateProvider(loggedDateIso));
 
-    final allOpenPackages = allOpenPackagesAsync.valueOrNull ?? [];
-    final openPkgById = {for (final pkg in allOpenPackages) pkg.id: pkg};
-    final openPkgsByProduct = <String, List<OpenPackage>>{};
-    for (final pkg in allOpenPackages) {
-      openPkgsByProduct.putIfAbsent(pkg.productId, () => []).add(pkg);
+    final openByProd = <String, List<OpenPackage>>{};
+    for (final pkg in allOpenPkgs) {
+      openByProd.putIfAbsent(pkg.productId, () => []).add(pkg);
     }
 
     return Column(
       children: [
-        // Barra superior da tela de Perda
         Card(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -398,12 +288,11 @@ class _PerdaScreenState extends ConsumerState<PerdaScreen> {
           ),
         ),
         const SizedBox(height: 14),
-
         Expanded(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Esquerda: Fornadas recentes elegíveis (ou catálogo completo se "Mostrar todos")
+              // Esquerda: Fornadas recentes elegíveis (ou catálogo completo)
               Expanded(
                 flex: 3,
                 child: productsAsync.when(
@@ -415,9 +304,8 @@ class _PerdaScreenState extends ConsumerState<PerdaScreen> {
                     final allPerdas = allPerdasAsync.valueOrNull ?? [];
                     final query = _searchCtrl.text.trim().toLowerCase();
 
-                    // Agrupa fornadas nos últimos 4 dias até a data de descarte
                     final cutoff = _loggedDate.subtract(const Duration(days: 4));
-                    final groupedFornadas = <String, int>{}; // "productId|originDate" -> packs
+                    final groupedFornadas = <String, int>{};
 
                     for (final f in allFornadas) {
                       final fDate = parseIsoDate(f.entryDate);
@@ -508,7 +396,7 @@ class _PerdaScreenState extends ConsumerState<PerdaScreen> {
                                               defaultOriginDateIso: formatIsoDate(
                                                 _loggedDate.subtract(const Duration(days: 1)),
                                               ),
-                                              productOpenPackages: openPkgsByProduct[prod.id] ?? [],
+                                              productOpenPackages: openByProd[prod.id] ?? [],
                                             ),
                                             child: const Text('Lançar Perda'),
                                           ),
@@ -560,8 +448,7 @@ class _PerdaScreenState extends ConsumerState<PerdaScreen> {
                                                     ? () => _showLogPerdaDialog(
                                                           product: item.product,
                                                           defaultOriginDateIso: item.originDate,
-                                                          productOpenPackages:
-                                                              openPkgsByProduct[item.product.id] ?? [],
+                                                          productOpenPackages: openByProd[item.product.id] ?? [],
                                                           maxCap: item.remainingPacks,
                                                         )
                                                     : null,
@@ -614,12 +501,7 @@ class _PerdaScreenState extends ConsumerState<PerdaScreen> {
                                 itemBuilder: (context, index) {
                                   final entry = perdas[index];
                                   final prod = prodMap[entry.productId];
-                                  final isExp = entry.cause == kCauseVencida;
-                                  final dateTag = isExp
-                                      ? 'Fornada ${shortFmt.format(parseIsoDate(entry.originDate))}'
-                                      : 'Dia da causa ${shortFmt.format(parseIsoDate(entry.causeDate ?? entry.originDate))}';
-                                  final linkedPkg =
-                                      entry.openPackageId != null ? openPkgById[entry.openPackageId!] : null;
+                                  final origFmt = shortFmt.format(parseIsoDate(entry.originDate));
 
                                   return ListTile(
                                     dense: true,
@@ -628,27 +510,9 @@ class _PerdaScreenState extends ConsumerState<PerdaScreen> {
                                       '${prod?.scaleCode ?? ""} ${prod?.name ?? "Produto"}',
                                       style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                                     ),
-                                    subtitle: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          '$dateTag • ${entry.cause}${entry.notes != null ? " (${entry.notes})" : ""}',
-                                          style: const TextStyle(fontSize: 12),
-                                        ),
-                                        if (entry.cause == kCauseDefeito)
-                                          Text(
-                                            linkedPkg != null
-                                                ? 'Pacote aberto ${shortFmt.format(linkedPkg.openedAt)} • ${linkedPkg.cdReceivedDate != null ? "CD ${_fmtIsoToBr(linkedPkg.cdReceivedDate!)}" : "CD não informado"}'
-                                                : 'Pacote aberto não vinculado',
-                                            style: TextStyle(
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w600,
-                                              color: linkedPkg?.cdReceivedDate != null
-                                                  ? AppColors.info
-                                                  : AppColors.warning,
-                                            ),
-                                          ),
-                                      ],
+                                    subtitle: Text(
+                                      '${entry.cause == kCauseVencida ? "Fornada" : "Data"} $origFmt • ${entry.cause}${entry.notes != null ? " (${entry.notes})" : ""}',
+                                      style: const TextStyle(fontSize: 12),
                                     ),
                                     trailing: Row(
                                       mainAxisSize: MainAxisSize.min,
@@ -663,9 +527,19 @@ class _PerdaScreenState extends ConsumerState<PerdaScreen> {
                                         IconButton(
                                           tooltip: 'Excluir perda',
                                           visualDensity: VisualDensity.compact,
-                                          onPressed: () => ref
-                                              .read(productionServiceProvider)
-                                              .deletePerdaEntry(entry.id),
+                                          onPressed: () async {
+                                            final ok = await confirmDeleteDialog(
+                                              context,
+                                              title: 'Remover Perda?',
+                                              message:
+                                                  'Deseja remover este registro de perda (-${entry.retailPacksQty} pct de ${prod?.name ?? "Produto"})?',
+                                            );
+                                            if (ok) {
+                                              await ref
+                                                  .read(productionServiceProvider)
+                                                  .deletePerdaEntry(entry.id);
+                                            }
+                                          },
                                           icon: const Icon(Icons.delete_outline,
                                               size: 17, color: AppColors.danger),
                                         ),

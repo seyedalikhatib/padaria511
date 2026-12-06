@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../domain/services/cleaning_service.dart';
 import '../../../domain/services/production_service.dart';
+import '../../shared/confirm_delete_dialog.dart';
 
 class CleaningScreen extends ConsumerStatefulWidget {
   const CleaningScreen({super.key});
@@ -39,7 +40,7 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
       lastDate: now,
       locale: const Locale('pt', 'BR'),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() => _selectedDate = picked);
     }
   }
@@ -65,7 +66,6 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
       return;
     }
 
-    // Recipiente de Óleo: pergunta se houve troca da Embalagem de Bolo
     bool replacedPackaging = false;
     await showDialog(
       context: context,
@@ -288,7 +288,6 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
 
         return Column(
           children: [
-            // Barra de Data, Regra EPI e Exportação PDF
             Card(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -349,8 +348,6 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
               ),
             ),
             const SizedBox(height: 10),
-
-            // Aviso global EPI (POP-14)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -373,8 +370,6 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
               ),
             ),
             const SizedBox(height: 12),
-
-            // Abas por Frequência + Histórico
             Container(
               decoration: BoxDecoration(
                 color: AppColors.surface,
@@ -396,7 +391,6 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
               ),
             ),
             const SizedBox(height: 12),
-
             Expanded(
               child: TabBarView(
                 controller: _tabController,
@@ -526,7 +520,17 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
                         if (log != null)
                           IconButton(
                             tooltip: 'Desfazer registro',
-                            onPressed: () => ref.read(cleaningServiceProvider).deleteLog(log.id),
+                            onPressed: () async {
+                              final ok = await confirmDeleteDialog(
+                                context,
+                                title: 'Desfazer Registro POP-14?',
+                                message: 'Deseja remover o registro de limpeza de "${task.equipment}"?',
+                                confirmLabel: 'Desfazer',
+                              );
+                              if (ok) {
+                                await ref.read(cleaningServiceProvider).deleteLog(log.id);
+                              }
+                            },
                             icon: const Icon(Icons.undo, size: 18, color: AppColors.danger),
                           ),
                       ],
@@ -625,7 +629,17 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
                 ),
                 IconButton(
                   tooltip: 'Excluir registro',
-                  onPressed: () => ref.read(cleaningServiceProvider).deleteLog(log.id),
+                  onPressed: () async {
+                    final ok = await confirmDeleteDialog(
+                      context,
+                      title: 'Excluir Registro do Histórico?',
+                      message:
+                          'Deseja excluir o registro de "${task?.equipment ?? "Tarefa"}" (${dateFmt.format(parseIsoDate(log.scheduledDate))})?',
+                    );
+                    if (ok) {
+                      await ref.read(cleaningServiceProvider).deleteLog(log.id);
+                    }
+                  },
                   icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
                 ),
               ],

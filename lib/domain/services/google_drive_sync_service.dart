@@ -13,7 +13,7 @@ import 'sync_engine_service.dart';
 class GoogleOAuthConfig {
   final String desktopClientId;
   final String desktopClientSecret;
-  final String androidServerClientId; // Opcional: Web Client ID do Google Cloud Console para Android
+  final String androidServerClientId;
 
   const GoogleOAuthConfig({
     this.desktopClientId = '',
@@ -50,7 +50,6 @@ class DriveSyncSummary {
   });
 }
 
-/// Cliente HTTP simples com Bearer Token (usado no Android após GoogleSignIn v7 authorizeScopes)
 class _BearerHttpClient extends http.BaseClient {
   final String accessToken;
   final http.Client _inner = http.Client();
@@ -123,9 +122,15 @@ class GoogleDriveSyncService {
     }
   }
 
-  /// Abre o navegador padrão no Windows para concluir o login OAuth 2.0
+  /// Abre o navegador padrão no Windows preservando '&' na URL OAuth (via PowerShell Start-Process)
   Future<void> _openBrowserWindows(String url) async {
-    await Process.run('cmd', ['/c', 'start', '', url]);
+    final escaped = url.replaceAll("'", "''");
+    await Process.run('powershell', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      "Start-Process '$escaped'",
+    ]);
   }
 
   Future<http.Client> _obtainAuthenticatedClient() async {
@@ -135,7 +140,7 @@ class GoogleDriveSyncService {
       final signIn = GoogleSignIn.instance;
       if (!_androidSignInInitialized) {
         await signIn.initialize(
-          serverClientId: config.androidServerClientId.isEmpty ? null : config.androidServerClientId,
+          serverClientId: config.androidServerClientId.isEmpty ? null : config.androidServerClientId.trim(),
         );
         _androidSignInInitialized = true;
       }
@@ -145,14 +150,16 @@ class GoogleDriveSyncService {
       return _BearerHttpClient(authorization.accessToken);
     }
 
-    // Windows Desktop: usa OAuth Desktop (Client ID + Secret) com refresh token salvo localmente
     if (!config.hasDesktopConfig) {
       throw StateError(
         'Configure primeiro o Client ID e Client Secret (OAuth Desktop) em "Configurar Google Drive".',
       );
     }
 
-    final clientId = auth.ClientId(config.desktopClientId, config.desktopClientSecret);
+    final clientId = auth.ClientId(
+      config.desktopClientId.trim(),
+      config.desktopClientSecret.trim(),
+    );
     final tokenFile = await _tokensFile();
 
     if (await tokenFile.exists()) {
@@ -167,10 +174,9 @@ class GoogleDriveSyncService {
           raw['refreshToken'] as String?,
           (raw['scopes'] as List).map((e) => e.toString()).toList(),
         );
-        final refreshing = auth.autoRefreshingClient(clientId, creds, http.Client());
-        return refreshing;
+        return auth.autoRefreshingClient(clientId, creds, http.Client());
       } catch (_) {
-        // Se o token salvo estiver corrompido, solicita login novamente
+        // Token inválido ou corrompido: solicita novo login abaixo
       }
     }
 
@@ -240,12 +246,6 @@ class GoogleDriveSyncService {
     }
   }
 
-  /// Sincronização 1-Clique:
-  /// 1. Garante pasta isolada padaria_511_data/{sync, backups}
-  /// 2. Baixa latest_sync.json (se existir) e mescla por UUID + updatedAt
-  /// 3. Salva snapshot diário backup_YYYY-MM-DD.json
-  /// 4. Envia o latest_sync.json mesclado de volta ao Drive
-  /// 5. No Windows, remove backups > 30 dias do Drive
   Future<DriveSyncSummary> syncNow({bool pruneOldDriveBackups = true}) async {
     final httpClient = await _obtainAuthenticatedClient();
     try {
@@ -254,7 +254,6 @@ class GoogleDriveSyncService {
       final syncFolderId = await _ensureFolder(api, _syncSubfolder, parentId: rootId);
       final backupsFolderId = await _ensureFolder(api, _backupsSubfolder, parentId: rootId);
 
-      // 1. Puxa e mescla latest_sync.json se existir
       int mergedCount = 0;
       final existingLatest = await _findFile(api, _latestFileName, syncFolderId);
       if (existingLatest?.id != null) {
@@ -271,10 +270,8 @@ class GoogleDriveSyncService {
         }
       }
 
-      // 2. Gera snapshot consolidado após o merge
       final mergedJson = await syncEngine.buildSyncJson();
 
-      // 3. Atualiza latest_sync.json
       await _uploadJsonFile(
         api,
         name: _latestFileName,
@@ -283,7 +280,6 @@ class GoogleDriveSyncService {
         existingFileId: existingLatest?.id,
       );
 
-      // 4. Salva backup diário em backups/backup_YYYY-MM-DD.json
       final todayStamp = DateFormat('yyyy-MM-dd').format(DateTime.now());
       final backupName = 'backup_$todayStamp.json';
       final existingBackup = await _findFile(api, backupName, backupsFolderId);
@@ -295,7 +291,6 @@ class GoogleDriveSyncService {
         existingFileId: existingBackup?.id,
       );
 
-      // 5. No Windows: mantém apenas a janela móvel de 30 dias em backups/ no Drive
       int cleaned = 0;
       if (pruneOldDriveBackups && Platform.isWindows) {
         final cutoff = DateTime.now().toUtc().subtract(const Duration(days: 30));

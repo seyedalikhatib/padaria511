@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../domain/services/cleaning_service.dart';
 import '../../../domain/services/production_service.dart';
+import '../../shared/confirm_delete_dialog.dart';
 
 class AndroidCleaningScreen extends ConsumerStatefulWidget {
   const AndroidCleaningScreen({super.key});
@@ -203,7 +204,7 @@ class _AndroidCleaningScreenState extends ConsumerState<AndroidCleaningScreen>
       padding: const EdgeInsets.all(12),
       itemCount: tasks.length,
       separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (_, i) {
+      itemBuilder: (context, i) {
         final task = tasks[i];
         final log = service.findRelevantLog(task: task, allLogs: logs, selectedDate: _selectedDate);
         final statusColor = log == null
@@ -263,7 +264,18 @@ class _AndroidCleaningScreenState extends ConsumerState<AndroidCleaningScreen>
                     ),
                     if (log != null)
                       IconButton(
-                        onPressed: () => ref.read(cleaningServiceProvider).deleteLog(log.id),
+                        tooltip: 'Desfazer registro',
+                        onPressed: () async {
+                          final ok = await confirmDeleteDialog(
+                            context,
+                            title: 'Remover Registro POP-14?',
+                            message: 'Deseja desfazer o registro de limpeza de "${task.equipment}"?',
+                            confirmLabel: 'Desfazer',
+                          );
+                          if (ok) {
+                            await ref.read(cleaningServiceProvider).deleteLog(log.id);
+                          }
+                        },
                         icon: const Icon(Icons.undo, size: 18, color: AppColors.danger),
                       ),
                   ],

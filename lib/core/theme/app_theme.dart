@@ -28,7 +28,7 @@ class AppColors {
 }
 
 class AppTheme {
-  static const String appVersion = 'v0.1.0';
+  static const String appVersion = 'v1.0.0';
 
   static ThemeData get lightTheme {
     const colorScheme = ColorScheme.light(

@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../domain/services/inventory_service.dart';
 import '../../../domain/services/production_service.dart';
+import '../../shared/confirm_delete_dialog.dart';
 
 class AndroidPerdaScreen extends ConsumerStatefulWidget {
   const AndroidPerdaScreen({super.key});
@@ -470,7 +471,17 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
                                   style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.w700)),
                               IconButton(
                                 visualDensity: VisualDensity.compact,
-                                onPressed: () => ref.read(productionServiceProvider).deletePerdaEntry(entry.id),
+                                onPressed: () async {
+                                  final ok = await confirmDeleteDialog(
+                                    context,
+                                    title: 'Remover Perda?',
+                                    message:
+                                        'Deseja remover o registro de perda (-${entry.retailPacksQty} pct de ${prod?.name ?? "Produto"})?',
+                                  );
+                                  if (ok) {
+                                    await ref.read(productionServiceProvider).deletePerdaEntry(entry.id);
+                                  }
+                                },
                                 icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
                               ),
                             ],

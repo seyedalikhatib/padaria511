@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../domain/services/inventory_service.dart';
 import '../../../domain/services/production_service.dart';
+import '../../shared/confirm_delete_dialog.dart';
 
 class FornadaScreen extends ConsumerStatefulWidget {
   const FornadaScreen({super.key});
@@ -21,10 +22,8 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
 
   bool _isPaoFrances(Product? p) => p?.category == 'Pães Franceses';
 
-  String _fmtNum(double value) {
-    if (value == value.roundToDouble()) return value.toInt().toString();
-    return value.toStringAsFixed(1).replaceAll('.', ',');
-  }
+  String _fmtEmb(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1).replaceAll('.', ',');
 
   @override
   void dispose() {
@@ -41,15 +40,15 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
       lastDate: now,
       locale: const Locale('pt', 'BR'),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() => _selectedDate = picked);
     }
   }
 
   Future<void> _showLogFornadaDialog(Product product, List<BakingSession> sessions) async {
-    final isPaoFrances = _isPaoFrances(product);
+    final isPF = _isPaoFrances(product);
     final packsCtrl = TextEditingController(text: '1');
-    final bandejasCtrl = TextEditingController(text: isPaoFrances ? '1' : '0');
+    final bandejasCtrl = TextEditingController(text: isPF ? '1' : '0');
     String sessionMode = 'auto'; // 'auto', 'new', ou session.id
     final dateIso = formatIsoDate(_selectedDate);
     final timeFmt = DateFormat('HH:mm');
@@ -60,7 +59,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
         builder: (ctx, setDialogState) {
           final packs = int.tryParse(packsCtrl.text) ?? 0;
           final embUsed = packs * product.packagingFraction;
-          final embText = _fmtNum(embUsed);
+          final embText = _fmtEmb(embUsed);
 
           return AlertDialog(
             title: const Text('Registrar Fornada'),
@@ -71,7 +70,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${product.scaleCode} | ${product.name} | ${product.brand}',
+                    '${product.scaleCode} | ${product.name} \vert{}${product.brand}',
                     style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                   ),
                   const SizedBox(height: 4),
@@ -94,7 +93,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                           ),
                         ),
                       ),
-                      if (isPaoFrances) ...[
+                      if (isPF) ...[
                         const SizedBox(width: 12),
                         Expanded(
                           child: TextField(
@@ -151,7 +150,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
-                      'Baixa automática no Inventário: -$embText ${kPackagingLabels[product.packagingType] ?? product.packagingType}',
+                      'Baixa automática no Inventário: -$embText${kPackagingLabels[product.packagingType] ?? product.packagingType}',
                       style: const TextStyle(fontSize: 12.5, color: AppColors.info, fontWeight: FontWeight.w600),
                     ),
                   ),
@@ -169,11 +168,10 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                         await ref.read(productionServiceProvider).logFornada(
                               product: product,
                               retailPacksQty: packs,
-                              bandejasQty: isPaoFrances ? (int.tryParse(bandejasCtrl.text) ?? 0) : 0,
+                              bandejasQty: isPF ? (int.tryParse(bandejasCtrl.text) ?? 0) : 0,
                               entryDateIso: dateIso,
-                              explicitSessionId: (sessionMode != 'auto' && sessionMode != 'new')
-                                  ? sessionMode
-                                  : null,
+                              explicitSessionId:
+                                  (sessionMode != 'auto' && sessionMode != 'new') ? sessionMode : null,
                               forceNewSession: sessionMode == 'new',
                             );
                         if (ctx.mounted) Navigator.pop(ctx);
@@ -198,7 +196,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
   }
 
   Future<void> _showEditFornadaDialog(FornadaEntry entry, Product? product) async {
-    final isPaoFrances = _isPaoFrances(product);
+    final isPF = _isPaoFrances(product);
     final packsCtrl = TextEditingController(text: '${entry.retailPacksQty}');
     final bandejasCtrl = TextEditingController(text: '${entry.bandejasQty}');
 
@@ -206,12 +204,10 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          final newPacks = int.tryParse(packsCtrl.text) ?? 0;
-          final deltaPacks = newPacks - entry.retailPacksQty;
-          final deltaEmb = product != null ? deltaPacks * product.packagingFraction : 0.0;
+          final packs = int.tryParse(packsCtrl.text) ?? 0;
 
           return AlertDialog(
-            title: const Text('Editar Quantidade da Fornada'),
+            title: const Text('Editar Fornada Registrada'),
             content: SizedBox(
               width: 420,
               child: Column(
@@ -219,12 +215,10 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    product != null
-                        ? '${product.scaleCode} | ${product.name} | ${product.brand}'
-                        : 'Produto',
+                    '${product?.scaleCode ?? ""} | ${product?.name ?? "Produto"} (${product?.brand ?? ""})',
                     style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   Row(
                     children: [
                       Expanded(
@@ -239,7 +233,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                           ),
                         ),
                       ),
-                      if (isPaoFrances) ...[
+                      if (isPF) ...[
                         const SizedBox(width: 12),
                         Expanded(
                           child: TextField(
@@ -254,23 +248,11 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                       ],
                     ],
                   ),
-                  if (product != null && deltaPacks != 0) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: AppColors.infoSoft,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        deltaEmb > 0
-                            ? 'Ajuste no Inventário: -${_fmtNum(deltaEmb)} ${kPackagingLabels[product.packagingType] ?? product.packagingType}'
-                            : 'Estorno no Inventário: +${_fmtNum(deltaEmb.abs())} ${kPackagingLabels[product.packagingType] ?? product.packagingType}',
-                        style: const TextStyle(fontSize: 12.5, color: AppColors.info, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ],
+                  const SizedBox(height: 10),
+                  const Text(
+                    'A diferença de embalagens será ajustada automaticamente no Inventário.',
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
                 ],
               ),
             ),
@@ -280,19 +262,19 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                 child: const Text('Cancelar'),
               ),
               FilledButton.icon(
-                onPressed: newPacks > 0
+                onPressed: packs > 0
                     ? () async {
                         await ref.read(productionServiceProvider).updateFornadaEntry(
                               entry: entry,
                               product: product,
-                              newRetailPacksQty: newPacks,
-                              newBandejasQty: isPaoFrances ? (int.tryParse(bandejasCtrl.text) ?? 0) : 0,
+                              newRetailPacksQty: packs,
+                              newBandejasQty: isPF ? (int.tryParse(bandejasCtrl.text) ?? 0) : 0,
                             );
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text('Fornada atualizada e estoque de embalagens ajustado.'),
+                              content: Text('Fornada atualizada e embalagens ajustadas.'),
                               backgroundColor: AppColors.success,
                             ),
                           );
@@ -321,7 +303,6 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
 
     return Column(
       children: [
-        // Barra de Data (suporta retroativo até 7 dias)
         Card(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -351,7 +332,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                     final totalBandejas = entries.fold<int>(0, (s, e) => s + e.bandejasQty);
                     return Text(
                       totalBandejas > 0
-                          ? 'Total do dia: $totalPacks pct • $totalBandejas bandejas (Pão Francês)'
+                          ? 'Total do dia: $totalPacks pct • $totalBandejas bandejas (PF)'
                           : 'Total do dia: $totalPacks pct',
                       style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.diaRed),
                     );
@@ -364,8 +345,6 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
           ),
         ),
         const SizedBox(height: 14),
-
-        // Divisão Esquerda (Drill-Down de Produtos) / Direita (Sessões do Dia)
         Expanded(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -380,7 +359,6 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                     final active = allProducts.where((p) => p.isActive).toList();
                     final query = _searchCtrl.text.trim().toLowerCase();
 
-                    // Subcategorias exclusivas da categoria selecionada
                     final subCategories = active
                         .where((p) => p.category == _selectedCategory && p.subCategory.isNotEmpty)
                         .map((p) => p.subCategory)
@@ -394,7 +372,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
 
                     final filtered = active.where((p) {
                       if (query.isNotEmpty) {
-                        return '${p.scaleCode} ${p.name} ${p.brand}'.toLowerCase().contains(query);
+                        return '${p.scaleCode} ${p.name}${p.brand}'.toLowerCase().contains(query);
                       }
                       if (p.category != _selectedCategory) return false;
                       if (_selectedSubCategory != null && p.subCategory != _selectedSubCategory) return false;
@@ -491,7 +469,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                                             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
                                           ),
                                           subtitle: Text(
-                                            '${prod.brand} • ${prod.unitsPerPack} unid./pct',
+                                            '${prod.brand} •${prod.unitsPerPack} unid./pct',
                                             style: const TextStyle(fontSize: 12),
                                           ),
                                           trailing: FilledButton.icon(
@@ -568,7 +546,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                                         Row(
                                           children: [
                                             Text(
-                                              'Fornada #${session.sessionNumber} • ${timeFmt.format(session.startedAt)}',
+                                              'Fornada #${session.sessionNumber} •${timeFmt.format(session.startedAt)}',
                                               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
                                             ),
                                             const Spacer(),
@@ -632,9 +610,19 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                                                 IconButton(
                                                   tooltip: 'Excluir e estornar embalagem',
                                                   visualDensity: VisualDensity.compact,
-                                                  onPressed: () => ref
-                                                      .read(productionServiceProvider)
-                                                      .deleteFornadaEntry(entry, prod),
+                                                  onPressed: () async {
+                                                    final ok = await confirmDeleteDialog(
+                                                      context,
+                                                      title: 'Remover Fornada?',
+                                                      message:
+                                                          'Deseja remover ${entry.retailPacksQty} pct de${prod?.name ?? "Produto"}? A embalagem será estornada.',
+                                                    );
+                                                    if (ok) {
+                                                      await ref
+                                                          .read(productionServiceProvider)
+                                                          .deleteFornadaEntry(entry, prod);
+                                                    }
+                                                  },
                                                   icon: const Icon(Icons.delete_outline,
                                                       size: 17, color: AppColors.danger),
                                                 ),

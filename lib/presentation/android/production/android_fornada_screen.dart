@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../domain/services/inventory_service.dart';
 import '../../../domain/services/production_service.dart';
+import '../../shared/confirm_delete_dialog.dart';
 
 class AndroidFornadaScreen extends ConsumerStatefulWidget {
   const AndroidFornadaScreen({super.key});
@@ -317,7 +318,6 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
 
     return Column(
       children: [
-        // Barra de data compacta
         Container(
           color: AppColors.surface,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -359,7 +359,6 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
           child: TabBarView(
             controller: _tabController,
             children: [
-              // Aba 1: Seleção de Produtos
               productsAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => Center(child: Text('Erro: $e')),
@@ -475,8 +474,6 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                   );
                 },
               ),
-
-              // Aba 2: Sessões Registradas no Dia
               sessionsAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => Center(child: Text('Erro: $e')),
@@ -552,9 +549,19 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                                     ),
                                     IconButton(
                                       visualDensity: VisualDensity.compact,
-                                      onPressed: () => ref
-                                          .read(productionServiceProvider)
-                                          .deleteFornadaEntry(entry, prod),
+                                      onPressed: () async {
+                                        final ok = await confirmDeleteDialog(
+                                          context,
+                                          title: 'Remover Fornada?',
+                                          message:
+                                              'Deseja remover ${entry.retailPacksQty} pct de ${prod?.name ?? "Produto"}? A embalagem será estornada.',
+                                        );
+                                        if (ok) {
+                                          await ref
+                                              .read(productionServiceProvider)
+                                              .deleteFornadaEntry(entry, prod);
+                                        }
+                                      },
                                       icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
                                     ),
                                   ],

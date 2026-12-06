@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../domain/services/alerts_service.dart';
 import '../../../domain/services/inventory_service.dart';
+import '../../shared/confirm_delete_dialog.dart';
 
 class AlertsScreen extends ConsumerStatefulWidget {
   final ValueChanged<int>? onNavigate;
@@ -17,8 +18,8 @@ class AlertsScreen extends ConsumerStatefulWidget {
 
 class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-  String _typeFilter = 'todos'; // todos, product, consumable, post_open, industrial, oil_wash
-  String _pipelineFilter = 'todos'; // todos, aviso, pedido
+  String _typeFilter = 'todos';
+  String _pipelineFilter = 'todos';
 
   @override
   void initState() {
@@ -32,8 +33,6 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
     super.dispose();
   }
 
-  /// Pop-up ao clicar no botão vermelho de um Alerta Ativo:
-  /// permite escolher exatamente em qual estado o item já está (Aviso, Pedido, Recebido->Auto-resolve, ou Forçar Resolução)
   Future<void> _showAlertStateDialog(DetectedAlert alert) async {
     String selectedState = kAlertStatusPedido;
     final noteCtrl = TextEditingController();
@@ -174,7 +173,6 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
     );
   }
 
-  /// Diálogo de Edição Universal — funciona em QUALQUER fase (Aviso, Pedido ou Resolvidos)
   Future<void> _showEditPipelineEntryDialog(StockAlert entry) async {
     String selectedState = entry.status;
     final msgCtrl = TextEditingController(text: entry.message);
@@ -286,7 +284,6 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
     );
   }
 
-  /// Diálogo exclusivo para Forçar Resolução a partir do Pipeline (exige justificativa)
   Future<void> _showForceResolveDialog(StockAlert entry) async {
     final reasonCtrl = TextEditingController();
 
@@ -546,7 +543,6 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
 
     return Column(
       children: [
-        // Legenda das Regras de Prioridade & 4 Estágios
         Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -571,8 +567,6 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
           ),
         ),
         const SizedBox(height: 12),
-
-        // 3 Abas: Alertas Ativos | Pipeline de Pedidos | Resolvidos
         Container(
           decoration: BoxDecoration(
             color: AppColors.surface,
@@ -601,7 +595,6 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
           ),
         ),
         const SizedBox(height: 14),
-
         Expanded(
           child: TabBarView(
             controller: _tabController,
@@ -928,7 +921,16 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
                                 ),
                                 IconButton(
                                   tooltip: 'Excluir do pipeline',
-                                  onPressed: () => ref.read(alertsServiceProvider).deleteAlert(item.id),
+                                  onPressed: () async {
+                                    final ok = await confirmDeleteDialog(
+                                      context,
+                                      title: 'Excluir do Pipeline?',
+                                      message: 'Tem certeza que deseja remover "${item.message}"?',
+                                    );
+                                    if (ok) {
+                                      await ref.read(alertsServiceProvider).deleteAlert(item.id);
+                                    }
+                                  },
                                   icon: const Icon(Icons.delete_outline, size: 19, color: AppColors.danger),
                                 ),
                               ],
@@ -964,7 +966,17 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
                 const Spacer(),
                 if (resolved.isNotEmpty)
                   OutlinedButton.icon(
-                    onPressed: () => ref.read(alertsServiceProvider).clearResolved(),
+                    onPressed: () async {
+                      final ok = await confirmDeleteDialog(
+                        context,
+                        title: 'Limpar Histórico de Resolvidos?',
+                        message: 'Todos os ${resolved.length} registro(s) resolvidos serão excluídos permanentemente.',
+                        confirmLabel: 'Limpar Tudo',
+                      );
+                      if (ok) {
+                        await ref.read(alertsServiceProvider).clearResolved();
+                      }
+                    },
                     icon: const Icon(Icons.delete_sweep_outlined, size: 17),
                     label: const Text('Limpar Histórico'),
                   ),
@@ -1047,7 +1059,16 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
                                 const SizedBox(width: 4),
                                 IconButton(
                                   tooltip: 'Excluir registro',
-                                  onPressed: () => ref.read(alertsServiceProvider).deleteAlert(item.id),
+                                  onPressed: () async {
+                                    final ok = await confirmDeleteDialog(
+                                      context,
+                                      title: 'Excluir Registro Resolvido?',
+                                      message: 'Tem certeza que deseja excluir "${item.message}"?',
+                                    );
+                                    if (ok) {
+                                      await ref.read(alertsServiceProvider).deleteAlert(item.id);
+                                    }
+                                  },
                                   icon: const Icon(Icons.delete_outline, size: 19, color: AppColors.danger),
                                 ),
                               ],
@@ -1096,7 +1117,14 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: selected ? color : AppColors.textPrimary)),
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                        color: selected ? color : AppColors.textPrimary,
+                      ),
+                    ),
                     Text(subtitle, style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
                   ],
                 ),
