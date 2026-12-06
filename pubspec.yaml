@@ -1,0 +1,46 @@
+name: padaria_511
+description: Sistema de gestão da padaria — Loja 511 (Windows & Android).
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # State Management
+  flutter_riverpod: ^2.6.1
+
+  # Offline SQLite Database (Drift)
+  drift: ^2.22.1
+  sqlite3_flutter_libs: ^0.5.24
+  path_provider: ^2.1.5
+  path: ^1.9.0
+
+  # Utilities & Localization (pt-BR)
+  intl: 0.20.3
+  uuid: ^4.5.1
+  file_picker: ^8.1.4
+
+  # Charts (Windows Analytics)
+  fl_chart: ^0.69.2
+
+  # Reports & Exports (PDF, CSV, Excel)
+  pdf: ^3.11.1
+  printing: ^5.13.4
+  csv: ^6.0.0
+  excel: ^4.0.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  drift_dev: ^2.22.1
+  build_runner: ^2.4.13
+
+flutter:
+  uses-material-design: true
