@@ -11,9 +11,12 @@ import 'cleaning/cleaning_screen.dart';
 import 'dashboard/dashboard_screen.dart';
 import 'industrial/industrial_breads_screen.dart';
 import 'inventory/inventory_screen.dart';
+import 'planner/planner_screen.dart';
 import 'production/fornada_screen.dart';
 import 'production/perda_screen.dart';
 import 'production/venda_screen.dart';
+import 'scanner/label_scanner_screen.dart';
+import 'settings/settings_screen.dart';
 
 class _NavItem {
   final String label;
@@ -47,7 +50,7 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
     _NavItem('Análises', Icons.bar_chart_outlined, 'Gráficos fl_chart: Padrão Venda × Perda e Burn-Rate'),
     _NavItem('Planejador', Icons.schedule_outlined, 'Sugestão e Ordem de Fornada (180°C → 145°C → 130°C)'),
     _NavItem('Leitor de Etiquetas', Icons.document_scanner_outlined, 'Upload em lote de fotos (Barcode + OCR offline)'),
-    _NavItem('Configurações', Icons.settings_outlined, 'Pasta de dados, arquivo de itens e arquivamento 30 dias'),
+    _NavItem('Configurações', Icons.settings_outlined, 'PDFs, Excel/CSV, itens_produtos.txt e arquivamento 30 dias'),
   ];
 
   Future<void> _reloadItemFile() async {
@@ -169,7 +172,7 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 Text(
-                                  'Protótipo ${AppTheme.appVersion}',
+                                  'Windows ${AppTheme.appVersion}',
                                   style: TextStyle(
                                     color: AppColors.sidebarMuted,
                                     fontSize: 11,
@@ -320,7 +323,7 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
                     ),
                   ),
 
-                  // Conteúdo do Módulo
+                  // Conteúdo do Módulo (12/12 ativos — Fase 1 completa)
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.all(24),
@@ -337,7 +340,9 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
                         6 => const CleaningScreen(),
                         7 => AlertsScreen(onNavigate: _navigateTo),
                         8 => const AnalyticsScreen(),
-                        _ => _ModulePlaceholder(item: currentNav),
+                        9 => const PlannerScreen(),
+                        10 => const LabelScannerScreen(),
+                        _ => SettingsScreen(itemFilePath: itemFilePath),
                       },
                     ),
                   ),
@@ -345,38 +350,6 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ModulePlaceholder extends StatelessWidget {
-  final _NavItem item;
-
-  const _ModulePlaceholder({required this.item});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(item.icon, size: 42, color: AppColors.diaRed),
-              const SizedBox(height: 12),
-              Text(item.label, style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 6),
-              Text(item.subtitle, style: Theme.of(context).textTheme.bodySmall),
-              const SizedBox(height: 16),
-              const Text(
-                'Será implementado nos próximos módulos da Fase 1C',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-              ),
-            ],
-          ),
         ),
       ),
     );
