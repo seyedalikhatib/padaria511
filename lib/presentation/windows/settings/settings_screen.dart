@@ -1,10 +1,13 @@
 import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import '../../../core/theme/app_theme.dart';
 import '../../../data/database/database_provider.dart';
 import '../../../domain/services/export_archive_service.dart';
+import '../../../domain/services/google_drive_sync_service.dart';
+import '../../../domain/services/sync_engine_service.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   final String itemFilePath;
@@ -51,6 +54,134 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  Future<void> _syncGoogleDrive() async {
+    setState(() => _busy = true);
+    try {
+      final res = await ref.read(googleDriveSyncServiceProvider).syncNow(pruneOldDriveBackups: true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Google Drive sincronizado! ${res.pulledAndMerged} registro(s) recebidos/mesclados'
+              '${res.backupsCleaned > 0 ? " • ${res.backupsCleaned} backup(s) >30d limpos no Drive" : ""}.',
+            ),
+            backgroundColor: AppColors.success,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro Google Drive: $e'), backgroundColor: AppColors.danger),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _showOAuthConfigDialog() async {
+    final service = ref.read(googleDriveSyncServiceProvider);
+    final current = await service.loadOAuthConfig();
+    final idCtrl = TextEditingController(text: current.desktopClientId);
+    final secretCtrl = TextEditingController(text: current.desktopClientSecret);
+
+    if (!mounted) return;
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Credenciais Google Drive (OAuth Desktop)'),
+        content: SizedBox(
+          width: 480,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Cole o Client ID e Client Secret (tipo "App para computador / Desktop") criados no Google Cloud Console. Salvo apenas localmente em data/google_oauth_config.json.',
+                style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: idCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Desktop Client ID *',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: secretCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Desktop Client Secret *',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(
+            onPressed: () async {
+              await service.saveOAuthConfig(
+                GoogleOAuthConfig(
+                  desktopClientId: idCtrl.text,
+                  desktopClientSecret: secretCtrl.text,
+                  androidServerClientId: current.androidServerClientId,
+                ),
+              );
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Credenciais OAuth salvas localmente.'),
+                    backgroundColor: AppColors.success,
+                  ),
+                );
+              }
+            },
+            child: const Text('Salvar'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _importManualJson() async {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: ['json'],
+    );
+    final path = file?.path;
+    if (path == null) return;
+
+    setState(() => _busy = true);
+    try {
+      final res = await ref.read(syncEngineServiceProvider).importManualSyncFile(path);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Importado e mesclado por UUID: ${res.insertedOrUpdated} atualizados, ${res.skippedOlder} já atuais.',
+            ),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao importar JSON: $e'), backgroundColor: AppColors.danger),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _runArchive() async {
     setState(() => _busy = true);
     try {
@@ -87,10 +218,86 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final rootFolder = p.dirname(dataFolder);
     final summaryAsync = ref.watch(catalogSummaryProvider);
     final exportService = ref.read(exportArchiveServiceProvider);
+    final syncEngine = ref.read(syncEngineServiceProvider);
     final fileManager = ref.read(itemFileManagerProvider);
 
     return ListView(
       children: [
+        // 0. Sincronização Google Drive (1-Clique) + Manual JSON (Windows <-> Android)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.cloud_sync_outlined, color: AppColors.diaRed, size: 22),
+                    const SizedBox(width: 8),
+                    Text('Sincronização Android ↔ Windows (Google Drive & JSON)',
+                        style: Theme.of(context).textTheme.titleMedium),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Sincronize em 1 clique com a pasta isolada padaria_511_data/ no Google Drive (com limpeza automática de backups > 30 dias) ou use arquivos .json offline.',
+                  style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: _busy ? null : _syncGoogleDrive,
+                      icon: _busy
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.cloud_sync, size: 18),
+                      label: const Text('Sincronizar Google Drive'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : _showOAuthConfigDialog,
+                      icon: const Icon(Icons.key_outlined, size: 18),
+                      label: const Text('Configurar Google Drive'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => _runTask(syncEngine.exportManualSyncFile, 'Arquivo de Sync (.json) salvo:'),
+                      icon: const Icon(Icons.upload_file_outlined, size: 18, color: AppColors.info),
+                      label: const Text('Exportar Sync (.json)'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : _importManualJson,
+                      icon: const Icon(Icons.download_outlined, size: 18, color: AppColors.success),
+                      label: const Text('Importar & Mesclar (.json)'),
+                    ),
+                    TextButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () async {
+                              await ref.read(googleDriveSyncServiceProvider).disconnectAccount();
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Token Google Drive removido.')),
+                                );
+                              }
+                            },
+                      icon: const Icon(Icons.logout, size: 17),
+                      label: const Text('Desconectar Drive'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
         // 1. Relatórios PDF & Exportações (Excel / CSV)
         Card(
           child: Padding(

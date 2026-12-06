@@ -11,6 +11,7 @@ import 'inventory/android_inventory_screen.dart';
 import 'production/android_fornada_screen.dart';
 import 'production/android_perda_screen.dart';
 import 'production/android_venda_screen.dart';
+import 'sync/android_sync_screen.dart';
 
 class AndroidShell extends ConsumerStatefulWidget {
   const AndroidShell({super.key});
@@ -69,6 +70,7 @@ class _AndroidShellState extends ConsumerState<AndroidShell> {
               onOpenIndustrial: () => _openPage(const AndroidIndustrialScreen()),
               onOpenCleaning: () => _openPage(const AndroidCleaningScreen()),
               onOpenAlerts: () => _openPage(const AndroidAlertsScreen()),
+              onOpenSync: () => _openPage(const AndroidSyncScreen()),
             ),
         },
       ),
@@ -116,6 +118,7 @@ class _AndroidMoreMenu extends StatelessWidget {
   final VoidCallback onOpenIndustrial;
   final VoidCallback onOpenCleaning;
   final VoidCallback onOpenAlerts;
+  final VoidCallback onOpenSync;
 
   const _AndroidMoreMenu({
     required this.liveAlertsCount,
@@ -123,6 +126,7 @@ class _AndroidMoreMenu extends StatelessWidget {
     required this.onOpenIndustrial,
     required this.onOpenCleaning,
     required this.onOpenAlerts,
+    required this.onOpenSync,
   });
 
   @override
@@ -130,6 +134,13 @@ class _AndroidMoreMenu extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
+        _menuTile(
+          icon: Icons.cloud_sync_outlined,
+          color: AppColors.diaRed,
+          title: 'Sincronização (Google Drive & JSON)',
+          subtitle: 'Sincronizar com Windows (padaria_511_data/) ou backup manual',
+          onTap: onOpenSync,
+        ),
         _menuTile(
           icon: Icons.point_of_sale_outlined,
           color: AppColors.success,
