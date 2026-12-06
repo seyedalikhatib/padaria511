@@ -1438,6 +1438,540 @@ class ProductsCompanion extends UpdateCompanion<Product> {
   }
 }
 
+class $CdReceiptsTable extends CdReceipts
+    with TableInfo<$CdReceiptsTable, CdReceipt> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CdReceiptsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _productIdMeta = const VerificationMeta(
+    'productId',
+  );
+  @override
+  late final GeneratedColumn<String> productId = GeneratedColumn<String>(
+    'product_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES products (id)',
+    ),
+  );
+  static const VerificationMeta _receivedDateMeta = const VerificationMeta(
+    'receivedDate',
+  );
+  @override
+  late final GeneratedColumn<String> receivedDate = GeneratedColumn<String>(
+    'received_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _destinationFreezerMeta =
+      const VerificationMeta('destinationFreezer');
+  @override
+  late final GeneratedColumn<String> destinationFreezer =
+      GeneratedColumn<String>(
+        'destination_freezer',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('branco'),
+      );
+  static const VerificationMeta _sealedPacksQtyMeta = const VerificationMeta(
+    'sealedPacksQty',
+  );
+  @override
+  late final GeneratedColumn<int> sealedPacksQty = GeneratedColumn<int>(
+    'sealed_packs_qty',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _remainingSealedQtyMeta =
+      const VerificationMeta('remainingSealedQty');
+  @override
+  late final GeneratedColumn<int> remainingSealedQty = GeneratedColumn<int>(
+    'remaining_sealed_qty',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _batchNoteMeta = const VerificationMeta(
+    'batchNote',
+  );
+  @override
+  late final GeneratedColumn<String> batchNote = GeneratedColumn<String>(
+    'batch_note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    productId,
+    receivedDate,
+    destinationFreezer,
+    sealedPacksQty,
+    remainingSealedQty,
+    batchNote,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'cd_receipts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CdReceipt> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('product_id')) {
+      context.handle(
+        _productIdMeta,
+        productId.isAcceptableOrUnknown(data['product_id']!, _productIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_productIdMeta);
+    }
+    if (data.containsKey('received_date')) {
+      context.handle(
+        _receivedDateMeta,
+        receivedDate.isAcceptableOrUnknown(
+          data['received_date']!,
+          _receivedDateMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_receivedDateMeta);
+    }
+    if (data.containsKey('destination_freezer')) {
+      context.handle(
+        _destinationFreezerMeta,
+        destinationFreezer.isAcceptableOrUnknown(
+          data['destination_freezer']!,
+          _destinationFreezerMeta,
+        ),
+      );
+    }
+    if (data.containsKey('sealed_packs_qty')) {
+      context.handle(
+        _sealedPacksQtyMeta,
+        sealedPacksQty.isAcceptableOrUnknown(
+          data['sealed_packs_qty']!,
+          _sealedPacksQtyMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_sealedPacksQtyMeta);
+    }
+    if (data.containsKey('remaining_sealed_qty')) {
+      context.handle(
+        _remainingSealedQtyMeta,
+        remainingSealedQty.isAcceptableOrUnknown(
+          data['remaining_sealed_qty']!,
+          _remainingSealedQtyMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_remainingSealedQtyMeta);
+    }
+    if (data.containsKey('batch_note')) {
+      context.handle(
+        _batchNoteMeta,
+        batchNote.isAcceptableOrUnknown(data['batch_note']!, _batchNoteMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CdReceipt map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CdReceipt(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      productId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}product_id'],
+      )!,
+      receivedDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}received_date'],
+      )!,
+      destinationFreezer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}destination_freezer'],
+      )!,
+      sealedPacksQty: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sealed_packs_qty'],
+      )!,
+      remainingSealedQty: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}remaining_sealed_qty'],
+      )!,
+      batchNote: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}batch_note'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $CdReceiptsTable createAlias(String alias) {
+    return $CdReceiptsTable(attachedDatabase, alias);
+  }
+}
+
+class CdReceipt extends DataClass implements Insertable<CdReceipt> {
+  final String id;
+  final String productId;
+  final String receivedDate;
+  final String destinationFreezer;
+  final int sealedPacksQty;
+  final int remainingSealedQty;
+  final String? batchNote;
+  final DateTime updatedAt;
+  const CdReceipt({
+    required this.id,
+    required this.productId,
+    required this.receivedDate,
+    required this.destinationFreezer,
+    required this.sealedPacksQty,
+    required this.remainingSealedQty,
+    this.batchNote,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['product_id'] = Variable<String>(productId);
+    map['received_date'] = Variable<String>(receivedDate);
+    map['destination_freezer'] = Variable<String>(destinationFreezer);
+    map['sealed_packs_qty'] = Variable<int>(sealedPacksQty);
+    map['remaining_sealed_qty'] = Variable<int>(remainingSealedQty);
+    if (!nullToAbsent || batchNote != null) {
+      map['batch_note'] = Variable<String>(batchNote);
+    }
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  CdReceiptsCompanion toCompanion(bool nullToAbsent) {
+    return CdReceiptsCompanion(
+      id: Value(id),
+      productId: Value(productId),
+      receivedDate: Value(receivedDate),
+      destinationFreezer: Value(destinationFreezer),
+      sealedPacksQty: Value(sealedPacksQty),
+      remainingSealedQty: Value(remainingSealedQty),
+      batchNote: batchNote == null && nullToAbsent
+          ? const Value.absent()
+          : Value(batchNote),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory CdReceipt.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CdReceipt(
+      id: serializer.fromJson<String>(json['id']),
+      productId: serializer.fromJson<String>(json['productId']),
+      receivedDate: serializer.fromJson<String>(json['receivedDate']),
+      destinationFreezer: serializer.fromJson<String>(
+        json['destinationFreezer'],
+      ),
+      sealedPacksQty: serializer.fromJson<int>(json['sealedPacksQty']),
+      remainingSealedQty: serializer.fromJson<int>(json['remainingSealedQty']),
+      batchNote: serializer.fromJson<String?>(json['batchNote']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'productId': serializer.toJson<String>(productId),
+      'receivedDate': serializer.toJson<String>(receivedDate),
+      'destinationFreezer': serializer.toJson<String>(destinationFreezer),
+      'sealedPacksQty': serializer.toJson<int>(sealedPacksQty),
+      'remainingSealedQty': serializer.toJson<int>(remainingSealedQty),
+      'batchNote': serializer.toJson<String?>(batchNote),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  CdReceipt copyWith({
+    String? id,
+    String? productId,
+    String? receivedDate,
+    String? destinationFreezer,
+    int? sealedPacksQty,
+    int? remainingSealedQty,
+    Value<String?> batchNote = const Value.absent(),
+    DateTime? updatedAt,
+  }) => CdReceipt(
+    id: id ?? this.id,
+    productId: productId ?? this.productId,
+    receivedDate: receivedDate ?? this.receivedDate,
+    destinationFreezer: destinationFreezer ?? this.destinationFreezer,
+    sealedPacksQty: sealedPacksQty ?? this.sealedPacksQty,
+    remainingSealedQty: remainingSealedQty ?? this.remainingSealedQty,
+    batchNote: batchNote.present ? batchNote.value : this.batchNote,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  CdReceipt copyWithCompanion(CdReceiptsCompanion data) {
+    return CdReceipt(
+      id: data.id.present ? data.id.value : this.id,
+      productId: data.productId.present ? data.productId.value : this.productId,
+      receivedDate: data.receivedDate.present
+          ? data.receivedDate.value
+          : this.receivedDate,
+      destinationFreezer: data.destinationFreezer.present
+          ? data.destinationFreezer.value
+          : this.destinationFreezer,
+      sealedPacksQty: data.sealedPacksQty.present
+          ? data.sealedPacksQty.value
+          : this.sealedPacksQty,
+      remainingSealedQty: data.remainingSealedQty.present
+          ? data.remainingSealedQty.value
+          : this.remainingSealedQty,
+      batchNote: data.batchNote.present ? data.batchNote.value : this.batchNote,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CdReceipt(')
+          ..write('id: $id, ')
+          ..write('productId: $productId, ')
+          ..write('receivedDate: $receivedDate, ')
+          ..write('destinationFreezer: $destinationFreezer, ')
+          ..write('sealedPacksQty: $sealedPacksQty, ')
+          ..write('remainingSealedQty: $remainingSealedQty, ')
+          ..write('batchNote: $batchNote, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    productId,
+    receivedDate,
+    destinationFreezer,
+    sealedPacksQty,
+    remainingSealedQty,
+    batchNote,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CdReceipt &&
+          other.id == this.id &&
+          other.productId == this.productId &&
+          other.receivedDate == this.receivedDate &&
+          other.destinationFreezer == this.destinationFreezer &&
+          other.sealedPacksQty == this.sealedPacksQty &&
+          other.remainingSealedQty == this.remainingSealedQty &&
+          other.batchNote == this.batchNote &&
+          other.updatedAt == this.updatedAt);
+}
+
+class CdReceiptsCompanion extends UpdateCompanion<CdReceipt> {
+  final Value<String> id;
+  final Value<String> productId;
+  final Value<String> receivedDate;
+  final Value<String> destinationFreezer;
+  final Value<int> sealedPacksQty;
+  final Value<int> remainingSealedQty;
+  final Value<String?> batchNote;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const CdReceiptsCompanion({
+    this.id = const Value.absent(),
+    this.productId = const Value.absent(),
+    this.receivedDate = const Value.absent(),
+    this.destinationFreezer = const Value.absent(),
+    this.sealedPacksQty = const Value.absent(),
+    this.remainingSealedQty = const Value.absent(),
+    this.batchNote = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CdReceiptsCompanion.insert({
+    required String id,
+    required String productId,
+    required String receivedDate,
+    this.destinationFreezer = const Value.absent(),
+    required int sealedPacksQty,
+    required int remainingSealedQty,
+    this.batchNote = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       productId = Value(productId),
+       receivedDate = Value(receivedDate),
+       sealedPacksQty = Value(sealedPacksQty),
+       remainingSealedQty = Value(remainingSealedQty);
+  static Insertable<CdReceipt> custom({
+    Expression<String>? id,
+    Expression<String>? productId,
+    Expression<String>? receivedDate,
+    Expression<String>? destinationFreezer,
+    Expression<int>? sealedPacksQty,
+    Expression<int>? remainingSealedQty,
+    Expression<String>? batchNote,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (productId != null) 'product_id': productId,
+      if (receivedDate != null) 'received_date': receivedDate,
+      if (destinationFreezer != null) 'destination_freezer': destinationFreezer,
+      if (sealedPacksQty != null) 'sealed_packs_qty': sealedPacksQty,
+      if (remainingSealedQty != null)
+        'remaining_sealed_qty': remainingSealedQty,
+      if (batchNote != null) 'batch_note': batchNote,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CdReceiptsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? productId,
+    Value<String>? receivedDate,
+    Value<String>? destinationFreezer,
+    Value<int>? sealedPacksQty,
+    Value<int>? remainingSealedQty,
+    Value<String?>? batchNote,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return CdReceiptsCompanion(
+      id: id ?? this.id,
+      productId: productId ?? this.productId,
+      receivedDate: receivedDate ?? this.receivedDate,
+      destinationFreezer: destinationFreezer ?? this.destinationFreezer,
+      sealedPacksQty: sealedPacksQty ?? this.sealedPacksQty,
+      remainingSealedQty: remainingSealedQty ?? this.remainingSealedQty,
+      batchNote: batchNote ?? this.batchNote,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (productId.present) {
+      map['product_id'] = Variable<String>(productId.value);
+    }
+    if (receivedDate.present) {
+      map['received_date'] = Variable<String>(receivedDate.value);
+    }
+    if (destinationFreezer.present) {
+      map['destination_freezer'] = Variable<String>(destinationFreezer.value);
+    }
+    if (sealedPacksQty.present) {
+      map['sealed_packs_qty'] = Variable<int>(sealedPacksQty.value);
+    }
+    if (remainingSealedQty.present) {
+      map['remaining_sealed_qty'] = Variable<int>(remainingSealedQty.value);
+    }
+    if (batchNote.present) {
+      map['batch_note'] = Variable<String>(batchNote.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CdReceiptsCompanion(')
+          ..write('id: $id, ')
+          ..write('productId: $productId, ')
+          ..write('receivedDate: $receivedDate, ')
+          ..write('destinationFreezer: $destinationFreezer, ')
+          ..write('sealedPacksQty: $sealedPacksQty, ')
+          ..write('remainingSealedQty: $remainingSealedQty, ')
+          ..write('batchNote: $batchNote, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $OpenPackagesTable extends OpenPackages
     with TableInfo<$OpenPackagesTable, OpenPackage> {
   @override
@@ -1489,6 +2023,28 @@ class $OpenPackagesTable extends OpenPackages
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _cdReceiptIdMeta = const VerificationMeta(
+    'cdReceiptId',
+  );
+  @override
+  late final GeneratedColumn<String> cdReceiptId = GeneratedColumn<String>(
+    'cd_receipt_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cdReceivedDateMeta = const VerificationMeta(
+    'cdReceivedDate',
+  );
+  @override
+  late final GeneratedColumn<String> cdReceivedDate = GeneratedColumn<String>(
+    'cd_received_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _isFinishedMeta = const VerificationMeta(
     'isFinished',
   );
@@ -1533,6 +2089,8 @@ class $OpenPackagesTable extends OpenPackages
     productId,
     openedAt,
     expiresAt,
+    cdReceiptId,
+    cdReceivedDate,
     isFinished,
     finishedAt,
     updatedAt,
@@ -1578,6 +2136,24 @@ class $OpenPackagesTable extends OpenPackages
     } else if (isInserting) {
       context.missing(_expiresAtMeta);
     }
+    if (data.containsKey('cd_receipt_id')) {
+      context.handle(
+        _cdReceiptIdMeta,
+        cdReceiptId.isAcceptableOrUnknown(
+          data['cd_receipt_id']!,
+          _cdReceiptIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cd_received_date')) {
+      context.handle(
+        _cdReceivedDateMeta,
+        cdReceivedDate.isAcceptableOrUnknown(
+          data['cd_received_date']!,
+          _cdReceivedDateMeta,
+        ),
+      );
+    }
     if (data.containsKey('is_finished')) {
       context.handle(
         _isFinishedMeta,
@@ -1621,6 +2197,14 @@ class $OpenPackagesTable extends OpenPackages
         DriftSqlType.dateTime,
         data['${effectivePrefix}expires_at'],
       )!,
+      cdReceiptId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cd_receipt_id'],
+      ),
+      cdReceivedDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cd_received_date'],
+      ),
       isFinished: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_finished'],
@@ -1647,6 +2231,8 @@ class OpenPackage extends DataClass implements Insertable<OpenPackage> {
   final String productId;
   final DateTime openedAt;
   final DateTime expiresAt;
+  final String? cdReceiptId;
+  final String? cdReceivedDate;
   final bool isFinished;
   final DateTime? finishedAt;
   final DateTime updatedAt;
@@ -1655,6 +2241,8 @@ class OpenPackage extends DataClass implements Insertable<OpenPackage> {
     required this.productId,
     required this.openedAt,
     required this.expiresAt,
+    this.cdReceiptId,
+    this.cdReceivedDate,
     required this.isFinished,
     this.finishedAt,
     required this.updatedAt,
@@ -1666,6 +2254,12 @@ class OpenPackage extends DataClass implements Insertable<OpenPackage> {
     map['product_id'] = Variable<String>(productId);
     map['opened_at'] = Variable<DateTime>(openedAt);
     map['expires_at'] = Variable<DateTime>(expiresAt);
+    if (!nullToAbsent || cdReceiptId != null) {
+      map['cd_receipt_id'] = Variable<String>(cdReceiptId);
+    }
+    if (!nullToAbsent || cdReceivedDate != null) {
+      map['cd_received_date'] = Variable<String>(cdReceivedDate);
+    }
     map['is_finished'] = Variable<bool>(isFinished);
     if (!nullToAbsent || finishedAt != null) {
       map['finished_at'] = Variable<DateTime>(finishedAt);
@@ -1680,6 +2274,12 @@ class OpenPackage extends DataClass implements Insertable<OpenPackage> {
       productId: Value(productId),
       openedAt: Value(openedAt),
       expiresAt: Value(expiresAt),
+      cdReceiptId: cdReceiptId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cdReceiptId),
+      cdReceivedDate: cdReceivedDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cdReceivedDate),
       isFinished: Value(isFinished),
       finishedAt: finishedAt == null && nullToAbsent
           ? const Value.absent()
@@ -1698,6 +2298,8 @@ class OpenPackage extends DataClass implements Insertable<OpenPackage> {
       productId: serializer.fromJson<String>(json['productId']),
       openedAt: serializer.fromJson<DateTime>(json['openedAt']),
       expiresAt: serializer.fromJson<DateTime>(json['expiresAt']),
+      cdReceiptId: serializer.fromJson<String?>(json['cdReceiptId']),
+      cdReceivedDate: serializer.fromJson<String?>(json['cdReceivedDate']),
       isFinished: serializer.fromJson<bool>(json['isFinished']),
       finishedAt: serializer.fromJson<DateTime?>(json['finishedAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -1711,6 +2313,8 @@ class OpenPackage extends DataClass implements Insertable<OpenPackage> {
       'productId': serializer.toJson<String>(productId),
       'openedAt': serializer.toJson<DateTime>(openedAt),
       'expiresAt': serializer.toJson<DateTime>(expiresAt),
+      'cdReceiptId': serializer.toJson<String?>(cdReceiptId),
+      'cdReceivedDate': serializer.toJson<String?>(cdReceivedDate),
       'isFinished': serializer.toJson<bool>(isFinished),
       'finishedAt': serializer.toJson<DateTime?>(finishedAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -1722,6 +2326,8 @@ class OpenPackage extends DataClass implements Insertable<OpenPackage> {
     String? productId,
     DateTime? openedAt,
     DateTime? expiresAt,
+    Value<String?> cdReceiptId = const Value.absent(),
+    Value<String?> cdReceivedDate = const Value.absent(),
     bool? isFinished,
     Value<DateTime?> finishedAt = const Value.absent(),
     DateTime? updatedAt,
@@ -1730,6 +2336,10 @@ class OpenPackage extends DataClass implements Insertable<OpenPackage> {
     productId: productId ?? this.productId,
     openedAt: openedAt ?? this.openedAt,
     expiresAt: expiresAt ?? this.expiresAt,
+    cdReceiptId: cdReceiptId.present ? cdReceiptId.value : this.cdReceiptId,
+    cdReceivedDate: cdReceivedDate.present
+        ? cdReceivedDate.value
+        : this.cdReceivedDate,
     isFinished: isFinished ?? this.isFinished,
     finishedAt: finishedAt.present ? finishedAt.value : this.finishedAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -1740,6 +2350,12 @@ class OpenPackage extends DataClass implements Insertable<OpenPackage> {
       productId: data.productId.present ? data.productId.value : this.productId,
       openedAt: data.openedAt.present ? data.openedAt.value : this.openedAt,
       expiresAt: data.expiresAt.present ? data.expiresAt.value : this.expiresAt,
+      cdReceiptId: data.cdReceiptId.present
+          ? data.cdReceiptId.value
+          : this.cdReceiptId,
+      cdReceivedDate: data.cdReceivedDate.present
+          ? data.cdReceivedDate.value
+          : this.cdReceivedDate,
       isFinished: data.isFinished.present
           ? data.isFinished.value
           : this.isFinished,
@@ -1757,6 +2373,8 @@ class OpenPackage extends DataClass implements Insertable<OpenPackage> {
           ..write('productId: $productId, ')
           ..write('openedAt: $openedAt, ')
           ..write('expiresAt: $expiresAt, ')
+          ..write('cdReceiptId: $cdReceiptId, ')
+          ..write('cdReceivedDate: $cdReceivedDate, ')
           ..write('isFinished: $isFinished, ')
           ..write('finishedAt: $finishedAt, ')
           ..write('updatedAt: $updatedAt')
@@ -1770,6 +2388,8 @@ class OpenPackage extends DataClass implements Insertable<OpenPackage> {
     productId,
     openedAt,
     expiresAt,
+    cdReceiptId,
+    cdReceivedDate,
     isFinished,
     finishedAt,
     updatedAt,
@@ -1782,6 +2402,8 @@ class OpenPackage extends DataClass implements Insertable<OpenPackage> {
           other.productId == this.productId &&
           other.openedAt == this.openedAt &&
           other.expiresAt == this.expiresAt &&
+          other.cdReceiptId == this.cdReceiptId &&
+          other.cdReceivedDate == this.cdReceivedDate &&
           other.isFinished == this.isFinished &&
           other.finishedAt == this.finishedAt &&
           other.updatedAt == this.updatedAt);
@@ -1792,6 +2414,8 @@ class OpenPackagesCompanion extends UpdateCompanion<OpenPackage> {
   final Value<String> productId;
   final Value<DateTime> openedAt;
   final Value<DateTime> expiresAt;
+  final Value<String?> cdReceiptId;
+  final Value<String?> cdReceivedDate;
   final Value<bool> isFinished;
   final Value<DateTime?> finishedAt;
   final Value<DateTime> updatedAt;
@@ -1801,6 +2425,8 @@ class OpenPackagesCompanion extends UpdateCompanion<OpenPackage> {
     this.productId = const Value.absent(),
     this.openedAt = const Value.absent(),
     this.expiresAt = const Value.absent(),
+    this.cdReceiptId = const Value.absent(),
+    this.cdReceivedDate = const Value.absent(),
     this.isFinished = const Value.absent(),
     this.finishedAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -1811,6 +2437,8 @@ class OpenPackagesCompanion extends UpdateCompanion<OpenPackage> {
     required String productId,
     required DateTime openedAt,
     required DateTime expiresAt,
+    this.cdReceiptId = const Value.absent(),
+    this.cdReceivedDate = const Value.absent(),
     this.isFinished = const Value.absent(),
     this.finishedAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -1824,6 +2452,8 @@ class OpenPackagesCompanion extends UpdateCompanion<OpenPackage> {
     Expression<String>? productId,
     Expression<DateTime>? openedAt,
     Expression<DateTime>? expiresAt,
+    Expression<String>? cdReceiptId,
+    Expression<String>? cdReceivedDate,
     Expression<bool>? isFinished,
     Expression<DateTime>? finishedAt,
     Expression<DateTime>? updatedAt,
@@ -1834,6 +2464,8 @@ class OpenPackagesCompanion extends UpdateCompanion<OpenPackage> {
       if (productId != null) 'product_id': productId,
       if (openedAt != null) 'opened_at': openedAt,
       if (expiresAt != null) 'expires_at': expiresAt,
+      if (cdReceiptId != null) 'cd_receipt_id': cdReceiptId,
+      if (cdReceivedDate != null) 'cd_received_date': cdReceivedDate,
       if (isFinished != null) 'is_finished': isFinished,
       if (finishedAt != null) 'finished_at': finishedAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -1846,6 +2478,8 @@ class OpenPackagesCompanion extends UpdateCompanion<OpenPackage> {
     Value<String>? productId,
     Value<DateTime>? openedAt,
     Value<DateTime>? expiresAt,
+    Value<String?>? cdReceiptId,
+    Value<String?>? cdReceivedDate,
     Value<bool>? isFinished,
     Value<DateTime?>? finishedAt,
     Value<DateTime>? updatedAt,
@@ -1856,6 +2490,8 @@ class OpenPackagesCompanion extends UpdateCompanion<OpenPackage> {
       productId: productId ?? this.productId,
       openedAt: openedAt ?? this.openedAt,
       expiresAt: expiresAt ?? this.expiresAt,
+      cdReceiptId: cdReceiptId ?? this.cdReceiptId,
+      cdReceivedDate: cdReceivedDate ?? this.cdReceivedDate,
       isFinished: isFinished ?? this.isFinished,
       finishedAt: finishedAt ?? this.finishedAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -1877,6 +2513,12 @@ class OpenPackagesCompanion extends UpdateCompanion<OpenPackage> {
     }
     if (expiresAt.present) {
       map['expires_at'] = Variable<DateTime>(expiresAt.value);
+    }
+    if (cdReceiptId.present) {
+      map['cd_receipt_id'] = Variable<String>(cdReceiptId.value);
+    }
+    if (cdReceivedDate.present) {
+      map['cd_received_date'] = Variable<String>(cdReceivedDate.value);
     }
     if (isFinished.present) {
       map['is_finished'] = Variable<bool>(isFinished.value);
@@ -1900,6 +2542,8 @@ class OpenPackagesCompanion extends UpdateCompanion<OpenPackage> {
           ..write('productId: $productId, ')
           ..write('openedAt: $openedAt, ')
           ..write('expiresAt: $expiresAt, ')
+          ..write('cdReceiptId: $cdReceiptId, ')
+          ..write('cdReceivedDate: $cdReceivedDate, ')
           ..write('isFinished: $isFinished, ')
           ..write('finishedAt: $finishedAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -3847,6 +4491,28 @@ class $PerdaEntriesTable extends PerdaEntries
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _causeDateMeta = const VerificationMeta(
+    'causeDate',
+  );
+  @override
+  late final GeneratedColumn<String> causeDate = GeneratedColumn<String>(
+    'cause_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _openPackageIdMeta = const VerificationMeta(
+    'openPackageId',
+  );
+  @override
+  late final GeneratedColumn<String> openPackageId = GeneratedColumn<String>(
+    'open_package_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _retailPacksQtyMeta = const VerificationMeta(
     'retailPacksQty',
   );
@@ -3895,6 +4561,8 @@ class $PerdaEntriesTable extends PerdaEntries
     productId,
     originDate,
     loggedDate,
+    causeDate,
+    openPackageId,
     retailPacksQty,
     cause,
     notes,
@@ -3940,6 +4608,21 @@ class $PerdaEntriesTable extends PerdaEntries
       );
     } else if (isInserting) {
       context.missing(_loggedDateMeta);
+    }
+    if (data.containsKey('cause_date')) {
+      context.handle(
+        _causeDateMeta,
+        causeDate.isAcceptableOrUnknown(data['cause_date']!, _causeDateMeta),
+      );
+    }
+    if (data.containsKey('open_package_id')) {
+      context.handle(
+        _openPackageIdMeta,
+        openPackageId.isAcceptableOrUnknown(
+          data['open_package_id']!,
+          _openPackageIdMeta,
+        ),
+      );
     }
     if (data.containsKey('retail_packs_qty')) {
       context.handle(
@@ -3995,6 +4678,14 @@ class $PerdaEntriesTable extends PerdaEntries
         DriftSqlType.string,
         data['${effectivePrefix}logged_date'],
       )!,
+      causeDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cause_date'],
+      ),
+      openPackageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}open_package_id'],
+      ),
       retailPacksQty: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}retail_packs_qty'],
@@ -4025,6 +4716,8 @@ class PerdaEntry extends DataClass implements Insertable<PerdaEntry> {
   final String productId;
   final String originDate;
   final String loggedDate;
+  final String? causeDate;
+  final String? openPackageId;
   final int retailPacksQty;
   final String cause;
   final String? notes;
@@ -4034,6 +4727,8 @@ class PerdaEntry extends DataClass implements Insertable<PerdaEntry> {
     required this.productId,
     required this.originDate,
     required this.loggedDate,
+    this.causeDate,
+    this.openPackageId,
     required this.retailPacksQty,
     required this.cause,
     this.notes,
@@ -4046,6 +4741,12 @@ class PerdaEntry extends DataClass implements Insertable<PerdaEntry> {
     map['product_id'] = Variable<String>(productId);
     map['origin_date'] = Variable<String>(originDate);
     map['logged_date'] = Variable<String>(loggedDate);
+    if (!nullToAbsent || causeDate != null) {
+      map['cause_date'] = Variable<String>(causeDate);
+    }
+    if (!nullToAbsent || openPackageId != null) {
+      map['open_package_id'] = Variable<String>(openPackageId);
+    }
     map['retail_packs_qty'] = Variable<int>(retailPacksQty);
     map['cause'] = Variable<String>(cause);
     if (!nullToAbsent || notes != null) {
@@ -4061,6 +4762,12 @@ class PerdaEntry extends DataClass implements Insertable<PerdaEntry> {
       productId: Value(productId),
       originDate: Value(originDate),
       loggedDate: Value(loggedDate),
+      causeDate: causeDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(causeDate),
+      openPackageId: openPackageId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(openPackageId),
       retailPacksQty: Value(retailPacksQty),
       cause: Value(cause),
       notes: notes == null && nullToAbsent
@@ -4080,6 +4787,8 @@ class PerdaEntry extends DataClass implements Insertable<PerdaEntry> {
       productId: serializer.fromJson<String>(json['productId']),
       originDate: serializer.fromJson<String>(json['originDate']),
       loggedDate: serializer.fromJson<String>(json['loggedDate']),
+      causeDate: serializer.fromJson<String?>(json['causeDate']),
+      openPackageId: serializer.fromJson<String?>(json['openPackageId']),
       retailPacksQty: serializer.fromJson<int>(json['retailPacksQty']),
       cause: serializer.fromJson<String>(json['cause']),
       notes: serializer.fromJson<String?>(json['notes']),
@@ -4094,6 +4803,8 @@ class PerdaEntry extends DataClass implements Insertable<PerdaEntry> {
       'productId': serializer.toJson<String>(productId),
       'originDate': serializer.toJson<String>(originDate),
       'loggedDate': serializer.toJson<String>(loggedDate),
+      'causeDate': serializer.toJson<String?>(causeDate),
+      'openPackageId': serializer.toJson<String?>(openPackageId),
       'retailPacksQty': serializer.toJson<int>(retailPacksQty),
       'cause': serializer.toJson<String>(cause),
       'notes': serializer.toJson<String?>(notes),
@@ -4106,6 +4817,8 @@ class PerdaEntry extends DataClass implements Insertable<PerdaEntry> {
     String? productId,
     String? originDate,
     String? loggedDate,
+    Value<String?> causeDate = const Value.absent(),
+    Value<String?> openPackageId = const Value.absent(),
     int? retailPacksQty,
     String? cause,
     Value<String?> notes = const Value.absent(),
@@ -4115,6 +4828,10 @@ class PerdaEntry extends DataClass implements Insertable<PerdaEntry> {
     productId: productId ?? this.productId,
     originDate: originDate ?? this.originDate,
     loggedDate: loggedDate ?? this.loggedDate,
+    causeDate: causeDate.present ? causeDate.value : this.causeDate,
+    openPackageId: openPackageId.present
+        ? openPackageId.value
+        : this.openPackageId,
     retailPacksQty: retailPacksQty ?? this.retailPacksQty,
     cause: cause ?? this.cause,
     notes: notes.present ? notes.value : this.notes,
@@ -4130,6 +4847,10 @@ class PerdaEntry extends DataClass implements Insertable<PerdaEntry> {
       loggedDate: data.loggedDate.present
           ? data.loggedDate.value
           : this.loggedDate,
+      causeDate: data.causeDate.present ? data.causeDate.value : this.causeDate,
+      openPackageId: data.openPackageId.present
+          ? data.openPackageId.value
+          : this.openPackageId,
       retailPacksQty: data.retailPacksQty.present
           ? data.retailPacksQty.value
           : this.retailPacksQty,
@@ -4146,6 +4867,8 @@ class PerdaEntry extends DataClass implements Insertable<PerdaEntry> {
           ..write('productId: $productId, ')
           ..write('originDate: $originDate, ')
           ..write('loggedDate: $loggedDate, ')
+          ..write('causeDate: $causeDate, ')
+          ..write('openPackageId: $openPackageId, ')
           ..write('retailPacksQty: $retailPacksQty, ')
           ..write('cause: $cause, ')
           ..write('notes: $notes, ')
@@ -4160,6 +4883,8 @@ class PerdaEntry extends DataClass implements Insertable<PerdaEntry> {
     productId,
     originDate,
     loggedDate,
+    causeDate,
+    openPackageId,
     retailPacksQty,
     cause,
     notes,
@@ -4173,6 +4898,8 @@ class PerdaEntry extends DataClass implements Insertable<PerdaEntry> {
           other.productId == this.productId &&
           other.originDate == this.originDate &&
           other.loggedDate == this.loggedDate &&
+          other.causeDate == this.causeDate &&
+          other.openPackageId == this.openPackageId &&
           other.retailPacksQty == this.retailPacksQty &&
           other.cause == this.cause &&
           other.notes == this.notes &&
@@ -4184,6 +4911,8 @@ class PerdaEntriesCompanion extends UpdateCompanion<PerdaEntry> {
   final Value<String> productId;
   final Value<String> originDate;
   final Value<String> loggedDate;
+  final Value<String?> causeDate;
+  final Value<String?> openPackageId;
   final Value<int> retailPacksQty;
   final Value<String> cause;
   final Value<String?> notes;
@@ -4194,6 +4923,8 @@ class PerdaEntriesCompanion extends UpdateCompanion<PerdaEntry> {
     this.productId = const Value.absent(),
     this.originDate = const Value.absent(),
     this.loggedDate = const Value.absent(),
+    this.causeDate = const Value.absent(),
+    this.openPackageId = const Value.absent(),
     this.retailPacksQty = const Value.absent(),
     this.cause = const Value.absent(),
     this.notes = const Value.absent(),
@@ -4205,6 +4936,8 @@ class PerdaEntriesCompanion extends UpdateCompanion<PerdaEntry> {
     required String productId,
     required String originDate,
     required String loggedDate,
+    this.causeDate = const Value.absent(),
+    this.openPackageId = const Value.absent(),
     required int retailPacksQty,
     this.cause = const Value.absent(),
     this.notes = const Value.absent(),
@@ -4220,6 +4953,8 @@ class PerdaEntriesCompanion extends UpdateCompanion<PerdaEntry> {
     Expression<String>? productId,
     Expression<String>? originDate,
     Expression<String>? loggedDate,
+    Expression<String>? causeDate,
+    Expression<String>? openPackageId,
     Expression<int>? retailPacksQty,
     Expression<String>? cause,
     Expression<String>? notes,
@@ -4231,6 +4966,8 @@ class PerdaEntriesCompanion extends UpdateCompanion<PerdaEntry> {
       if (productId != null) 'product_id': productId,
       if (originDate != null) 'origin_date': originDate,
       if (loggedDate != null) 'logged_date': loggedDate,
+      if (causeDate != null) 'cause_date': causeDate,
+      if (openPackageId != null) 'open_package_id': openPackageId,
       if (retailPacksQty != null) 'retail_packs_qty': retailPacksQty,
       if (cause != null) 'cause': cause,
       if (notes != null) 'notes': notes,
@@ -4244,6 +4981,8 @@ class PerdaEntriesCompanion extends UpdateCompanion<PerdaEntry> {
     Value<String>? productId,
     Value<String>? originDate,
     Value<String>? loggedDate,
+    Value<String?>? causeDate,
+    Value<String?>? openPackageId,
     Value<int>? retailPacksQty,
     Value<String>? cause,
     Value<String?>? notes,
@@ -4255,6 +4994,8 @@ class PerdaEntriesCompanion extends UpdateCompanion<PerdaEntry> {
       productId: productId ?? this.productId,
       originDate: originDate ?? this.originDate,
       loggedDate: loggedDate ?? this.loggedDate,
+      causeDate: causeDate ?? this.causeDate,
+      openPackageId: openPackageId ?? this.openPackageId,
       retailPacksQty: retailPacksQty ?? this.retailPacksQty,
       cause: cause ?? this.cause,
       notes: notes ?? this.notes,
@@ -4277,6 +5018,12 @@ class PerdaEntriesCompanion extends UpdateCompanion<PerdaEntry> {
     }
     if (loggedDate.present) {
       map['logged_date'] = Variable<String>(loggedDate.value);
+    }
+    if (causeDate.present) {
+      map['cause_date'] = Variable<String>(causeDate.value);
+    }
+    if (openPackageId.present) {
+      map['open_package_id'] = Variable<String>(openPackageId.value);
     }
     if (retailPacksQty.present) {
       map['retail_packs_qty'] = Variable<int>(retailPacksQty.value);
@@ -4303,6 +5050,8 @@ class PerdaEntriesCompanion extends UpdateCompanion<PerdaEntry> {
           ..write('productId: $productId, ')
           ..write('originDate: $originDate, ')
           ..write('loggedDate: $loggedDate, ')
+          ..write('causeDate: $causeDate, ')
+          ..write('openPackageId: $openPackageId, ')
           ..write('retailPacksQty: $retailPacksQty, ')
           ..write('cause: $cause, ')
           ..write('notes: $notes, ')
@@ -6275,6 +7024,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $ProductsTable products = $ProductsTable(this);
+  late final $CdReceiptsTable cdReceipts = $CdReceiptsTable(this);
   late final $OpenPackagesTable openPackages = $OpenPackagesTable(this);
   late final $ConsumablesTable consumables = $ConsumablesTable(this);
   late final $ConsumableOpenLogsTable consumableOpenLogs =
@@ -6294,6 +7044,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     products,
+    cdReceipts,
     openPackages,
     consumables,
     consumableOpenLogs,
@@ -6371,6 +7122,24 @@ typedef $$ProductsTableUpdateCompanionBuilder =
 final class $$ProductsTableReferences
     extends BaseReferences<_$AppDatabase, $ProductsTable, Product> {
   $$ProductsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$CdReceiptsTable, List<CdReceipt>>
+  _cdReceiptsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.cdReceipts,
+    aliasName: 'products__id__cd_receipts__product_id',
+  );
+
+  $$CdReceiptsTableProcessedTableManager get cdReceiptsRefs {
+    final manager = $$CdReceiptsTableTableManager(
+      $_db,
+      $_db.cdReceipts,
+    ).filter((f) => f.productId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_cdReceiptsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 
   static MultiTypedResultKey<$OpenPackagesTable, List<OpenPackage>>
   _openPackagesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
@@ -6565,6 +7334,31 @@ class $$ProductsTableFilterComposer
     column: $table.updatedAt,
     builder: (column) => ColumnFilters(column),
   );
+
+  Expression<bool> cdReceiptsRefs(
+    Expression<bool> Function($$CdReceiptsTableFilterComposer f) f,
+  ) {
+    final $$CdReceiptsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.cdReceipts,
+      getReferencedColumn: (t) => t.productId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CdReceiptsTableFilterComposer(
+            $db: $db,
+            $table: $db.cdReceipts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 
   Expression<bool> openPackagesRefs(
     Expression<bool> Function($$OpenPackagesTableFilterComposer f) f,
@@ -6903,6 +7697,31 @@ class $$ProductsTableAnnotationComposer
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
+  Expression<T> cdReceiptsRefs<T extends Object>(
+    Expression<T> Function($$CdReceiptsTableAnnotationComposer a) f,
+  ) {
+    final $$CdReceiptsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.cdReceipts,
+      getReferencedColumn: (t) => t.productId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CdReceiptsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.cdReceipts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> openPackagesRefs<T extends Object>(
     Expression<T> Function($$OpenPackagesTableAnnotationComposer a) f,
   ) {
@@ -6993,6 +7812,7 @@ class $$ProductsTableTableManager
           (Product, $$ProductsTableReferences),
           Product,
           PrefetchHooks Function({
+            bool cdReceiptsRefs,
             bool openPackagesRefs,
             bool fornadaEntriesRefs,
             bool perdaEntriesRefs,
@@ -7135,6 +7955,7 @@ class $$ProductsTableTableManager
               .toList(),
           prefetchHooksCallback:
               ({
+                cdReceiptsRefs = false,
                 openPackagesRefs = false,
                 fornadaEntriesRefs = false,
                 perdaEntriesRefs = false,
@@ -7142,6 +7963,7 @@ class $$ProductsTableTableManager
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
+                    if (cdReceiptsRefs) db.cdReceipts,
                     if (openPackagesRefs) db.openPackages,
                     if (fornadaEntriesRefs) db.fornadaEntries,
                     if (perdaEntriesRefs) db.perdaEntries,
@@ -7149,6 +7971,26 @@ class $$ProductsTableTableManager
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
                     return [
+                      if (cdReceiptsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Product,
+                          $ProductsTable,
+                          CdReceipt,
+                          $CdReceiptsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProductsTableReferences
+                              ._cdReceiptsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProductsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).cdReceiptsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'product_id',
+                          typedResults: items,
+                        ),
                       if (openPackagesRefs)
                         await $_getPrefetchedDataByColumns<
                           Product,
@@ -7230,10 +8072,393 @@ typedef $$ProductsTableProcessedTableManager =
       (Product, $$ProductsTableReferences),
       Product,
       PrefetchHooks Function({
+        bool cdReceiptsRefs,
         bool openPackagesRefs,
         bool fornadaEntriesRefs,
         bool perdaEntriesRefs,
       })
+    >;
+typedef $$CdReceiptsTableCreateCompanionBuilder =
+    CdReceiptsCompanion Function({
+      required String id,
+      required String productId,
+      required String receivedDate,
+      Value<String> destinationFreezer,
+      required int sealedPacksQty,
+      required int remainingSealedQty,
+      Value<String?> batchNote,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$CdReceiptsTableUpdateCompanionBuilder =
+    CdReceiptsCompanion Function({
+      Value<String> id,
+      Value<String> productId,
+      Value<String> receivedDate,
+      Value<String> destinationFreezer,
+      Value<int> sealedPacksQty,
+      Value<int> remainingSealedQty,
+      Value<String?> batchNote,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$CdReceiptsTableReferences
+    extends BaseReferences<_$AppDatabase, $CdReceiptsTable, CdReceipt> {
+  $$CdReceiptsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $ProductsTable _productIdTable(_$AppDatabase db) =>
+      db.products.createAlias('cd_receipts__product_id__products__id');
+
+  $$ProductsTableProcessedTableManager get productId {
+    final $_column = $_itemColumn<String>('product_id')!;
+
+    final manager = $$ProductsTableTableManager(
+      $_db,
+      $_db.products,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_productIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$CdReceiptsTableFilterComposer
+    extends Composer<_$AppDatabase, $CdReceiptsTable> {
+  $$CdReceiptsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get receivedDate => $composableBuilder(
+    column: $table.receivedDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get destinationFreezer => $composableBuilder(
+    column: $table.destinationFreezer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sealedPacksQty => $composableBuilder(
+    column: $table.sealedPacksQty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get remainingSealedQty => $composableBuilder(
+    column: $table.remainingSealedQty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get batchNote => $composableBuilder(
+    column: $table.batchNote,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ProductsTableFilterComposer get productId {
+    final $$ProductsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableFilterComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CdReceiptsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CdReceiptsTable> {
+  $$CdReceiptsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get receivedDate => $composableBuilder(
+    column: $table.receivedDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get destinationFreezer => $composableBuilder(
+    column: $table.destinationFreezer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sealedPacksQty => $composableBuilder(
+    column: $table.sealedPacksQty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get remainingSealedQty => $composableBuilder(
+    column: $table.remainingSealedQty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get batchNote => $composableBuilder(
+    column: $table.batchNote,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ProductsTableOrderingComposer get productId {
+    final $$ProductsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableOrderingComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CdReceiptsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CdReceiptsTable> {
+  $$CdReceiptsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get receivedDate => $composableBuilder(
+    column: $table.receivedDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get destinationFreezer => $composableBuilder(
+    column: $table.destinationFreezer,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get sealedPacksQty => $composableBuilder(
+    column: $table.sealedPacksQty,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get remainingSealedQty => $composableBuilder(
+    column: $table.remainingSealedQty,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get batchNote =>
+      $composableBuilder(column: $table.batchNote, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$ProductsTableAnnotationComposer get productId {
+    final $$ProductsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CdReceiptsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CdReceiptsTable,
+          CdReceipt,
+          $$CdReceiptsTableFilterComposer,
+          $$CdReceiptsTableOrderingComposer,
+          $$CdReceiptsTableAnnotationComposer,
+          $$CdReceiptsTableCreateCompanionBuilder,
+          $$CdReceiptsTableUpdateCompanionBuilder,
+          (CdReceipt, $$CdReceiptsTableReferences),
+          CdReceipt,
+          PrefetchHooks Function({bool productId})
+        > {
+  $$CdReceiptsTableTableManager(_$AppDatabase db, $CdReceiptsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CdReceiptsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CdReceiptsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CdReceiptsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> productId = const Value.absent(),
+                Value<String> receivedDate = const Value.absent(),
+                Value<String> destinationFreezer = const Value.absent(),
+                Value<int> sealedPacksQty = const Value.absent(),
+                Value<int> remainingSealedQty = const Value.absent(),
+                Value<String?> batchNote = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CdReceiptsCompanion(
+                id: id,
+                productId: productId,
+                receivedDate: receivedDate,
+                destinationFreezer: destinationFreezer,
+                sealedPacksQty: sealedPacksQty,
+                remainingSealedQty: remainingSealedQty,
+                batchNote: batchNote,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String productId,
+                required String receivedDate,
+                Value<String> destinationFreezer = const Value.absent(),
+                required int sealedPacksQty,
+                required int remainingSealedQty,
+                Value<String?> batchNote = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CdReceiptsCompanion.insert(
+                id: id,
+                productId: productId,
+                receivedDate: receivedDate,
+                destinationFreezer: destinationFreezer,
+                sealedPacksQty: sealedPacksQty,
+                remainingSealedQty: remainingSealedQty,
+                batchNote: batchNote,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CdReceiptsTable, CdReceipt>(table),
+                  $$CdReceiptsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({productId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (productId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.productId,
+                                referencedTable: $$CdReceiptsTableReferences
+                                    ._productIdTable(db),
+                                referencedColumn: $$CdReceiptsTableReferences
+                                    ._productIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$CdReceiptsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CdReceiptsTable,
+      CdReceipt,
+      $$CdReceiptsTableFilterComposer,
+      $$CdReceiptsTableOrderingComposer,
+      $$CdReceiptsTableAnnotationComposer,
+      $$CdReceiptsTableCreateCompanionBuilder,
+      $$CdReceiptsTableUpdateCompanionBuilder,
+      (CdReceipt, $$CdReceiptsTableReferences),
+      CdReceipt,
+      PrefetchHooks Function({bool productId})
     >;
 typedef $$OpenPackagesTableCreateCompanionBuilder =
     OpenPackagesCompanion Function({
@@ -7241,6 +8466,8 @@ typedef $$OpenPackagesTableCreateCompanionBuilder =
       required String productId,
       required DateTime openedAt,
       required DateTime expiresAt,
+      Value<String?> cdReceiptId,
+      Value<String?> cdReceivedDate,
       Value<bool> isFinished,
       Value<DateTime?> finishedAt,
       Value<DateTime> updatedAt,
@@ -7252,6 +8479,8 @@ typedef $$OpenPackagesTableUpdateCompanionBuilder =
       Value<String> productId,
       Value<DateTime> openedAt,
       Value<DateTime> expiresAt,
+      Value<String?> cdReceiptId,
+      Value<String?> cdReceivedDate,
       Value<bool> isFinished,
       Value<DateTime?> finishedAt,
       Value<DateTime> updatedAt,
@@ -7301,6 +8530,16 @@ class $$OpenPackagesTableFilterComposer
 
   ColumnFilters<DateTime> get expiresAt => $composableBuilder(
     column: $table.expiresAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cdReceiptId => $composableBuilder(
+    column: $table.cdReceiptId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cdReceivedDate => $composableBuilder(
+    column: $table.cdReceivedDate,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7367,6 +8606,16 @@ class $$OpenPackagesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get cdReceiptId => $composableBuilder(
+    column: $table.cdReceiptId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cdReceivedDate => $composableBuilder(
+    column: $table.cdReceivedDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isFinished => $composableBuilder(
     column: $table.isFinished,
     builder: (column) => ColumnOrderings(column),
@@ -7423,6 +8672,16 @@ class $$OpenPackagesTableAnnotationComposer
 
   GeneratedColumn<DateTime> get expiresAt =>
       $composableBuilder(column: $table.expiresAt, builder: (column) => column);
+
+  GeneratedColumn<String> get cdReceiptId => $composableBuilder(
+    column: $table.cdReceiptId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cdReceivedDate => $composableBuilder(
+    column: $table.cdReceivedDate,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<bool> get isFinished => $composableBuilder(
     column: $table.isFinished,
@@ -7493,6 +8752,8 @@ class $$OpenPackagesTableTableManager
                 Value<String> productId = const Value.absent(),
                 Value<DateTime> openedAt = const Value.absent(),
                 Value<DateTime> expiresAt = const Value.absent(),
+                Value<String?> cdReceiptId = const Value.absent(),
+                Value<String?> cdReceivedDate = const Value.absent(),
                 Value<bool> isFinished = const Value.absent(),
                 Value<DateTime?> finishedAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -7502,6 +8763,8 @@ class $$OpenPackagesTableTableManager
                 productId: productId,
                 openedAt: openedAt,
                 expiresAt: expiresAt,
+                cdReceiptId: cdReceiptId,
+                cdReceivedDate: cdReceivedDate,
                 isFinished: isFinished,
                 finishedAt: finishedAt,
                 updatedAt: updatedAt,
@@ -7513,6 +8776,8 @@ class $$OpenPackagesTableTableManager
                 required String productId,
                 required DateTime openedAt,
                 required DateTime expiresAt,
+                Value<String?> cdReceiptId = const Value.absent(),
+                Value<String?> cdReceivedDate = const Value.absent(),
                 Value<bool> isFinished = const Value.absent(),
                 Value<DateTime?> finishedAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -7522,6 +8787,8 @@ class $$OpenPackagesTableTableManager
                 productId: productId,
                 openedAt: openedAt,
                 expiresAt: expiresAt,
+                cdReceiptId: cdReceiptId,
+                cdReceivedDate: cdReceivedDate,
                 isFinished: isFinished,
                 finishedAt: finishedAt,
                 updatedAt: updatedAt,
@@ -9134,6 +10401,8 @@ typedef $$PerdaEntriesTableCreateCompanionBuilder =
       required String productId,
       required String originDate,
       required String loggedDate,
+      Value<String?> causeDate,
+      Value<String?> openPackageId,
       required int retailPacksQty,
       Value<String> cause,
       Value<String?> notes,
@@ -9146,6 +10415,8 @@ typedef $$PerdaEntriesTableUpdateCompanionBuilder =
       Value<String> productId,
       Value<String> originDate,
       Value<String> loggedDate,
+      Value<String?> causeDate,
+      Value<String?> openPackageId,
       Value<int> retailPacksQty,
       Value<String> cause,
       Value<String?> notes,
@@ -9196,6 +10467,16 @@ class $$PerdaEntriesTableFilterComposer
 
   ColumnFilters<String> get loggedDate => $composableBuilder(
     column: $table.loggedDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get causeDate => $composableBuilder(
+    column: $table.causeDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get openPackageId => $composableBuilder(
+    column: $table.openPackageId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9267,6 +10548,16 @@ class $$PerdaEntriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get causeDate => $composableBuilder(
+    column: $table.causeDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get openPackageId => $composableBuilder(
+    column: $table.openPackageId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get retailPacksQty => $composableBuilder(
     column: $table.retailPacksQty,
     builder: (column) => ColumnOrderings(column),
@@ -9330,6 +10621,14 @@ class $$PerdaEntriesTableAnnotationComposer
 
   GeneratedColumn<String> get loggedDate => $composableBuilder(
     column: $table.loggedDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get causeDate =>
+      $composableBuilder(column: $table.causeDate, builder: (column) => column);
+
+  GeneratedColumn<String> get openPackageId => $composableBuilder(
+    column: $table.openPackageId,
     builder: (column) => column,
   );
 
@@ -9403,6 +10702,8 @@ class $$PerdaEntriesTableTableManager
                 Value<String> productId = const Value.absent(),
                 Value<String> originDate = const Value.absent(),
                 Value<String> loggedDate = const Value.absent(),
+                Value<String?> causeDate = const Value.absent(),
+                Value<String?> openPackageId = const Value.absent(),
                 Value<int> retailPacksQty = const Value.absent(),
                 Value<String> cause = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
@@ -9413,6 +10714,8 @@ class $$PerdaEntriesTableTableManager
                 productId: productId,
                 originDate: originDate,
                 loggedDate: loggedDate,
+                causeDate: causeDate,
+                openPackageId: openPackageId,
                 retailPacksQty: retailPacksQty,
                 cause: cause,
                 notes: notes,
@@ -9425,6 +10728,8 @@ class $$PerdaEntriesTableTableManager
                 required String productId,
                 required String originDate,
                 required String loggedDate,
+                Value<String?> causeDate = const Value.absent(),
+                Value<String?> openPackageId = const Value.absent(),
                 required int retailPacksQty,
                 Value<String> cause = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
@@ -9435,6 +10740,8 @@ class $$PerdaEntriesTableTableManager
                 productId: productId,
                 originDate: originDate,
                 loggedDate: loggedDate,
+                causeDate: causeDate,
+                openPackageId: openPackageId,
                 retailPacksQty: retailPacksQty,
                 cause: cause,
                 notes: notes,
@@ -10763,6 +12070,8 @@ class $AppDatabaseManager {
   $AppDatabaseManager(this._db);
   $$ProductsTableTableManager get products =>
       $$ProductsTableTableManager(_db, _db.products);
+  $$CdReceiptsTableTableManager get cdReceipts =>
+      $$CdReceiptsTableTableManager(_db, _db.cdReceipts);
   $$OpenPackagesTableTableManager get openPackages =>
       $$OpenPackagesTableTableManager(_db, _db.openPackages);
   $$ConsumablesTableTableManager get consumables =>

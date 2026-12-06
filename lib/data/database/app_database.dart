@@ -44,12 +44,29 @@ class Products extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 2. Pacotes Abertos no Freezer da Padaria (Controle Pós-Aberto)
+/// 2. Recebimentos de Pacotes Fechados do CD (Centro de Distribuição)
+class CdReceipts extends Table {
+  TextColumn get id => text()(); // UUID
+  TextColumn get productId => text().references(Products, #id)();
+  TextColumn get receivedDate => text()(); // YYYY-MM-DD (Data de recebimento do CD)
+  TextColumn get destinationFreezer => text().withDefault(const Constant('branco'))(); // padaria, branco, vidro
+  IntColumn get sealedPacksQty => integer()();
+  IntColumn get remainingSealedQty => integer()();
+  TextColumn get batchNote => text().nullable()(); // Lote / Nota opcional do CD
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 3. Pacotes Abertos no Freezer da Padaria (Controle Pós-Aberto + Rastreio CD)
 class OpenPackages extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get productId => text().references(Products, #id)();
   DateTimeColumn get openedAt => dateTime()();
   DateTimeColumn get expiresAt => dateTime()();
+  TextColumn get cdReceiptId => text().nullable()(); // UUID de CdReceipts
+  TextColumn get cdReceivedDate => text().nullable()(); // YYYY-MM-DD (Data recebimento CD)
   BoolColumn get isFinished => boolean().withDefault(const Constant(false))();
   DateTimeColumn get finishedAt => dateTime().nullable()();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
@@ -58,7 +75,7 @@ class OpenPackages extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 3. Consumíveis (Embalagens, Preparo, Higienização, Sanitização)
+/// 4. Consumíveis (Embalagens, Preparo, Higienização, Sanitização)
 class Consumables extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get name => text()();
@@ -74,7 +91,7 @@ class Consumables extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 4. Registro de Abertura de Consumíveis (Velocidade de Consumo / Burn Rate)
+/// 5. Registro de Abertura de Consumíveis (Velocidade de Consumo / Burn Rate)
 class ConsumableOpenLogs extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get consumableId => text().references(Consumables, #id)();
@@ -87,7 +104,7 @@ class ConsumableOpenLogs extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 5. Sessões de Assamento (Agrupamento Silencioso de 2 Horas)
+/// 6. Sessões de Assamento (Agrupamento Silencioso de 2 Horas)
 class BakingSessions extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get sessionDate => text()(); // YYYY-MM-DD
@@ -99,7 +116,7 @@ class BakingSessions extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 6. Registros de Fornada
+/// 7. Registros de Fornada
 class FornadaEntries extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get sessionId => text().references(BakingSessions, #id)();
@@ -114,12 +131,14 @@ class FornadaEntries extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 7. Registros de Perda
+/// 8. Registros de Perda
 class PerdaEntries extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get productId => text().references(Products, #id)();
-  TextColumn get originDate => text()(); // Data da Fornada original (YYYY-MM-DD)
-  TextColumn get loggedDate => text()(); // Data do descarte (YYYY-MM-DD)
+  TextColumn get originDate => text()(); // Data da Fornada (Vencida) ou Data da Causa (demais causas)
+  TextColumn get loggedDate => text()(); // Data do registro/descarte (YYYY-MM-DD)
+  TextColumn get causeDate => text().nullable()(); // Data da ocorrência da causa (YYYY-MM-DD)
+  TextColumn get openPackageId => text().nullable()(); // UUID do Pacote Aberto (Defeito de fabricação)
   IntColumn get retailPacksQty => integer()();
   TextColumn get cause => text().withDefault(const Constant('Vencida'))();
   TextColumn get notes => text().nullable()();
@@ -129,7 +148,7 @@ class PerdaEntries extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 8. Pães Industriais (Controle de Prateleira e DV)
+/// 9. Pães Industriais (Controle de Prateleira e DV)
 class IndustrialBreads extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get barcode => text()();
@@ -144,7 +163,7 @@ class IndustrialBreads extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 9. Tarefas de Limpeza (POP-14 Adaptado Loja 511)
+/// 10. Tarefas de Limpeza (POP-14 Adaptado Loja 511)
 class CleaningTasks extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get equipment => text()(); // Vitrine, Bandejas, Climatizadora, Forno, etc.
@@ -159,7 +178,7 @@ class CleaningTasks extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 10. Histórico de Limpeza (Auditoria PDF)
+/// 11. Histórico de Limpeza (Auditoria PDF)
 class CleaningLogs extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get taskId => text().references(CleaningTasks, #id)();
@@ -173,7 +192,7 @@ class CleaningLogs extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 11. Alertas e Pipeline de Pedidos
+/// 12. Alertas e Pipeline de Pedidos
 class StockAlerts extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get itemId => text()();
@@ -189,6 +208,7 @@ class StockAlerts extends Table {
 
 @DriftDatabase(tables: [
   Products,
+  CdReceipts,
   OpenPackages,
   Consumables,
   ConsumableOpenLogs,
@@ -204,7 +224,23 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) async {
+          await m.createAll();
+        },
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.createTable(cdReceipts);
+            await m.addColumn(openPackages, openPackages.cdReceiptId);
+            await m.addColumn(openPackages, openPackages.cdReceivedDate);
+            await m.addColumn(perdaEntries, perdaEntries.causeDate);
+            await m.addColumn(perdaEntries, perdaEntries.openPackageId);
+          }
+        },
+      );
 }
 
 LazyDatabase _openConnection() {

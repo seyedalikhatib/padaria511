@@ -42,6 +42,12 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
     return v.toStringAsFixed(1).replaceAll('.', ',');
   }
 
+  String _fmtIsoToBr(String iso) {
+    final dt = DateTime.tryParse(iso);
+    if (dt == null) return iso;
+    return DateFormat('dd/MM/yyyy').format(dt);
+  }
+
   Future<void> _openProductEditor([Product? product]) async {
     final saved = await showDialog<bool>(
       context: context,
@@ -55,6 +61,271 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
         ),
       );
     }
+  }
+
+  /// Registra recebimento de pacotes fechados do CD (Centro de Distribuição)
+  Future<void> _showCdReceiptDialog(Product product) async {
+    DateTime receivedDate = DateTime.now();
+    String destination = 'branco';
+    final qtyCtrl = TextEditingController(text: '1');
+    final noteCtrl = TextEditingController();
+    final fmt = DateFormat('dd/MM/yyyy');
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final qty = int.tryParse(qtyCtrl.text) ?? 0;
+
+          return AlertDialog(
+            title: const Text('Recebimento do CD (Centro de Distribuição)'),
+            content: SizedBox(
+              width: 460,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${product.scaleCode} | ${product.name} | ${product.brand}',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Data de recebimento do CD: ${fmt.format(receivedDate)}',
+                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                        ),
+                      ),
+                      OutlinedButton(
+                        onPressed: () async {
+                          final picked = await showDatePicker(
+                            context: ctx,
+                            initialDate: receivedDate,
+                            firstDate: DateTime.now().subtract(const Duration(days: 60)),
+                            lastDate: DateTime.now(),
+                            locale: const Locale('pt', 'BR'),
+                          );
+                          if (picked != null) {
+                            setDialogState(() => receivedDate = picked);
+                          }
+                        },
+                        child: const Text('Alterar Data'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('Freezer de destino:', style: TextStyle(fontSize: 13)),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Padaria'),
+                        selected: destination == 'padaria',
+                        onSelected: (_) => setDialogState(() => destination = 'padaria'),
+                      ),
+                      ChoiceChip(
+                        label: const Text('Reserva Branco'),
+                        selected: destination == 'branco',
+                        onSelected: (_) => setDialogState(() => destination = 'branco'),
+                      ),
+                      ChoiceChip(
+                        label: const Text('Reserva Vidro'),
+                        selected: destination == 'vidro',
+                        onSelected: (_) => setDialogState(() => destination = 'vidro'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: qtyCtrl,
+                    keyboardType: TextInputType.number,
+                    autofocus: true,
+                    onChanged: (_) => setDialogState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Quantidade de pacotes fechados recebidos *',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: noteCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Lote / Observação do CD (opcional)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              OutlinedButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton.icon(
+                onPressed: qty > 0
+                    ? () async {
+                        final iso = DateFormat('yyyy-MM-dd').format(receivedDate);
+                        await ref.read(inventoryServiceProvider).receiveFromCd(
+                              product: product,
+                              receivedDateIso: iso,
+                              destinationFreezer: destination,
+                              sealedPacksQty: qty,
+                              batchNote: noteCtrl.text,
+                            );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Recebido do CD (${fmt.format(receivedDate)}): +$qty pct de ${product.name}.',
+                              ),
+                              backgroundColor: AppColors.success,
+                            ),
+                          );
+                        }
+                      }
+                    : null,
+                icon: const Icon(Icons.local_shipping_outlined, size: 18),
+                label: const Text('Registrar Recebimento'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// Abre 1 pacote fechado vinculando opcionalmente ao lote recebido do CD (FIFO)
+  Future<void> _showOpenNewPackageDialog(Product product, List<CdReceipt> productReceipts) async {
+    if (product.qtyPadariaFechados <= 0) return;
+
+    final activeReceipts = productReceipts.where((r) => r.remainingSealedQty > 0).toList();
+    String selectedMode = activeReceipts.isNotEmpty ? activeReceipts.first.id : 'manual';
+    DateTime? manualCdDate;
+    final fmt = DateFormat('dd/MM/yyyy');
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Abrir 1 Pacote (Pós Aberto + Rastreio CD)'),
+          content: SizedBox(
+            width: 460,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${product.scaleCode} | ${product.name} | ${product.brand}',
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Pós Aberto: ${product.postOpenCode ?? "A definir"} • Validade: ${product.postOpenValidityDays} dias',
+                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 16),
+                InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Origem do Pacote Fechado (Recebimento do CD)',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: selectedMode,
+                      isExpanded: true,
+                      items: [
+                        ...activeReceipts.map(
+                          (r) => DropdownMenuItem(
+                            value: r.id,
+                            child: Text(
+                              'CD ${_fmtIsoToBr(r.receivedDate)} (${r.remainingSealedQty} pct rest.)${r.batchNote != null ? " • ${r.batchNote}" : ""}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                        const DropdownMenuItem(
+                          value: 'manual',
+                          child: Text('Informar data do CD manualmente / Sem data'),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setDialogState(() => selectedMode = v);
+                      },
+                    ),
+                  ),
+                ),
+                if (selectedMode == 'manual') ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          manualCdDate != null
+                              ? 'Data recebimento CD: ${fmt.format(manualCdDate!)}'
+                              : 'Data recebimento CD: Não informada (pode preencher depois)',
+                          style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                        ),
+                      ),
+                      OutlinedButton(
+                        onPressed: () async {
+                          final picked = await showDatePicker(
+                            context: ctx,
+                            initialDate: manualCdDate ?? DateTime.now(),
+                            firstDate: DateTime.now().subtract(const Duration(days: 90)),
+                            lastDate: DateTime.now(),
+                            locale: const Locale('pt', 'BR'),
+                          );
+                          if (picked != null) {
+                            setDialogState(() => manualCdDate = picked);
+                          }
+                        },
+                        child: const Text('Escolher Data CD'),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton.icon(
+              onPressed: () async {
+                final String? cdId = selectedMode == 'manual' ? null : selectedMode;
+                final String? cdDateIso = selectedMode == 'manual' && manualCdDate != null
+                    ? DateFormat('yyyy-MM-dd').format(manualCdDate!)
+                    : null;
+                await ref.read(inventoryServiceProvider).openPackage(
+                      product,
+                      cdReceiptId: cdId,
+                      cdReceivedDateIso: cdDateIso,
+                    );
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('1 pacote aberto de ${product.name} registrado no Freezer da Padaria.'),
+                      backgroundColor: AppColors.success,
+                    ),
+                  );
+                }
+              },
+              icon: const Icon(Icons.open_in_new, size: 17),
+              label: const Text('Abrir Pacote'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _showTransferDialog(Product product) async {
@@ -163,14 +434,18 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
     );
   }
 
-  Future<void> _showOpenPackagesDialog(Product product, List<OpenPackage> openList) async {
+  Future<void> _showOpenPackagesDialog(
+    Product product,
+    List<OpenPackage> openList,
+    List<CdReceipt> productReceipts,
+  ) async {
     final fmt = DateFormat('dd/MM/yyyy');
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Pacotes Abertos — ${product.name}'),
         content: SizedBox(
-          width: 480,
+          width: 540,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -203,25 +478,69 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
                                 : AppColors.success,
                       ),
                       title: Text('Aberto em ${fmt.format(pkg.openedAt)}'),
-                      subtitle: Text(
-                        isExpired
-                            ? 'VENCIDO em ${fmt.format(pkg.expiresAt)}'
-                            : 'Vence em ${fmt.format(pkg.expiresAt)} ($daysLeft d restantes)',
-                        style: TextStyle(
-                          color: isExpired
-                              ? AppColors.danger
-                              : isUrgent
-                                  ? AppColors.warning
-                                  : AppColors.textSecondary,
-                          fontWeight: isExpired || isUrgent ? FontWeight.w600 : FontWeight.w400,
-                        ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isExpired
+                                ? 'VENCIDO em ${fmt.format(pkg.expiresAt)}'
+                                : 'Vence em ${fmt.format(pkg.expiresAt)} ($daysLeft d restantes)',
+                            style: TextStyle(
+                              color: isExpired
+                                  ? AppColors.danger
+                                  : isUrgent
+                                      ? AppColors.warning
+                                      : AppColors.textSecondary,
+                              fontWeight: isExpired || isUrgent ? FontWeight.w600 : FontWeight.w400,
+                            ),
+                          ),
+                          Text(
+                            pkg.cdReceivedDate != null
+                                ? 'Recebido do CD: ${_fmtIsoToBr(pkg.cdReceivedDate!)}'
+                                : 'Recebido do CD: Não informado',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: pkg.cdReceivedDate != null ? AppColors.info : AppColors.textSecondary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
-                      trailing: OutlinedButton(
-                        onPressed: () async {
-                          await ref.read(inventoryServiceProvider).finishOpenPackage(pkg.id);
-                          if (ctx.mounted) Navigator.pop(ctx);
-                        },
-                        child: const Text('Finalizar'),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'Informar/Alterar data de recebimento do CD',
+                            onPressed: () async {
+                              final initial = pkg.cdReceivedDate != null
+                                  ? (DateTime.tryParse(pkg.cdReceivedDate!) ?? DateTime.now())
+                                  : DateTime.now();
+                              final picked = await showDatePicker(
+                                context: ctx,
+                                initialDate: initial,
+                                firstDate: DateTime.now().subtract(const Duration(days: 90)),
+                                lastDate: DateTime.now(),
+                                locale: const Locale('pt', 'BR'),
+                              );
+                              if (picked != null) {
+                                await ref.read(inventoryServiceProvider).updateOpenPackageCdDate(
+                                      pkg.id,
+                                      cdReceiptId: pkg.cdReceiptId,
+                                      cdReceivedDateIso: DateFormat('yyyy-MM-dd').format(picked),
+                                    );
+                                if (ctx.mounted) Navigator.pop(ctx);
+                              }
+                            },
+                            icon: const Icon(Icons.local_shipping_outlined, size: 18, color: AppColors.info),
+                          ),
+                          OutlinedButton(
+                            onPressed: () async {
+                              await ref.read(inventoryServiceProvider).finishOpenPackage(pkg.id);
+                              if (ctx.mounted) Navigator.pop(ctx);
+                            },
+                            child: const Text('Finalizar'),
+                          ),
+                        ],
                       ),
                     ),
                   );
@@ -233,8 +552,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
           if (product.qtyPadariaFechados > 0)
             FilledButton.icon(
               onPressed: () async {
-                await ref.read(inventoryServiceProvider).openPackage(product);
-                if (ctx.mounted) Navigator.pop(ctx);
+                Navigator.pop(ctx);
+                await _showOpenNewPackageDialog(product, productReceipts);
               },
               icon: const Icon(Icons.open_in_new, size: 16),
               label: const Text('Abrir +1 Pacote'),
@@ -425,7 +744,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
             unselectedLabelColor: AppColors.textSecondary,
             indicatorColor: AppColors.diaRed,
             tabs: const [
-              Tab(icon: Icon(Icons.kitchen_outlined), text: 'Produtos da Padaria (3 Freezers)'),
+              Tab(icon: Icon(Icons.kitchen_outlined), text: 'Produtos da Padaria (3 Freezers & CD)'),
               Tab(icon: Icon(Icons.inventory_outlined), text: 'Consumíveis, Embalagens & Químicos'),
             ],
           ),
@@ -447,6 +766,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
   Widget _buildProductsTab() {
     final productsAsync = ref.watch(productsStreamProvider);
     final openPackagesAsync = ref.watch(activeOpenPackagesStreamProvider);
+    final cdReceiptsAsync = ref.watch(cdReceiptsStreamProvider);
 
     return productsAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -456,6 +776,12 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
         final openByProduct = <String, List<OpenPackage>>{};
         for (final pkg in openPackages) {
           openByProduct.putIfAbsent(pkg.productId, () => []).add(pkg);
+        }
+
+        final receipts = cdReceiptsAsync.valueOrNull ?? [];
+        final receiptsByProduct = <String, List<CdReceipt>>{};
+        for (final r in receipts) {
+          receiptsByProduct.putIfAbsent(r.productId, () => []).add(r);
         }
 
         final query = _searchCtrl.text.trim().toLowerCase();
@@ -591,9 +917,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
                     ),
                   ),
                   SizedBox(
-                    width: 112,
+                    width: 136,
                     child: Center(
-                      child: Text('AÇÕES', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      child: Text('AÇÕES (CD / TRANSF.)',
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                     ),
                   ),
                 ],
@@ -607,10 +934,11 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
                   ? const Center(child: Text('Nenhum produto encontrado com os filtros atuais.'))
                   : ListView.separated(
                       itemCount: filtered.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 6),
+                      separatorBuilder: (context, index) => const SizedBox(height: 6),
                       itemBuilder: (context, index) {
                         final product = filtered[index];
                         final opens = openByProduct[product.id] ?? [];
+                        final prodReceipts = receiptsByProduct[product.id] ?? [];
                         final hasExpiredOpen = opens.any((o) => o.expiresAt.isBefore(DateTime.now()));
 
                         return Card(
@@ -693,7 +1021,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
                                       ),
                                       const SizedBox(width: 8),
                                       InkWell(
-                                        onTap: () => _showOpenPackagesDialog(product, opens),
+                                        onTap: () => _showOpenPackagesDialog(product, opens, prodReceipts),
                                         borderRadius: BorderRadius.circular(6),
                                         child: Container(
                                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
@@ -728,9 +1056,9 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
                                       ),
                                       const SizedBox(width: 4),
                                       IconButton(
-                                        tooltip: 'Abrir 1 pacote (Pós Aberto)',
+                                        tooltip: 'Abrir 1 pacote (Pós Aberto + CD)',
                                         onPressed: product.qtyPadariaFechados > 0
-                                            ? () => ref.read(inventoryServiceProvider).openPackage(product)
+                                            ? () => _showOpenNewPackageDialog(product, prodReceipts)
                                             : null,
                                         icon: const Icon(Icons.open_in_new, size: 18),
                                       ),
@@ -770,21 +1098,30 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
                                   ),
                                 ),
 
-                                // Ações (Transferir / Editar)
+                                // Ações (Receber CD / Transferir / Editar)
                                 SizedBox(
-                                  width: 112,
+                                  width: 136,
                                   child: Row(
                                     mainAxisAlignment: MainAxisAlignment.end,
                                     children: [
                                       IconButton(
+                                        tooltip: 'Registrar recebimento do CD',
+                                        visualDensity: VisualDensity.compact,
+                                        onPressed: () => _showCdReceiptDialog(product),
+                                        icon: const Icon(Icons.local_shipping_outlined,
+                                            size: 19, color: AppColors.success),
+                                      ),
+                                      IconButton(
                                         tooltip: 'Transferir da Reserva → Padaria',
+                                        visualDensity: VisualDensity.compact,
                                         onPressed: () => _showTransferDialog(product),
-                                        icon: const Icon(Icons.swap_horiz, size: 20, color: AppColors.info),
+                                        icon: const Icon(Icons.swap_horiz, size: 19, color: AppColors.info),
                                       ),
                                       IconButton(
                                         tooltip: 'Editar regras do produto',
+                                        visualDensity: VisualDensity.compact,
                                         onPressed: () => _openProductEditor(product),
-                                        icon: const Icon(Icons.edit_outlined, size: 20),
+                                        icon: const Icon(Icons.edit_outlined, size: 19),
                                       ),
                                     ],
                                   ),
@@ -837,7 +1174,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
             Expanded(
               child: ListView.separated(
                 itemCount: filtered.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 6),
+                separatorBuilder: (context, index) => const SizedBox(height: 6),
                 itemBuilder: (context, index) {
                   final c = filtered[index];
                   final isCelofane = c.name.toLowerCase().contains('celofane');

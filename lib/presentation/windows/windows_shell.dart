@@ -5,6 +5,9 @@ import 'package:path/path.dart' as p;
 import '../../core/theme/app_theme.dart';
 import '../../data/database/database_provider.dart';
 import 'inventory/inventory_screen.dart';
+import 'production/fornada_screen.dart';
+import 'production/perda_screen.dart';
+import 'production/venda_screen.dart';
 
 class _NavItem {
   final String label;
@@ -285,11 +288,14 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.all(24),
-                      child: _selectedIndex == 0
-                          ? _Phase1ASummaryView(itemFilePath: itemFilePath)
-                          : _selectedIndex == 4
-                              ? const InventoryScreen()
-                              : _ModulePlaceholder(item: currentNav),
+                      child: switch (_selectedIndex) {
+                        0 => _Phase1ASummaryView(itemFilePath: itemFilePath),
+                        1 => const FornadaScreen(),
+                        2 => const PerdaScreen(),
+                        3 => const VendaScreen(),
+                        4 => const InventoryScreen(),
+                        _ => _ModulePlaceholder(item: currentNav),
+                      },
                     ),
                   ),
                 ],
