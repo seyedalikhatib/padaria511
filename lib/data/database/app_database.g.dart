@@ -1,0 +1,10786 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'app_database.dart';
+
+// ignore_for_file: type=lint
+class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ProductsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _scaleCodeMeta = const VerificationMeta(
+    'scaleCode',
+  );
+  @override
+  late final GeneratedColumn<String> scaleCode = GeneratedColumn<String>(
+    'scale_code',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _brandMeta = const VerificationMeta('brand');
+  @override
+  late final GeneratedColumn<String> brand = GeneratedColumn<String>(
+    'brand',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _categoryMeta = const VerificationMeta(
+    'category',
+  );
+  @override
+  late final GeneratedColumn<String> category = GeneratedColumn<String>(
+    'category',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _subCategoryMeta = const VerificationMeta(
+    'subCategory',
+  );
+  @override
+  late final GeneratedColumn<String> subCategory = GeneratedColumn<String>(
+    'sub_category',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _postOpenCodeMeta = const VerificationMeta(
+    'postOpenCode',
+  );
+  @override
+  late final GeneratedColumn<String> postOpenCode = GeneratedColumn<String>(
+    'post_open_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _postOpenValidityDaysMeta =
+      const VerificationMeta('postOpenValidityDays');
+  @override
+  late final GeneratedColumn<int> postOpenValidityDays = GeneratedColumn<int>(
+    'post_open_validity_days',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(15),
+  );
+  static const VerificationMeta _shelfLifeHoursMeta = const VerificationMeta(
+    'shelfLifeHours',
+  );
+  @override
+  late final GeneratedColumn<int> shelfLifeHours = GeneratedColumn<int>(
+    'shelf_life_hours',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(24),
+  );
+  static const VerificationMeta _unitsPerPackMeta = const VerificationMeta(
+    'unitsPerPack',
+  );
+  @override
+  late final GeneratedColumn<int> unitsPerPack = GeneratedColumn<int>(
+    'units_per_pack',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _packagingTypeMeta = const VerificationMeta(
+    'packagingType',
+  );
+  @override
+  late final GeneratedColumn<String> packagingType = GeneratedColumn<String>(
+    'packaging_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _packagingFractionMeta = const VerificationMeta(
+    'packagingFraction',
+  );
+  @override
+  late final GeneratedColumn<double> packagingFraction =
+      GeneratedColumn<double>(
+        'packaging_fraction',
+        aliasedName,
+        false,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+        defaultValue: const Constant(1.0),
+      );
+  static const VerificationMeta _barcodeMeta = const VerificationMeta(
+    'barcode',
+  );
+  @override
+  late final GeneratedColumn<String> barcode = GeneratedColumn<String>(
+    'barcode',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _bagWeightGramsMeta = const VerificationMeta(
+    'bagWeightGrams',
+  );
+  @override
+  late final GeneratedColumn<int> bagWeightGrams = GeneratedColumn<int>(
+    'bag_weight_grams',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _bakingGroupMeta = const VerificationMeta(
+    'bakingGroup',
+  );
+  @override
+  late final GeneratedColumn<String> bakingGroup = GeneratedColumn<String>(
+    'baking_group',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _thawMinutesMeta = const VerificationMeta(
+    'thawMinutes',
+  );
+  @override
+  late final GeneratedColumn<int> thawMinutes = GeneratedColumn<int>(
+    'thaw_minutes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _bakeMinutesMeta = const VerificationMeta(
+    'bakeMinutes',
+  );
+  @override
+  late final GeneratedColumn<int> bakeMinutes = GeneratedColumn<int>(
+    'bake_minutes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _bakeTempCMeta = const VerificationMeta(
+    'bakeTempC',
+  );
+  @override
+  late final GeneratedColumn<int> bakeTempC = GeneratedColumn<int>(
+    'bake_temp_c',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(180),
+  );
+  static const VerificationMeta _steamCountMeta = const VerificationMeta(
+    'steamCount',
+  );
+  @override
+  late final GeneratedColumn<int> steamCount = GeneratedColumn<int>(
+    'steam_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _coolingMinutesMeta = const VerificationMeta(
+    'coolingMinutes',
+  );
+  @override
+  late final GeneratedColumn<int> coolingMinutes = GeneratedColumn<int>(
+    'cooling_minutes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(15),
+  );
+  static const VerificationMeta _packMinutesMeta = const VerificationMeta(
+    'packMinutes',
+  );
+  @override
+  late final GeneratedColumn<int> packMinutes = GeneratedColumn<int>(
+    'pack_minutes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _qtyPadariaFechadosMeta =
+      const VerificationMeta('qtyPadariaFechados');
+  @override
+  late final GeneratedColumn<int> qtyPadariaFechados = GeneratedColumn<int>(
+    'qty_padaria_fechados',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _qtyReservaBrancoMeta = const VerificationMeta(
+    'qtyReservaBranco',
+  );
+  @override
+  late final GeneratedColumn<int> qtyReservaBranco = GeneratedColumn<int>(
+    'qty_reserva_branco',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _qtyReservaVidroMeta = const VerificationMeta(
+    'qtyReservaVidro',
+  );
+  @override
+  late final GeneratedColumn<int> qtyReservaVidro = GeneratedColumn<int>(
+    'qty_reserva_vidro',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _isActiveMeta = const VerificationMeta(
+    'isActive',
+  );
+  @override
+  late final GeneratedColumn<bool> isActive = GeneratedColumn<bool>(
+    'is_active',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_active" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    scaleCode,
+    name,
+    brand,
+    category,
+    subCategory,
+    postOpenCode,
+    postOpenValidityDays,
+    shelfLifeHours,
+    unitsPerPack,
+    packagingType,
+    packagingFraction,
+    barcode,
+    bagWeightGrams,
+    bakingGroup,
+    thawMinutes,
+    bakeMinutes,
+    bakeTempC,
+    steamCount,
+    coolingMinutes,
+    packMinutes,
+    qtyPadariaFechados,
+    qtyReservaBranco,
+    qtyReservaVidro,
+    isActive,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'products';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Product> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('scale_code')) {
+      context.handle(
+        _scaleCodeMeta,
+        scaleCode.isAcceptableOrUnknown(data['scale_code']!, _scaleCodeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_scaleCodeMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('brand')) {
+      context.handle(
+        _brandMeta,
+        brand.isAcceptableOrUnknown(data['brand']!, _brandMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_brandMeta);
+    }
+    if (data.containsKey('category')) {
+      context.handle(
+        _categoryMeta,
+        category.isAcceptableOrUnknown(data['category']!, _categoryMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_categoryMeta);
+    }
+    if (data.containsKey('sub_category')) {
+      context.handle(
+        _subCategoryMeta,
+        subCategory.isAcceptableOrUnknown(
+          data['sub_category']!,
+          _subCategoryMeta,
+        ),
+      );
+    }
+    if (data.containsKey('post_open_code')) {
+      context.handle(
+        _postOpenCodeMeta,
+        postOpenCode.isAcceptableOrUnknown(
+          data['post_open_code']!,
+          _postOpenCodeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('post_open_validity_days')) {
+      context.handle(
+        _postOpenValidityDaysMeta,
+        postOpenValidityDays.isAcceptableOrUnknown(
+          data['post_open_validity_days']!,
+          _postOpenValidityDaysMeta,
+        ),
+      );
+    }
+    if (data.containsKey('shelf_life_hours')) {
+      context.handle(
+        _shelfLifeHoursMeta,
+        shelfLifeHours.isAcceptableOrUnknown(
+          data['shelf_life_hours']!,
+          _shelfLifeHoursMeta,
+        ),
+      );
+    }
+    if (data.containsKey('units_per_pack')) {
+      context.handle(
+        _unitsPerPackMeta,
+        unitsPerPack.isAcceptableOrUnknown(
+          data['units_per_pack']!,
+          _unitsPerPackMeta,
+        ),
+      );
+    }
+    if (data.containsKey('packaging_type')) {
+      context.handle(
+        _packagingTypeMeta,
+        packagingType.isAcceptableOrUnknown(
+          data['packaging_type']!,
+          _packagingTypeMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_packagingTypeMeta);
+    }
+    if (data.containsKey('packaging_fraction')) {
+      context.handle(
+        _packagingFractionMeta,
+        packagingFraction.isAcceptableOrUnknown(
+          data['packaging_fraction']!,
+          _packagingFractionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('barcode')) {
+      context.handle(
+        _barcodeMeta,
+        barcode.isAcceptableOrUnknown(data['barcode']!, _barcodeMeta),
+      );
+    }
+    if (data.containsKey('bag_weight_grams')) {
+      context.handle(
+        _bagWeightGramsMeta,
+        bagWeightGrams.isAcceptableOrUnknown(
+          data['bag_weight_grams']!,
+          _bagWeightGramsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('baking_group')) {
+      context.handle(
+        _bakingGroupMeta,
+        bakingGroup.isAcceptableOrUnknown(
+          data['baking_group']!,
+          _bakingGroupMeta,
+        ),
+      );
+    }
+    if (data.containsKey('thaw_minutes')) {
+      context.handle(
+        _thawMinutesMeta,
+        thawMinutes.isAcceptableOrUnknown(
+          data['thaw_minutes']!,
+          _thawMinutesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('bake_minutes')) {
+      context.handle(
+        _bakeMinutesMeta,
+        bakeMinutes.isAcceptableOrUnknown(
+          data['bake_minutes']!,
+          _bakeMinutesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('bake_temp_c')) {
+      context.handle(
+        _bakeTempCMeta,
+        bakeTempC.isAcceptableOrUnknown(data['bake_temp_c']!, _bakeTempCMeta),
+      );
+    }
+    if (data.containsKey('steam_count')) {
+      context.handle(
+        _steamCountMeta,
+        steamCount.isAcceptableOrUnknown(data['steam_count']!, _steamCountMeta),
+      );
+    }
+    if (data.containsKey('cooling_minutes')) {
+      context.handle(
+        _coolingMinutesMeta,
+        coolingMinutes.isAcceptableOrUnknown(
+          data['cooling_minutes']!,
+          _coolingMinutesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('pack_minutes')) {
+      context.handle(
+        _packMinutesMeta,
+        packMinutes.isAcceptableOrUnknown(
+          data['pack_minutes']!,
+          _packMinutesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('qty_padaria_fechados')) {
+      context.handle(
+        _qtyPadariaFechadosMeta,
+        qtyPadariaFechados.isAcceptableOrUnknown(
+          data['qty_padaria_fechados']!,
+          _qtyPadariaFechadosMeta,
+        ),
+      );
+    }
+    if (data.containsKey('qty_reserva_branco')) {
+      context.handle(
+        _qtyReservaBrancoMeta,
+        qtyReservaBranco.isAcceptableOrUnknown(
+          data['qty_reserva_branco']!,
+          _qtyReservaBrancoMeta,
+        ),
+      );
+    }
+    if (data.containsKey('qty_reserva_vidro')) {
+      context.handle(
+        _qtyReservaVidroMeta,
+        qtyReservaVidro.isAcceptableOrUnknown(
+          data['qty_reserva_vidro']!,
+          _qtyReservaVidroMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_active')) {
+      context.handle(
+        _isActiveMeta,
+        isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Product map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Product(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      scaleCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scale_code'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      brand: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}brand'],
+      )!,
+      category: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}category'],
+      )!,
+      subCategory: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sub_category'],
+      )!,
+      postOpenCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}post_open_code'],
+      ),
+      postOpenValidityDays: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}post_open_validity_days'],
+      )!,
+      shelfLifeHours: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}shelf_life_hours'],
+      )!,
+      unitsPerPack: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}units_per_pack'],
+      )!,
+      packagingType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}packaging_type'],
+      )!,
+      packagingFraction: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}packaging_fraction'],
+      )!,
+      barcode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}barcode'],
+      ),
+      bagWeightGrams: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}bag_weight_grams'],
+      ),
+      bakingGroup: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}baking_group'],
+      ),
+      thawMinutes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}thaw_minutes'],
+      )!,
+      bakeMinutes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}bake_minutes'],
+      )!,
+      bakeTempC: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}bake_temp_c'],
+      )!,
+      steamCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}steam_count'],
+      )!,
+      coolingMinutes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}cooling_minutes'],
+      )!,
+      packMinutes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}pack_minutes'],
+      )!,
+      qtyPadariaFechados: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}qty_padaria_fechados'],
+      )!,
+      qtyReservaBranco: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}qty_reserva_branco'],
+      )!,
+      qtyReservaVidro: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}qty_reserva_vidro'],
+      )!,
+      isActive: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_active'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ProductsTable createAlias(String alias) {
+    return $ProductsTable(attachedDatabase, alias);
+  }
+}
+
+class Product extends DataClass implements Insertable<Product> {
+  final String id;
+  final String scaleCode;
+  final String name;
+  final String brand;
+  final String category;
+  final String subCategory;
+  final String? postOpenCode;
+  final int postOpenValidityDays;
+  final int shelfLifeHours;
+  final int unitsPerPack;
+  final String packagingType;
+  final double packagingFraction;
+  final String? barcode;
+  final int? bagWeightGrams;
+  final String? bakingGroup;
+  final int thawMinutes;
+  final int bakeMinutes;
+  final int bakeTempC;
+  final int steamCount;
+  final int coolingMinutes;
+  final int packMinutes;
+  final int qtyPadariaFechados;
+  final int qtyReservaBranco;
+  final int qtyReservaVidro;
+  final bool isActive;
+  final DateTime updatedAt;
+  const Product({
+    required this.id,
+    required this.scaleCode,
+    required this.name,
+    required this.brand,
+    required this.category,
+    required this.subCategory,
+    this.postOpenCode,
+    required this.postOpenValidityDays,
+    required this.shelfLifeHours,
+    required this.unitsPerPack,
+    required this.packagingType,
+    required this.packagingFraction,
+    this.barcode,
+    this.bagWeightGrams,
+    this.bakingGroup,
+    required this.thawMinutes,
+    required this.bakeMinutes,
+    required this.bakeTempC,
+    required this.steamCount,
+    required this.coolingMinutes,
+    required this.packMinutes,
+    required this.qtyPadariaFechados,
+    required this.qtyReservaBranco,
+    required this.qtyReservaVidro,
+    required this.isActive,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['scale_code'] = Variable<String>(scaleCode);
+    map['name'] = Variable<String>(name);
+    map['brand'] = Variable<String>(brand);
+    map['category'] = Variable<String>(category);
+    map['sub_category'] = Variable<String>(subCategory);
+    if (!nullToAbsent || postOpenCode != null) {
+      map['post_open_code'] = Variable<String>(postOpenCode);
+    }
+    map['post_open_validity_days'] = Variable<int>(postOpenValidityDays);
+    map['shelf_life_hours'] = Variable<int>(shelfLifeHours);
+    map['units_per_pack'] = Variable<int>(unitsPerPack);
+    map['packaging_type'] = Variable<String>(packagingType);
+    map['packaging_fraction'] = Variable<double>(packagingFraction);
+    if (!nullToAbsent || barcode != null) {
+      map['barcode'] = Variable<String>(barcode);
+    }
+    if (!nullToAbsent || bagWeightGrams != null) {
+      map['bag_weight_grams'] = Variable<int>(bagWeightGrams);
+    }
+    if (!nullToAbsent || bakingGroup != null) {
+      map['baking_group'] = Variable<String>(bakingGroup);
+    }
+    map['thaw_minutes'] = Variable<int>(thawMinutes);
+    map['bake_minutes'] = Variable<int>(bakeMinutes);
+    map['bake_temp_c'] = Variable<int>(bakeTempC);
+    map['steam_count'] = Variable<int>(steamCount);
+    map['cooling_minutes'] = Variable<int>(coolingMinutes);
+    map['pack_minutes'] = Variable<int>(packMinutes);
+    map['qty_padaria_fechados'] = Variable<int>(qtyPadariaFechados);
+    map['qty_reserva_branco'] = Variable<int>(qtyReservaBranco);
+    map['qty_reserva_vidro'] = Variable<int>(qtyReservaVidro);
+    map['is_active'] = Variable<bool>(isActive);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  ProductsCompanion toCompanion(bool nullToAbsent) {
+    return ProductsCompanion(
+      id: Value(id),
+      scaleCode: Value(scaleCode),
+      name: Value(name),
+      brand: Value(brand),
+      category: Value(category),
+      subCategory: Value(subCategory),
+      postOpenCode: postOpenCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(postOpenCode),
+      postOpenValidityDays: Value(postOpenValidityDays),
+      shelfLifeHours: Value(shelfLifeHours),
+      unitsPerPack: Value(unitsPerPack),
+      packagingType: Value(packagingType),
+      packagingFraction: Value(packagingFraction),
+      barcode: barcode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(barcode),
+      bagWeightGrams: bagWeightGrams == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bagWeightGrams),
+      bakingGroup: bakingGroup == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bakingGroup),
+      thawMinutes: Value(thawMinutes),
+      bakeMinutes: Value(bakeMinutes),
+      bakeTempC: Value(bakeTempC),
+      steamCount: Value(steamCount),
+      coolingMinutes: Value(coolingMinutes),
+      packMinutes: Value(packMinutes),
+      qtyPadariaFechados: Value(qtyPadariaFechados),
+      qtyReservaBranco: Value(qtyReservaBranco),
+      qtyReservaVidro: Value(qtyReservaVidro),
+      isActive: Value(isActive),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory Product.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Product(
+      id: serializer.fromJson<String>(json['id']),
+      scaleCode: serializer.fromJson<String>(json['scaleCode']),
+      name: serializer.fromJson<String>(json['name']),
+      brand: serializer.fromJson<String>(json['brand']),
+      category: serializer.fromJson<String>(json['category']),
+      subCategory: serializer.fromJson<String>(json['subCategory']),
+      postOpenCode: serializer.fromJson<String?>(json['postOpenCode']),
+      postOpenValidityDays: serializer.fromJson<int>(
+        json['postOpenValidityDays'],
+      ),
+      shelfLifeHours: serializer.fromJson<int>(json['shelfLifeHours']),
+      unitsPerPack: serializer.fromJson<int>(json['unitsPerPack']),
+      packagingType: serializer.fromJson<String>(json['packagingType']),
+      packagingFraction: serializer.fromJson<double>(json['packagingFraction']),
+      barcode: serializer.fromJson<String?>(json['barcode']),
+      bagWeightGrams: serializer.fromJson<int?>(json['bagWeightGrams']),
+      bakingGroup: serializer.fromJson<String?>(json['bakingGroup']),
+      thawMinutes: serializer.fromJson<int>(json['thawMinutes']),
+      bakeMinutes: serializer.fromJson<int>(json['bakeMinutes']),
+      bakeTempC: serializer.fromJson<int>(json['bakeTempC']),
+      steamCount: serializer.fromJson<int>(json['steamCount']),
+      coolingMinutes: serializer.fromJson<int>(json['coolingMinutes']),
+      packMinutes: serializer.fromJson<int>(json['packMinutes']),
+      qtyPadariaFechados: serializer.fromJson<int>(json['qtyPadariaFechados']),
+      qtyReservaBranco: serializer.fromJson<int>(json['qtyReservaBranco']),
+      qtyReservaVidro: serializer.fromJson<int>(json['qtyReservaVidro']),
+      isActive: serializer.fromJson<bool>(json['isActive']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'scaleCode': serializer.toJson<String>(scaleCode),
+      'name': serializer.toJson<String>(name),
+      'brand': serializer.toJson<String>(brand),
+      'category': serializer.toJson<String>(category),
+      'subCategory': serializer.toJson<String>(subCategory),
+      'postOpenCode': serializer.toJson<String?>(postOpenCode),
+      'postOpenValidityDays': serializer.toJson<int>(postOpenValidityDays),
+      'shelfLifeHours': serializer.toJson<int>(shelfLifeHours),
+      'unitsPerPack': serializer.toJson<int>(unitsPerPack),
+      'packagingType': serializer.toJson<String>(packagingType),
+      'packagingFraction': serializer.toJson<double>(packagingFraction),
+      'barcode': serializer.toJson<String?>(barcode),
+      'bagWeightGrams': serializer.toJson<int?>(bagWeightGrams),
+      'bakingGroup': serializer.toJson<String?>(bakingGroup),
+      'thawMinutes': serializer.toJson<int>(thawMinutes),
+      'bakeMinutes': serializer.toJson<int>(bakeMinutes),
+      'bakeTempC': serializer.toJson<int>(bakeTempC),
+      'steamCount': serializer.toJson<int>(steamCount),
+      'coolingMinutes': serializer.toJson<int>(coolingMinutes),
+      'packMinutes': serializer.toJson<int>(packMinutes),
+      'qtyPadariaFechados': serializer.toJson<int>(qtyPadariaFechados),
+      'qtyReservaBranco': serializer.toJson<int>(qtyReservaBranco),
+      'qtyReservaVidro': serializer.toJson<int>(qtyReservaVidro),
+      'isActive': serializer.toJson<bool>(isActive),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  Product copyWith({
+    String? id,
+    String? scaleCode,
+    String? name,
+    String? brand,
+    String? category,
+    String? subCategory,
+    Value<String?> postOpenCode = const Value.absent(),
+    int? postOpenValidityDays,
+    int? shelfLifeHours,
+    int? unitsPerPack,
+    String? packagingType,
+    double? packagingFraction,
+    Value<String?> barcode = const Value.absent(),
+    Value<int?> bagWeightGrams = const Value.absent(),
+    Value<String?> bakingGroup = const Value.absent(),
+    int? thawMinutes,
+    int? bakeMinutes,
+    int? bakeTempC,
+    int? steamCount,
+    int? coolingMinutes,
+    int? packMinutes,
+    int? qtyPadariaFechados,
+    int? qtyReservaBranco,
+    int? qtyReservaVidro,
+    bool? isActive,
+    DateTime? updatedAt,
+  }) => Product(
+    id: id ?? this.id,
+    scaleCode: scaleCode ?? this.scaleCode,
+    name: name ?? this.name,
+    brand: brand ?? this.brand,
+    category: category ?? this.category,
+    subCategory: subCategory ?? this.subCategory,
+    postOpenCode: postOpenCode.present ? postOpenCode.value : this.postOpenCode,
+    postOpenValidityDays: postOpenValidityDays ?? this.postOpenValidityDays,
+    shelfLifeHours: shelfLifeHours ?? this.shelfLifeHours,
+    unitsPerPack: unitsPerPack ?? this.unitsPerPack,
+    packagingType: packagingType ?? this.packagingType,
+    packagingFraction: packagingFraction ?? this.packagingFraction,
+    barcode: barcode.present ? barcode.value : this.barcode,
+    bagWeightGrams: bagWeightGrams.present
+        ? bagWeightGrams.value
+        : this.bagWeightGrams,
+    bakingGroup: bakingGroup.present ? bakingGroup.value : this.bakingGroup,
+    thawMinutes: thawMinutes ?? this.thawMinutes,
+    bakeMinutes: bakeMinutes ?? this.bakeMinutes,
+    bakeTempC: bakeTempC ?? this.bakeTempC,
+    steamCount: steamCount ?? this.steamCount,
+    coolingMinutes: coolingMinutes ?? this.coolingMinutes,
+    packMinutes: packMinutes ?? this.packMinutes,
+    qtyPadariaFechados: qtyPadariaFechados ?? this.qtyPadariaFechados,
+    qtyReservaBranco: qtyReservaBranco ?? this.qtyReservaBranco,
+    qtyReservaVidro: qtyReservaVidro ?? this.qtyReservaVidro,
+    isActive: isActive ?? this.isActive,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  Product copyWithCompanion(ProductsCompanion data) {
+    return Product(
+      id: data.id.present ? data.id.value : this.id,
+      scaleCode: data.scaleCode.present ? data.scaleCode.value : this.scaleCode,
+      name: data.name.present ? data.name.value : this.name,
+      brand: data.brand.present ? data.brand.value : this.brand,
+      category: data.category.present ? data.category.value : this.category,
+      subCategory: data.subCategory.present
+          ? data.subCategory.value
+          : this.subCategory,
+      postOpenCode: data.postOpenCode.present
+          ? data.postOpenCode.value
+          : this.postOpenCode,
+      postOpenValidityDays: data.postOpenValidityDays.present
+          ? data.postOpenValidityDays.value
+          : this.postOpenValidityDays,
+      shelfLifeHours: data.shelfLifeHours.present
+          ? data.shelfLifeHours.value
+          : this.shelfLifeHours,
+      unitsPerPack: data.unitsPerPack.present
+          ? data.unitsPerPack.value
+          : this.unitsPerPack,
+      packagingType: data.packagingType.present
+          ? data.packagingType.value
+          : this.packagingType,
+      packagingFraction: data.packagingFraction.present
+          ? data.packagingFraction.value
+          : this.packagingFraction,
+      barcode: data.barcode.present ? data.barcode.value : this.barcode,
+      bagWeightGrams: data.bagWeightGrams.present
+          ? data.bagWeightGrams.value
+          : this.bagWeightGrams,
+      bakingGroup: data.bakingGroup.present
+          ? data.bakingGroup.value
+          : this.bakingGroup,
+      thawMinutes: data.thawMinutes.present
+          ? data.thawMinutes.value
+          : this.thawMinutes,
+      bakeMinutes: data.bakeMinutes.present
+          ? data.bakeMinutes.value
+          : this.bakeMinutes,
+      bakeTempC: data.bakeTempC.present ? data.bakeTempC.value : this.bakeTempC,
+      steamCount: data.steamCount.present
+          ? data.steamCount.value
+          : this.steamCount,
+      coolingMinutes: data.coolingMinutes.present
+          ? data.coolingMinutes.value
+          : this.coolingMinutes,
+      packMinutes: data.packMinutes.present
+          ? data.packMinutes.value
+          : this.packMinutes,
+      qtyPadariaFechados: data.qtyPadariaFechados.present
+          ? data.qtyPadariaFechados.value
+          : this.qtyPadariaFechados,
+      qtyReservaBranco: data.qtyReservaBranco.present
+          ? data.qtyReservaBranco.value
+          : this.qtyReservaBranco,
+      qtyReservaVidro: data.qtyReservaVidro.present
+          ? data.qtyReservaVidro.value
+          : this.qtyReservaVidro,
+      isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Product(')
+          ..write('id: $id, ')
+          ..write('scaleCode: $scaleCode, ')
+          ..write('name: $name, ')
+          ..write('brand: $brand, ')
+          ..write('category: $category, ')
+          ..write('subCategory: $subCategory, ')
+          ..write('postOpenCode: $postOpenCode, ')
+          ..write('postOpenValidityDays: $postOpenValidityDays, ')
+          ..write('shelfLifeHours: $shelfLifeHours, ')
+          ..write('unitsPerPack: $unitsPerPack, ')
+          ..write('packagingType: $packagingType, ')
+          ..write('packagingFraction: $packagingFraction, ')
+          ..write('barcode: $barcode, ')
+          ..write('bagWeightGrams: $bagWeightGrams, ')
+          ..write('bakingGroup: $bakingGroup, ')
+          ..write('thawMinutes: $thawMinutes, ')
+          ..write('bakeMinutes: $bakeMinutes, ')
+          ..write('bakeTempC: $bakeTempC, ')
+          ..write('steamCount: $steamCount, ')
+          ..write('coolingMinutes: $coolingMinutes, ')
+          ..write('packMinutes: $packMinutes, ')
+          ..write('qtyPadariaFechados: $qtyPadariaFechados, ')
+          ..write('qtyReservaBranco: $qtyReservaBranco, ')
+          ..write('qtyReservaVidro: $qtyReservaVidro, ')
+          ..write('isActive: $isActive, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    id,
+    scaleCode,
+    name,
+    brand,
+    category,
+    subCategory,
+    postOpenCode,
+    postOpenValidityDays,
+    shelfLifeHours,
+    unitsPerPack,
+    packagingType,
+    packagingFraction,
+    barcode,
+    bagWeightGrams,
+    bakingGroup,
+    thawMinutes,
+    bakeMinutes,
+    bakeTempC,
+    steamCount,
+    coolingMinutes,
+    packMinutes,
+    qtyPadariaFechados,
+    qtyReservaBranco,
+    qtyReservaVidro,
+    isActive,
+    updatedAt,
+  ]);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Product &&
+          other.id == this.id &&
+          other.scaleCode == this.scaleCode &&
+          other.name == this.name &&
+          other.brand == this.brand &&
+          other.category == this.category &&
+          other.subCategory == this.subCategory &&
+          other.postOpenCode == this.postOpenCode &&
+          other.postOpenValidityDays == this.postOpenValidityDays &&
+          other.shelfLifeHours == this.shelfLifeHours &&
+          other.unitsPerPack == this.unitsPerPack &&
+          other.packagingType == this.packagingType &&
+          other.packagingFraction == this.packagingFraction &&
+          other.barcode == this.barcode &&
+          other.bagWeightGrams == this.bagWeightGrams &&
+          other.bakingGroup == this.bakingGroup &&
+          other.thawMinutes == this.thawMinutes &&
+          other.bakeMinutes == this.bakeMinutes &&
+          other.bakeTempC == this.bakeTempC &&
+          other.steamCount == this.steamCount &&
+          other.coolingMinutes == this.coolingMinutes &&
+          other.packMinutes == this.packMinutes &&
+          other.qtyPadariaFechados == this.qtyPadariaFechados &&
+          other.qtyReservaBranco == this.qtyReservaBranco &&
+          other.qtyReservaVidro == this.qtyReservaVidro &&
+          other.isActive == this.isActive &&
+          other.updatedAt == this.updatedAt);
+}
+
+class ProductsCompanion extends UpdateCompanion<Product> {
+  final Value<String> id;
+  final Value<String> scaleCode;
+  final Value<String> name;
+  final Value<String> brand;
+  final Value<String> category;
+  final Value<String> subCategory;
+  final Value<String?> postOpenCode;
+  final Value<int> postOpenValidityDays;
+  final Value<int> shelfLifeHours;
+  final Value<int> unitsPerPack;
+  final Value<String> packagingType;
+  final Value<double> packagingFraction;
+  final Value<String?> barcode;
+  final Value<int?> bagWeightGrams;
+  final Value<String?> bakingGroup;
+  final Value<int> thawMinutes;
+  final Value<int> bakeMinutes;
+  final Value<int> bakeTempC;
+  final Value<int> steamCount;
+  final Value<int> coolingMinutes;
+  final Value<int> packMinutes;
+  final Value<int> qtyPadariaFechados;
+  final Value<int> qtyReservaBranco;
+  final Value<int> qtyReservaVidro;
+  final Value<bool> isActive;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const ProductsCompanion({
+    this.id = const Value.absent(),
+    this.scaleCode = const Value.absent(),
+    this.name = const Value.absent(),
+    this.brand = const Value.absent(),
+    this.category = const Value.absent(),
+    this.subCategory = const Value.absent(),
+    this.postOpenCode = const Value.absent(),
+    this.postOpenValidityDays = const Value.absent(),
+    this.shelfLifeHours = const Value.absent(),
+    this.unitsPerPack = const Value.absent(),
+    this.packagingType = const Value.absent(),
+    this.packagingFraction = const Value.absent(),
+    this.barcode = const Value.absent(),
+    this.bagWeightGrams = const Value.absent(),
+    this.bakingGroup = const Value.absent(),
+    this.thawMinutes = const Value.absent(),
+    this.bakeMinutes = const Value.absent(),
+    this.bakeTempC = const Value.absent(),
+    this.steamCount = const Value.absent(),
+    this.coolingMinutes = const Value.absent(),
+    this.packMinutes = const Value.absent(),
+    this.qtyPadariaFechados = const Value.absent(),
+    this.qtyReservaBranco = const Value.absent(),
+    this.qtyReservaVidro = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ProductsCompanion.insert({
+    required String id,
+    required String scaleCode,
+    required String name,
+    required String brand,
+    required String category,
+    this.subCategory = const Value.absent(),
+    this.postOpenCode = const Value.absent(),
+    this.postOpenValidityDays = const Value.absent(),
+    this.shelfLifeHours = const Value.absent(),
+    this.unitsPerPack = const Value.absent(),
+    required String packagingType,
+    this.packagingFraction = const Value.absent(),
+    this.barcode = const Value.absent(),
+    this.bagWeightGrams = const Value.absent(),
+    this.bakingGroup = const Value.absent(),
+    this.thawMinutes = const Value.absent(),
+    this.bakeMinutes = const Value.absent(),
+    this.bakeTempC = const Value.absent(),
+    this.steamCount = const Value.absent(),
+    this.coolingMinutes = const Value.absent(),
+    this.packMinutes = const Value.absent(),
+    this.qtyPadariaFechados = const Value.absent(),
+    this.qtyReservaBranco = const Value.absent(),
+    this.qtyReservaVidro = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       scaleCode = Value(scaleCode),
+       name = Value(name),
+       brand = Value(brand),
+       category = Value(category),
+       packagingType = Value(packagingType);
+  static Insertable<Product> custom({
+    Expression<String>? id,
+    Expression<String>? scaleCode,
+    Expression<String>? name,
+    Expression<String>? brand,
+    Expression<String>? category,
+    Expression<String>? subCategory,
+    Expression<String>? postOpenCode,
+    Expression<int>? postOpenValidityDays,
+    Expression<int>? shelfLifeHours,
+    Expression<int>? unitsPerPack,
+    Expression<String>? packagingType,
+    Expression<double>? packagingFraction,
+    Expression<String>? barcode,
+    Expression<int>? bagWeightGrams,
+    Expression<String>? bakingGroup,
+    Expression<int>? thawMinutes,
+    Expression<int>? bakeMinutes,
+    Expression<int>? bakeTempC,
+    Expression<int>? steamCount,
+    Expression<int>? coolingMinutes,
+    Expression<int>? packMinutes,
+    Expression<int>? qtyPadariaFechados,
+    Expression<int>? qtyReservaBranco,
+    Expression<int>? qtyReservaVidro,
+    Expression<bool>? isActive,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (scaleCode != null) 'scale_code': scaleCode,
+      if (name != null) 'name': name,
+      if (brand != null) 'brand': brand,
+      if (category != null) 'category': category,
+      if (subCategory != null) 'sub_category': subCategory,
+      if (postOpenCode != null) 'post_open_code': postOpenCode,
+      if (postOpenValidityDays != null)
+        'post_open_validity_days': postOpenValidityDays,
+      if (shelfLifeHours != null) 'shelf_life_hours': shelfLifeHours,
+      if (unitsPerPack != null) 'units_per_pack': unitsPerPack,
+      if (packagingType != null) 'packaging_type': packagingType,
+      if (packagingFraction != null) 'packaging_fraction': packagingFraction,
+      if (barcode != null) 'barcode': barcode,
+      if (bagWeightGrams != null) 'bag_weight_grams': bagWeightGrams,
+      if (bakingGroup != null) 'baking_group': bakingGroup,
+      if (thawMinutes != null) 'thaw_minutes': thawMinutes,
+      if (bakeMinutes != null) 'bake_minutes': bakeMinutes,
+      if (bakeTempC != null) 'bake_temp_c': bakeTempC,
+      if (steamCount != null) 'steam_count': steamCount,
+      if (coolingMinutes != null) 'cooling_minutes': coolingMinutes,
+      if (packMinutes != null) 'pack_minutes': packMinutes,
+      if (qtyPadariaFechados != null)
+        'qty_padaria_fechados': qtyPadariaFechados,
+      if (qtyReservaBranco != null) 'qty_reserva_branco': qtyReservaBranco,
+      if (qtyReservaVidro != null) 'qty_reserva_vidro': qtyReservaVidro,
+      if (isActive != null) 'is_active': isActive,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ProductsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? scaleCode,
+    Value<String>? name,
+    Value<String>? brand,
+    Value<String>? category,
+    Value<String>? subCategory,
+    Value<String?>? postOpenCode,
+    Value<int>? postOpenValidityDays,
+    Value<int>? shelfLifeHours,
+    Value<int>? unitsPerPack,
+    Value<String>? packagingType,
+    Value<double>? packagingFraction,
+    Value<String?>? barcode,
+    Value<int?>? bagWeightGrams,
+    Value<String?>? bakingGroup,
+    Value<int>? thawMinutes,
+    Value<int>? bakeMinutes,
+    Value<int>? bakeTempC,
+    Value<int>? steamCount,
+    Value<int>? coolingMinutes,
+    Value<int>? packMinutes,
+    Value<int>? qtyPadariaFechados,
+    Value<int>? qtyReservaBranco,
+    Value<int>? qtyReservaVidro,
+    Value<bool>? isActive,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return ProductsCompanion(
+      id: id ?? this.id,
+      scaleCode: scaleCode ?? this.scaleCode,
+      name: name ?? this.name,
+      brand: brand ?? this.brand,
+      category: category ?? this.category,
+      subCategory: subCategory ?? this.subCategory,
+      postOpenCode: postOpenCode ?? this.postOpenCode,
+      postOpenValidityDays: postOpenValidityDays ?? this.postOpenValidityDays,
+      shelfLifeHours: shelfLifeHours ?? this.shelfLifeHours,
+      unitsPerPack: unitsPerPack ?? this.unitsPerPack,
+      packagingType: packagingType ?? this.packagingType,
+      packagingFraction: packagingFraction ?? this.packagingFraction,
+      barcode: barcode ?? this.barcode,
+      bagWeightGrams: bagWeightGrams ?? this.bagWeightGrams,
+      bakingGroup: bakingGroup ?? this.bakingGroup,
+      thawMinutes: thawMinutes ?? this.thawMinutes,
+      bakeMinutes: bakeMinutes ?? this.bakeMinutes,
+      bakeTempC: bakeTempC ?? this.bakeTempC,
+      steamCount: steamCount ?? this.steamCount,
+      coolingMinutes: coolingMinutes ?? this.coolingMinutes,
+      packMinutes: packMinutes ?? this.packMinutes,
+      qtyPadariaFechados: qtyPadariaFechados ?? this.qtyPadariaFechados,
+      qtyReservaBranco: qtyReservaBranco ?? this.qtyReservaBranco,
+      qtyReservaVidro: qtyReservaVidro ?? this.qtyReservaVidro,
+      isActive: isActive ?? this.isActive,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (scaleCode.present) {
+      map['scale_code'] = Variable<String>(scaleCode.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (brand.present) {
+      map['brand'] = Variable<String>(brand.value);
+    }
+    if (category.present) {
+      map['category'] = Variable<String>(category.value);
+    }
+    if (subCategory.present) {
+      map['sub_category'] = Variable<String>(subCategory.value);
+    }
+    if (postOpenCode.present) {
+      map['post_open_code'] = Variable<String>(postOpenCode.value);
+    }
+    if (postOpenValidityDays.present) {
+      map['post_open_validity_days'] = Variable<int>(
+        postOpenValidityDays.value,
+      );
+    }
+    if (shelfLifeHours.present) {
+      map['shelf_life_hours'] = Variable<int>(shelfLifeHours.value);
+    }
+    if (unitsPerPack.present) {
+      map['units_per_pack'] = Variable<int>(unitsPerPack.value);
+    }
+    if (packagingType.present) {
+      map['packaging_type'] = Variable<String>(packagingType.value);
+    }
+    if (packagingFraction.present) {
+      map['packaging_fraction'] = Variable<double>(packagingFraction.value);
+    }
+    if (barcode.present) {
+      map['barcode'] = Variable<String>(barcode.value);
+    }
+    if (bagWeightGrams.present) {
+      map['bag_weight_grams'] = Variable<int>(bagWeightGrams.value);
+    }
+    if (bakingGroup.present) {
+      map['baking_group'] = Variable<String>(bakingGroup.value);
+    }
+    if (thawMinutes.present) {
+      map['thaw_minutes'] = Variable<int>(thawMinutes.value);
+    }
+    if (bakeMinutes.present) {
+      map['bake_minutes'] = Variable<int>(bakeMinutes.value);
+    }
+    if (bakeTempC.present) {
+      map['bake_temp_c'] = Variable<int>(bakeTempC.value);
+    }
+    if (steamCount.present) {
+      map['steam_count'] = Variable<int>(steamCount.value);
+    }
+    if (coolingMinutes.present) {
+      map['cooling_minutes'] = Variable<int>(coolingMinutes.value);
+    }
+    if (packMinutes.present) {
+      map['pack_minutes'] = Variable<int>(packMinutes.value);
+    }
+    if (qtyPadariaFechados.present) {
+      map['qty_padaria_fechados'] = Variable<int>(qtyPadariaFechados.value);
+    }
+    if (qtyReservaBranco.present) {
+      map['qty_reserva_branco'] = Variable<int>(qtyReservaBranco.value);
+    }
+    if (qtyReservaVidro.present) {
+      map['qty_reserva_vidro'] = Variable<int>(qtyReservaVidro.value);
+    }
+    if (isActive.present) {
+      map['is_active'] = Variable<bool>(isActive.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ProductsCompanion(')
+          ..write('id: $id, ')
+          ..write('scaleCode: $scaleCode, ')
+          ..write('name: $name, ')
+          ..write('brand: $brand, ')
+          ..write('category: $category, ')
+          ..write('subCategory: $subCategory, ')
+          ..write('postOpenCode: $postOpenCode, ')
+          ..write('postOpenValidityDays: $postOpenValidityDays, ')
+          ..write('shelfLifeHours: $shelfLifeHours, ')
+          ..write('unitsPerPack: $unitsPerPack, ')
+          ..write('packagingType: $packagingType, ')
+          ..write('packagingFraction: $packagingFraction, ')
+          ..write('barcode: $barcode, ')
+          ..write('bagWeightGrams: $bagWeightGrams, ')
+          ..write('bakingGroup: $bakingGroup, ')
+          ..write('thawMinutes: $thawMinutes, ')
+          ..write('bakeMinutes: $bakeMinutes, ')
+          ..write('bakeTempC: $bakeTempC, ')
+          ..write('steamCount: $steamCount, ')
+          ..write('coolingMinutes: $coolingMinutes, ')
+          ..write('packMinutes: $packMinutes, ')
+          ..write('qtyPadariaFechados: $qtyPadariaFechados, ')
+          ..write('qtyReservaBranco: $qtyReservaBranco, ')
+          ..write('qtyReservaVidro: $qtyReservaVidro, ')
+          ..write('isActive: $isActive, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $OpenPackagesTable extends OpenPackages
+    with TableInfo<$OpenPackagesTable, OpenPackage> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $OpenPackagesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _productIdMeta = const VerificationMeta(
+    'productId',
+  );
+  @override
+  late final GeneratedColumn<String> productId = GeneratedColumn<String>(
+    'product_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES products (id)',
+    ),
+  );
+  static const VerificationMeta _openedAtMeta = const VerificationMeta(
+    'openedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> openedAt = GeneratedColumn<DateTime>(
+    'opened_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _expiresAtMeta = const VerificationMeta(
+    'expiresAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> expiresAt = GeneratedColumn<DateTime>(
+    'expires_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _isFinishedMeta = const VerificationMeta(
+    'isFinished',
+  );
+  @override
+  late final GeneratedColumn<bool> isFinished = GeneratedColumn<bool>(
+    'is_finished',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_finished" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _finishedAtMeta = const VerificationMeta(
+    'finishedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> finishedAt = GeneratedColumn<DateTime>(
+    'finished_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    productId,
+    openedAt,
+    expiresAt,
+    isFinished,
+    finishedAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'open_packages';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<OpenPackage> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('product_id')) {
+      context.handle(
+        _productIdMeta,
+        productId.isAcceptableOrUnknown(data['product_id']!, _productIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_productIdMeta);
+    }
+    if (data.containsKey('opened_at')) {
+      context.handle(
+        _openedAtMeta,
+        openedAt.isAcceptableOrUnknown(data['opened_at']!, _openedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_openedAtMeta);
+    }
+    if (data.containsKey('expires_at')) {
+      context.handle(
+        _expiresAtMeta,
+        expiresAt.isAcceptableOrUnknown(data['expires_at']!, _expiresAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_expiresAtMeta);
+    }
+    if (data.containsKey('is_finished')) {
+      context.handle(
+        _isFinishedMeta,
+        isFinished.isAcceptableOrUnknown(data['is_finished']!, _isFinishedMeta),
+      );
+    }
+    if (data.containsKey('finished_at')) {
+      context.handle(
+        _finishedAtMeta,
+        finishedAt.isAcceptableOrUnknown(data['finished_at']!, _finishedAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  OpenPackage map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return OpenPackage(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      productId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}product_id'],
+      )!,
+      openedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}opened_at'],
+      )!,
+      expiresAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}expires_at'],
+      )!,
+      isFinished: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_finished'],
+      )!,
+      finishedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}finished_at'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $OpenPackagesTable createAlias(String alias) {
+    return $OpenPackagesTable(attachedDatabase, alias);
+  }
+}
+
+class OpenPackage extends DataClass implements Insertable<OpenPackage> {
+  final String id;
+  final String productId;
+  final DateTime openedAt;
+  final DateTime expiresAt;
+  final bool isFinished;
+  final DateTime? finishedAt;
+  final DateTime updatedAt;
+  const OpenPackage({
+    required this.id,
+    required this.productId,
+    required this.openedAt,
+    required this.expiresAt,
+    required this.isFinished,
+    this.finishedAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['product_id'] = Variable<String>(productId);
+    map['opened_at'] = Variable<DateTime>(openedAt);
+    map['expires_at'] = Variable<DateTime>(expiresAt);
+    map['is_finished'] = Variable<bool>(isFinished);
+    if (!nullToAbsent || finishedAt != null) {
+      map['finished_at'] = Variable<DateTime>(finishedAt);
+    }
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  OpenPackagesCompanion toCompanion(bool nullToAbsent) {
+    return OpenPackagesCompanion(
+      id: Value(id),
+      productId: Value(productId),
+      openedAt: Value(openedAt),
+      expiresAt: Value(expiresAt),
+      isFinished: Value(isFinished),
+      finishedAt: finishedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(finishedAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory OpenPackage.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return OpenPackage(
+      id: serializer.fromJson<String>(json['id']),
+      productId: serializer.fromJson<String>(json['productId']),
+      openedAt: serializer.fromJson<DateTime>(json['openedAt']),
+      expiresAt: serializer.fromJson<DateTime>(json['expiresAt']),
+      isFinished: serializer.fromJson<bool>(json['isFinished']),
+      finishedAt: serializer.fromJson<DateTime?>(json['finishedAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'productId': serializer.toJson<String>(productId),
+      'openedAt': serializer.toJson<DateTime>(openedAt),
+      'expiresAt': serializer.toJson<DateTime>(expiresAt),
+      'isFinished': serializer.toJson<bool>(isFinished),
+      'finishedAt': serializer.toJson<DateTime?>(finishedAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  OpenPackage copyWith({
+    String? id,
+    String? productId,
+    DateTime? openedAt,
+    DateTime? expiresAt,
+    bool? isFinished,
+    Value<DateTime?> finishedAt = const Value.absent(),
+    DateTime? updatedAt,
+  }) => OpenPackage(
+    id: id ?? this.id,
+    productId: productId ?? this.productId,
+    openedAt: openedAt ?? this.openedAt,
+    expiresAt: expiresAt ?? this.expiresAt,
+    isFinished: isFinished ?? this.isFinished,
+    finishedAt: finishedAt.present ? finishedAt.value : this.finishedAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  OpenPackage copyWithCompanion(OpenPackagesCompanion data) {
+    return OpenPackage(
+      id: data.id.present ? data.id.value : this.id,
+      productId: data.productId.present ? data.productId.value : this.productId,
+      openedAt: data.openedAt.present ? data.openedAt.value : this.openedAt,
+      expiresAt: data.expiresAt.present ? data.expiresAt.value : this.expiresAt,
+      isFinished: data.isFinished.present
+          ? data.isFinished.value
+          : this.isFinished,
+      finishedAt: data.finishedAt.present
+          ? data.finishedAt.value
+          : this.finishedAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OpenPackage(')
+          ..write('id: $id, ')
+          ..write('productId: $productId, ')
+          ..write('openedAt: $openedAt, ')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('isFinished: $isFinished, ')
+          ..write('finishedAt: $finishedAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    productId,
+    openedAt,
+    expiresAt,
+    isFinished,
+    finishedAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is OpenPackage &&
+          other.id == this.id &&
+          other.productId == this.productId &&
+          other.openedAt == this.openedAt &&
+          other.expiresAt == this.expiresAt &&
+          other.isFinished == this.isFinished &&
+          other.finishedAt == this.finishedAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class OpenPackagesCompanion extends UpdateCompanion<OpenPackage> {
+  final Value<String> id;
+  final Value<String> productId;
+  final Value<DateTime> openedAt;
+  final Value<DateTime> expiresAt;
+  final Value<bool> isFinished;
+  final Value<DateTime?> finishedAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const OpenPackagesCompanion({
+    this.id = const Value.absent(),
+    this.productId = const Value.absent(),
+    this.openedAt = const Value.absent(),
+    this.expiresAt = const Value.absent(),
+    this.isFinished = const Value.absent(),
+    this.finishedAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  OpenPackagesCompanion.insert({
+    required String id,
+    required String productId,
+    required DateTime openedAt,
+    required DateTime expiresAt,
+    this.isFinished = const Value.absent(),
+    this.finishedAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       productId = Value(productId),
+       openedAt = Value(openedAt),
+       expiresAt = Value(expiresAt);
+  static Insertable<OpenPackage> custom({
+    Expression<String>? id,
+    Expression<String>? productId,
+    Expression<DateTime>? openedAt,
+    Expression<DateTime>? expiresAt,
+    Expression<bool>? isFinished,
+    Expression<DateTime>? finishedAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (productId != null) 'product_id': productId,
+      if (openedAt != null) 'opened_at': openedAt,
+      if (expiresAt != null) 'expires_at': expiresAt,
+      if (isFinished != null) 'is_finished': isFinished,
+      if (finishedAt != null) 'finished_at': finishedAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  OpenPackagesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? productId,
+    Value<DateTime>? openedAt,
+    Value<DateTime>? expiresAt,
+    Value<bool>? isFinished,
+    Value<DateTime?>? finishedAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return OpenPackagesCompanion(
+      id: id ?? this.id,
+      productId: productId ?? this.productId,
+      openedAt: openedAt ?? this.openedAt,
+      expiresAt: expiresAt ?? this.expiresAt,
+      isFinished: isFinished ?? this.isFinished,
+      finishedAt: finishedAt ?? this.finishedAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (productId.present) {
+      map['product_id'] = Variable<String>(productId.value);
+    }
+    if (openedAt.present) {
+      map['opened_at'] = Variable<DateTime>(openedAt.value);
+    }
+    if (expiresAt.present) {
+      map['expires_at'] = Variable<DateTime>(expiresAt.value);
+    }
+    if (isFinished.present) {
+      map['is_finished'] = Variable<bool>(isFinished.value);
+    }
+    if (finishedAt.present) {
+      map['finished_at'] = Variable<DateTime>(finishedAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OpenPackagesCompanion(')
+          ..write('id: $id, ')
+          ..write('productId: $productId, ')
+          ..write('openedAt: $openedAt, ')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('isFinished: $isFinished, ')
+          ..write('finishedAt: $finishedAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ConsumablesTable extends Consumables
+    with TableInfo<$ConsumablesTable, Consumable> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ConsumablesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _categoryMeta = const VerificationMeta(
+    'category',
+  );
+  @override
+  late final GeneratedColumn<String> category = GeneratedColumn<String>(
+    'category',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _priorityTierMeta = const VerificationMeta(
+    'priorityTier',
+  );
+  @override
+  late final GeneratedColumn<int> priorityTier = GeneratedColumn<int>(
+    'priority_tier',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(2),
+  );
+  static const VerificationMeta _sealedQtyMeta = const VerificationMeta(
+    'sealedQty',
+  );
+  @override
+  late final GeneratedColumn<double> sealedQty = GeneratedColumn<double>(
+    'sealed_qty',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
+  static const VerificationMeta _unitLabelMeta = const VerificationMeta(
+    'unitLabel',
+  );
+  @override
+  late final GeneratedColumn<String> unitLabel = GeneratedColumn<String>(
+    'unit_label',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('unid'),
+  );
+  static const VerificationMeta _postOpenCodeMeta = const VerificationMeta(
+    'postOpenCode',
+  );
+  @override
+  late final GeneratedColumn<String> postOpenCode = GeneratedColumn<String>(
+    'post_open_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _postOpenValidityDaysMeta =
+      const VerificationMeta('postOpenValidityDays');
+  @override
+  late final GeneratedColumn<int> postOpenValidityDays = GeneratedColumn<int>(
+    'post_open_validity_days',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    category,
+    priorityTier,
+    sealedQty,
+    unitLabel,
+    postOpenCode,
+    postOpenValidityDays,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'consumables';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Consumable> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('category')) {
+      context.handle(
+        _categoryMeta,
+        category.isAcceptableOrUnknown(data['category']!, _categoryMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_categoryMeta);
+    }
+    if (data.containsKey('priority_tier')) {
+      context.handle(
+        _priorityTierMeta,
+        priorityTier.isAcceptableOrUnknown(
+          data['priority_tier']!,
+          _priorityTierMeta,
+        ),
+      );
+    }
+    if (data.containsKey('sealed_qty')) {
+      context.handle(
+        _sealedQtyMeta,
+        sealedQty.isAcceptableOrUnknown(data['sealed_qty']!, _sealedQtyMeta),
+      );
+    }
+    if (data.containsKey('unit_label')) {
+      context.handle(
+        _unitLabelMeta,
+        unitLabel.isAcceptableOrUnknown(data['unit_label']!, _unitLabelMeta),
+      );
+    }
+    if (data.containsKey('post_open_code')) {
+      context.handle(
+        _postOpenCodeMeta,
+        postOpenCode.isAcceptableOrUnknown(
+          data['post_open_code']!,
+          _postOpenCodeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('post_open_validity_days')) {
+      context.handle(
+        _postOpenValidityDaysMeta,
+        postOpenValidityDays.isAcceptableOrUnknown(
+          data['post_open_validity_days']!,
+          _postOpenValidityDaysMeta,
+        ),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Consumable map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Consumable(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      category: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}category'],
+      )!,
+      priorityTier: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}priority_tier'],
+      )!,
+      sealedQty: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}sealed_qty'],
+      )!,
+      unitLabel: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}unit_label'],
+      )!,
+      postOpenCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}post_open_code'],
+      ),
+      postOpenValidityDays: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}post_open_validity_days'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ConsumablesTable createAlias(String alias) {
+    return $ConsumablesTable(attachedDatabase, alias);
+  }
+}
+
+class Consumable extends DataClass implements Insertable<Consumable> {
+  final String id;
+  final String name;
+  final String category;
+  final int priorityTier;
+  final double sealedQty;
+  final String unitLabel;
+  final String? postOpenCode;
+  final int? postOpenValidityDays;
+  final DateTime updatedAt;
+  const Consumable({
+    required this.id,
+    required this.name,
+    required this.category,
+    required this.priorityTier,
+    required this.sealedQty,
+    required this.unitLabel,
+    this.postOpenCode,
+    this.postOpenValidityDays,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['name'] = Variable<String>(name);
+    map['category'] = Variable<String>(category);
+    map['priority_tier'] = Variable<int>(priorityTier);
+    map['sealed_qty'] = Variable<double>(sealedQty);
+    map['unit_label'] = Variable<String>(unitLabel);
+    if (!nullToAbsent || postOpenCode != null) {
+      map['post_open_code'] = Variable<String>(postOpenCode);
+    }
+    if (!nullToAbsent || postOpenValidityDays != null) {
+      map['post_open_validity_days'] = Variable<int>(postOpenValidityDays);
+    }
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  ConsumablesCompanion toCompanion(bool nullToAbsent) {
+    return ConsumablesCompanion(
+      id: Value(id),
+      name: Value(name),
+      category: Value(category),
+      priorityTier: Value(priorityTier),
+      sealedQty: Value(sealedQty),
+      unitLabel: Value(unitLabel),
+      postOpenCode: postOpenCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(postOpenCode),
+      postOpenValidityDays: postOpenValidityDays == null && nullToAbsent
+          ? const Value.absent()
+          : Value(postOpenValidityDays),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory Consumable.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Consumable(
+      id: serializer.fromJson<String>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      category: serializer.fromJson<String>(json['category']),
+      priorityTier: serializer.fromJson<int>(json['priorityTier']),
+      sealedQty: serializer.fromJson<double>(json['sealedQty']),
+      unitLabel: serializer.fromJson<String>(json['unitLabel']),
+      postOpenCode: serializer.fromJson<String?>(json['postOpenCode']),
+      postOpenValidityDays: serializer.fromJson<int?>(
+        json['postOpenValidityDays'],
+      ),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'name': serializer.toJson<String>(name),
+      'category': serializer.toJson<String>(category),
+      'priorityTier': serializer.toJson<int>(priorityTier),
+      'sealedQty': serializer.toJson<double>(sealedQty),
+      'unitLabel': serializer.toJson<String>(unitLabel),
+      'postOpenCode': serializer.toJson<String?>(postOpenCode),
+      'postOpenValidityDays': serializer.toJson<int?>(postOpenValidityDays),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  Consumable copyWith({
+    String? id,
+    String? name,
+    String? category,
+    int? priorityTier,
+    double? sealedQty,
+    String? unitLabel,
+    Value<String?> postOpenCode = const Value.absent(),
+    Value<int?> postOpenValidityDays = const Value.absent(),
+    DateTime? updatedAt,
+  }) => Consumable(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    category: category ?? this.category,
+    priorityTier: priorityTier ?? this.priorityTier,
+    sealedQty: sealedQty ?? this.sealedQty,
+    unitLabel: unitLabel ?? this.unitLabel,
+    postOpenCode: postOpenCode.present ? postOpenCode.value : this.postOpenCode,
+    postOpenValidityDays: postOpenValidityDays.present
+        ? postOpenValidityDays.value
+        : this.postOpenValidityDays,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  Consumable copyWithCompanion(ConsumablesCompanion data) {
+    return Consumable(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      category: data.category.present ? data.category.value : this.category,
+      priorityTier: data.priorityTier.present
+          ? data.priorityTier.value
+          : this.priorityTier,
+      sealedQty: data.sealedQty.present ? data.sealedQty.value : this.sealedQty,
+      unitLabel: data.unitLabel.present ? data.unitLabel.value : this.unitLabel,
+      postOpenCode: data.postOpenCode.present
+          ? data.postOpenCode.value
+          : this.postOpenCode,
+      postOpenValidityDays: data.postOpenValidityDays.present
+          ? data.postOpenValidityDays.value
+          : this.postOpenValidityDays,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Consumable(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('category: $category, ')
+          ..write('priorityTier: $priorityTier, ')
+          ..write('sealedQty: $sealedQty, ')
+          ..write('unitLabel: $unitLabel, ')
+          ..write('postOpenCode: $postOpenCode, ')
+          ..write('postOpenValidityDays: $postOpenValidityDays, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    category,
+    priorityTier,
+    sealedQty,
+    unitLabel,
+    postOpenCode,
+    postOpenValidityDays,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Consumable &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.category == this.category &&
+          other.priorityTier == this.priorityTier &&
+          other.sealedQty == this.sealedQty &&
+          other.unitLabel == this.unitLabel &&
+          other.postOpenCode == this.postOpenCode &&
+          other.postOpenValidityDays == this.postOpenValidityDays &&
+          other.updatedAt == this.updatedAt);
+}
+
+class ConsumablesCompanion extends UpdateCompanion<Consumable> {
+  final Value<String> id;
+  final Value<String> name;
+  final Value<String> category;
+  final Value<int> priorityTier;
+  final Value<double> sealedQty;
+  final Value<String> unitLabel;
+  final Value<String?> postOpenCode;
+  final Value<int?> postOpenValidityDays;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const ConsumablesCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.category = const Value.absent(),
+    this.priorityTier = const Value.absent(),
+    this.sealedQty = const Value.absent(),
+    this.unitLabel = const Value.absent(),
+    this.postOpenCode = const Value.absent(),
+    this.postOpenValidityDays = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ConsumablesCompanion.insert({
+    required String id,
+    required String name,
+    required String category,
+    this.priorityTier = const Value.absent(),
+    this.sealedQty = const Value.absent(),
+    this.unitLabel = const Value.absent(),
+    this.postOpenCode = const Value.absent(),
+    this.postOpenValidityDays = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       name = Value(name),
+       category = Value(category);
+  static Insertable<Consumable> custom({
+    Expression<String>? id,
+    Expression<String>? name,
+    Expression<String>? category,
+    Expression<int>? priorityTier,
+    Expression<double>? sealedQty,
+    Expression<String>? unitLabel,
+    Expression<String>? postOpenCode,
+    Expression<int>? postOpenValidityDays,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (category != null) 'category': category,
+      if (priorityTier != null) 'priority_tier': priorityTier,
+      if (sealedQty != null) 'sealed_qty': sealedQty,
+      if (unitLabel != null) 'unit_label': unitLabel,
+      if (postOpenCode != null) 'post_open_code': postOpenCode,
+      if (postOpenValidityDays != null)
+        'post_open_validity_days': postOpenValidityDays,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ConsumablesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? name,
+    Value<String>? category,
+    Value<int>? priorityTier,
+    Value<double>? sealedQty,
+    Value<String>? unitLabel,
+    Value<String?>? postOpenCode,
+    Value<int?>? postOpenValidityDays,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return ConsumablesCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      category: category ?? this.category,
+      priorityTier: priorityTier ?? this.priorityTier,
+      sealedQty: sealedQty ?? this.sealedQty,
+      unitLabel: unitLabel ?? this.unitLabel,
+      postOpenCode: postOpenCode ?? this.postOpenCode,
+      postOpenValidityDays: postOpenValidityDays ?? this.postOpenValidityDays,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (category.present) {
+      map['category'] = Variable<String>(category.value);
+    }
+    if (priorityTier.present) {
+      map['priority_tier'] = Variable<int>(priorityTier.value);
+    }
+    if (sealedQty.present) {
+      map['sealed_qty'] = Variable<double>(sealedQty.value);
+    }
+    if (unitLabel.present) {
+      map['unit_label'] = Variable<String>(unitLabel.value);
+    }
+    if (postOpenCode.present) {
+      map['post_open_code'] = Variable<String>(postOpenCode.value);
+    }
+    if (postOpenValidityDays.present) {
+      map['post_open_validity_days'] = Variable<int>(
+        postOpenValidityDays.value,
+      );
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ConsumablesCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('category: $category, ')
+          ..write('priorityTier: $priorityTier, ')
+          ..write('sealedQty: $sealedQty, ')
+          ..write('unitLabel: $unitLabel, ')
+          ..write('postOpenCode: $postOpenCode, ')
+          ..write('postOpenValidityDays: $postOpenValidityDays, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ConsumableOpenLogsTable extends ConsumableOpenLogs
+    with TableInfo<$ConsumableOpenLogsTable, ConsumableOpenLog> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ConsumableOpenLogsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _consumableIdMeta = const VerificationMeta(
+    'consumableId',
+  );
+  @override
+  late final GeneratedColumn<String> consumableId = GeneratedColumn<String>(
+    'consumable_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES consumables (id)',
+    ),
+  );
+  static const VerificationMeta _openedAtMeta = const VerificationMeta(
+    'openedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> openedAt = GeneratedColumn<DateTime>(
+    'opened_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _contentAmountMeta = const VerificationMeta(
+    'contentAmount',
+  );
+  @override
+  late final GeneratedColumn<String> contentAmount = GeneratedColumn<String>(
+    'content_amount',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    consumableId,
+    openedAt,
+    contentAmount,
+    notes,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'consumable_open_logs';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ConsumableOpenLog> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('consumable_id')) {
+      context.handle(
+        _consumableIdMeta,
+        consumableId.isAcceptableOrUnknown(
+          data['consumable_id']!,
+          _consumableIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_consumableIdMeta);
+    }
+    if (data.containsKey('opened_at')) {
+      context.handle(
+        _openedAtMeta,
+        openedAt.isAcceptableOrUnknown(data['opened_at']!, _openedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_openedAtMeta);
+    }
+    if (data.containsKey('content_amount')) {
+      context.handle(
+        _contentAmountMeta,
+        contentAmount.isAcceptableOrUnknown(
+          data['content_amount']!,
+          _contentAmountMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_contentAmountMeta);
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ConsumableOpenLog map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ConsumableOpenLog(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      consumableId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}consumable_id'],
+      )!,
+      openedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}opened_at'],
+      )!,
+      contentAmount: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content_amount'],
+      )!,
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ConsumableOpenLogsTable createAlias(String alias) {
+    return $ConsumableOpenLogsTable(attachedDatabase, alias);
+  }
+}
+
+class ConsumableOpenLog extends DataClass
+    implements Insertable<ConsumableOpenLog> {
+  final String id;
+  final String consumableId;
+  final DateTime openedAt;
+  final String contentAmount;
+  final String? notes;
+  final DateTime updatedAt;
+  const ConsumableOpenLog({
+    required this.id,
+    required this.consumableId,
+    required this.openedAt,
+    required this.contentAmount,
+    this.notes,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['consumable_id'] = Variable<String>(consumableId);
+    map['opened_at'] = Variable<DateTime>(openedAt);
+    map['content_amount'] = Variable<String>(contentAmount);
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  ConsumableOpenLogsCompanion toCompanion(bool nullToAbsent) {
+    return ConsumableOpenLogsCompanion(
+      id: Value(id),
+      consumableId: Value(consumableId),
+      openedAt: Value(openedAt),
+      contentAmount: Value(contentAmount),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory ConsumableOpenLog.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ConsumableOpenLog(
+      id: serializer.fromJson<String>(json['id']),
+      consumableId: serializer.fromJson<String>(json['consumableId']),
+      openedAt: serializer.fromJson<DateTime>(json['openedAt']),
+      contentAmount: serializer.fromJson<String>(json['contentAmount']),
+      notes: serializer.fromJson<String?>(json['notes']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'consumableId': serializer.toJson<String>(consumableId),
+      'openedAt': serializer.toJson<DateTime>(openedAt),
+      'contentAmount': serializer.toJson<String>(contentAmount),
+      'notes': serializer.toJson<String?>(notes),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  ConsumableOpenLog copyWith({
+    String? id,
+    String? consumableId,
+    DateTime? openedAt,
+    String? contentAmount,
+    Value<String?> notes = const Value.absent(),
+    DateTime? updatedAt,
+  }) => ConsumableOpenLog(
+    id: id ?? this.id,
+    consumableId: consumableId ?? this.consumableId,
+    openedAt: openedAt ?? this.openedAt,
+    contentAmount: contentAmount ?? this.contentAmount,
+    notes: notes.present ? notes.value : this.notes,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  ConsumableOpenLog copyWithCompanion(ConsumableOpenLogsCompanion data) {
+    return ConsumableOpenLog(
+      id: data.id.present ? data.id.value : this.id,
+      consumableId: data.consumableId.present
+          ? data.consumableId.value
+          : this.consumableId,
+      openedAt: data.openedAt.present ? data.openedAt.value : this.openedAt,
+      contentAmount: data.contentAmount.present
+          ? data.contentAmount.value
+          : this.contentAmount,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ConsumableOpenLog(')
+          ..write('id: $id, ')
+          ..write('consumableId: $consumableId, ')
+          ..write('openedAt: $openedAt, ')
+          ..write('contentAmount: $contentAmount, ')
+          ..write('notes: $notes, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, consumableId, openedAt, contentAmount, notes, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ConsumableOpenLog &&
+          other.id == this.id &&
+          other.consumableId == this.consumableId &&
+          other.openedAt == this.openedAt &&
+          other.contentAmount == this.contentAmount &&
+          other.notes == this.notes &&
+          other.updatedAt == this.updatedAt);
+}
+
+class ConsumableOpenLogsCompanion extends UpdateCompanion<ConsumableOpenLog> {
+  final Value<String> id;
+  final Value<String> consumableId;
+  final Value<DateTime> openedAt;
+  final Value<String> contentAmount;
+  final Value<String?> notes;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const ConsumableOpenLogsCompanion({
+    this.id = const Value.absent(),
+    this.consumableId = const Value.absent(),
+    this.openedAt = const Value.absent(),
+    this.contentAmount = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ConsumableOpenLogsCompanion.insert({
+    required String id,
+    required String consumableId,
+    required DateTime openedAt,
+    required String contentAmount,
+    this.notes = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       consumableId = Value(consumableId),
+       openedAt = Value(openedAt),
+       contentAmount = Value(contentAmount);
+  static Insertable<ConsumableOpenLog> custom({
+    Expression<String>? id,
+    Expression<String>? consumableId,
+    Expression<DateTime>? openedAt,
+    Expression<String>? contentAmount,
+    Expression<String>? notes,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (consumableId != null) 'consumable_id': consumableId,
+      if (openedAt != null) 'opened_at': openedAt,
+      if (contentAmount != null) 'content_amount': contentAmount,
+      if (notes != null) 'notes': notes,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ConsumableOpenLogsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? consumableId,
+    Value<DateTime>? openedAt,
+    Value<String>? contentAmount,
+    Value<String?>? notes,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return ConsumableOpenLogsCompanion(
+      id: id ?? this.id,
+      consumableId: consumableId ?? this.consumableId,
+      openedAt: openedAt ?? this.openedAt,
+      contentAmount: contentAmount ?? this.contentAmount,
+      notes: notes ?? this.notes,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (consumableId.present) {
+      map['consumable_id'] = Variable<String>(consumableId.value);
+    }
+    if (openedAt.present) {
+      map['opened_at'] = Variable<DateTime>(openedAt.value);
+    }
+    if (contentAmount.present) {
+      map['content_amount'] = Variable<String>(contentAmount.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ConsumableOpenLogsCompanion(')
+          ..write('id: $id, ')
+          ..write('consumableId: $consumableId, ')
+          ..write('openedAt: $openedAt, ')
+          ..write('contentAmount: $contentAmount, ')
+          ..write('notes: $notes, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BakingSessionsTable extends BakingSessions
+    with TableInfo<$BakingSessionsTable, BakingSession> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BakingSessionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sessionDateMeta = const VerificationMeta(
+    'sessionDate',
+  );
+  @override
+  late final GeneratedColumn<String> sessionDate = GeneratedColumn<String>(
+    'session_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _startedAtMeta = const VerificationMeta(
+    'startedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> startedAt = GeneratedColumn<DateTime>(
+    'started_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sessionNumberMeta = const VerificationMeta(
+    'sessionNumber',
+  );
+  @override
+  late final GeneratedColumn<int> sessionNumber = GeneratedColumn<int>(
+    'session_number',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    sessionDate,
+    startedAt,
+    sessionNumber,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'baking_sessions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BakingSession> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('session_date')) {
+      context.handle(
+        _sessionDateMeta,
+        sessionDate.isAcceptableOrUnknown(
+          data['session_date']!,
+          _sessionDateMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_sessionDateMeta);
+    }
+    if (data.containsKey('started_at')) {
+      context.handle(
+        _startedAtMeta,
+        startedAt.isAcceptableOrUnknown(data['started_at']!, _startedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_startedAtMeta);
+    }
+    if (data.containsKey('session_number')) {
+      context.handle(
+        _sessionNumberMeta,
+        sessionNumber.isAcceptableOrUnknown(
+          data['session_number']!,
+          _sessionNumberMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_sessionNumberMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  BakingSession map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BakingSession(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      sessionDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}session_date'],
+      )!,
+      startedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}started_at'],
+      )!,
+      sessionNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}session_number'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $BakingSessionsTable createAlias(String alias) {
+    return $BakingSessionsTable(attachedDatabase, alias);
+  }
+}
+
+class BakingSession extends DataClass implements Insertable<BakingSession> {
+  final String id;
+  final String sessionDate;
+  final DateTime startedAt;
+  final int sessionNumber;
+  final DateTime updatedAt;
+  const BakingSession({
+    required this.id,
+    required this.sessionDate,
+    required this.startedAt,
+    required this.sessionNumber,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['session_date'] = Variable<String>(sessionDate);
+    map['started_at'] = Variable<DateTime>(startedAt);
+    map['session_number'] = Variable<int>(sessionNumber);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  BakingSessionsCompanion toCompanion(bool nullToAbsent) {
+    return BakingSessionsCompanion(
+      id: Value(id),
+      sessionDate: Value(sessionDate),
+      startedAt: Value(startedAt),
+      sessionNumber: Value(sessionNumber),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory BakingSession.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BakingSession(
+      id: serializer.fromJson<String>(json['id']),
+      sessionDate: serializer.fromJson<String>(json['sessionDate']),
+      startedAt: serializer.fromJson<DateTime>(json['startedAt']),
+      sessionNumber: serializer.fromJson<int>(json['sessionNumber']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'sessionDate': serializer.toJson<String>(sessionDate),
+      'startedAt': serializer.toJson<DateTime>(startedAt),
+      'sessionNumber': serializer.toJson<int>(sessionNumber),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  BakingSession copyWith({
+    String? id,
+    String? sessionDate,
+    DateTime? startedAt,
+    int? sessionNumber,
+    DateTime? updatedAt,
+  }) => BakingSession(
+    id: id ?? this.id,
+    sessionDate: sessionDate ?? this.sessionDate,
+    startedAt: startedAt ?? this.startedAt,
+    sessionNumber: sessionNumber ?? this.sessionNumber,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  BakingSession copyWithCompanion(BakingSessionsCompanion data) {
+    return BakingSession(
+      id: data.id.present ? data.id.value : this.id,
+      sessionDate: data.sessionDate.present
+          ? data.sessionDate.value
+          : this.sessionDate,
+      startedAt: data.startedAt.present ? data.startedAt.value : this.startedAt,
+      sessionNumber: data.sessionNumber.present
+          ? data.sessionNumber.value
+          : this.sessionNumber,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BakingSession(')
+          ..write('id: $id, ')
+          ..write('sessionDate: $sessionDate, ')
+          ..write('startedAt: $startedAt, ')
+          ..write('sessionNumber: $sessionNumber, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, sessionDate, startedAt, sessionNumber, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BakingSession &&
+          other.id == this.id &&
+          other.sessionDate == this.sessionDate &&
+          other.startedAt == this.startedAt &&
+          other.sessionNumber == this.sessionNumber &&
+          other.updatedAt == this.updatedAt);
+}
+
+class BakingSessionsCompanion extends UpdateCompanion<BakingSession> {
+  final Value<String> id;
+  final Value<String> sessionDate;
+  final Value<DateTime> startedAt;
+  final Value<int> sessionNumber;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const BakingSessionsCompanion({
+    this.id = const Value.absent(),
+    this.sessionDate = const Value.absent(),
+    this.startedAt = const Value.absent(),
+    this.sessionNumber = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BakingSessionsCompanion.insert({
+    required String id,
+    required String sessionDate,
+    required DateTime startedAt,
+    required int sessionNumber,
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       sessionDate = Value(sessionDate),
+       startedAt = Value(startedAt),
+       sessionNumber = Value(sessionNumber);
+  static Insertable<BakingSession> custom({
+    Expression<String>? id,
+    Expression<String>? sessionDate,
+    Expression<DateTime>? startedAt,
+    Expression<int>? sessionNumber,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (sessionDate != null) 'session_date': sessionDate,
+      if (startedAt != null) 'started_at': startedAt,
+      if (sessionNumber != null) 'session_number': sessionNumber,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BakingSessionsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? sessionDate,
+    Value<DateTime>? startedAt,
+    Value<int>? sessionNumber,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return BakingSessionsCompanion(
+      id: id ?? this.id,
+      sessionDate: sessionDate ?? this.sessionDate,
+      startedAt: startedAt ?? this.startedAt,
+      sessionNumber: sessionNumber ?? this.sessionNumber,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (sessionDate.present) {
+      map['session_date'] = Variable<String>(sessionDate.value);
+    }
+    if (startedAt.present) {
+      map['started_at'] = Variable<DateTime>(startedAt.value);
+    }
+    if (sessionNumber.present) {
+      map['session_number'] = Variable<int>(sessionNumber.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BakingSessionsCompanion(')
+          ..write('id: $id, ')
+          ..write('sessionDate: $sessionDate, ')
+          ..write('startedAt: $startedAt, ')
+          ..write('sessionNumber: $sessionNumber, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $FornadaEntriesTable extends FornadaEntries
+    with TableInfo<$FornadaEntriesTable, FornadaEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $FornadaEntriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sessionIdMeta = const VerificationMeta(
+    'sessionId',
+  );
+  @override
+  late final GeneratedColumn<String> sessionId = GeneratedColumn<String>(
+    'session_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES baking_sessions (id)',
+    ),
+  );
+  static const VerificationMeta _productIdMeta = const VerificationMeta(
+    'productId',
+  );
+  @override
+  late final GeneratedColumn<String> productId = GeneratedColumn<String>(
+    'product_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES products (id)',
+    ),
+  );
+  static const VerificationMeta _retailPacksQtyMeta = const VerificationMeta(
+    'retailPacksQty',
+  );
+  @override
+  late final GeneratedColumn<int> retailPacksQty = GeneratedColumn<int>(
+    'retail_packs_qty',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bandejasQtyMeta = const VerificationMeta(
+    'bandejasQty',
+  );
+  @override
+  late final GeneratedColumn<int> bandejasQty = GeneratedColumn<int>(
+    'bandejas_qty',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _entryDateMeta = const VerificationMeta(
+    'entryDate',
+  );
+  @override
+  late final GeneratedColumn<String> entryDate = GeneratedColumn<String>(
+    'entry_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    sessionId,
+    productId,
+    retailPacksQty,
+    bandejasQty,
+    entryDate,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'fornada_entries';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<FornadaEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('session_id')) {
+      context.handle(
+        _sessionIdMeta,
+        sessionId.isAcceptableOrUnknown(data['session_id']!, _sessionIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sessionIdMeta);
+    }
+    if (data.containsKey('product_id')) {
+      context.handle(
+        _productIdMeta,
+        productId.isAcceptableOrUnknown(data['product_id']!, _productIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_productIdMeta);
+    }
+    if (data.containsKey('retail_packs_qty')) {
+      context.handle(
+        _retailPacksQtyMeta,
+        retailPacksQty.isAcceptableOrUnknown(
+          data['retail_packs_qty']!,
+          _retailPacksQtyMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_retailPacksQtyMeta);
+    }
+    if (data.containsKey('bandejas_qty')) {
+      context.handle(
+        _bandejasQtyMeta,
+        bandejasQty.isAcceptableOrUnknown(
+          data['bandejas_qty']!,
+          _bandejasQtyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('entry_date')) {
+      context.handle(
+        _entryDateMeta,
+        entryDate.isAcceptableOrUnknown(data['entry_date']!, _entryDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_entryDateMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  FornadaEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return FornadaEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      sessionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}session_id'],
+      )!,
+      productId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}product_id'],
+      )!,
+      retailPacksQty: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}retail_packs_qty'],
+      )!,
+      bandejasQty: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}bandejas_qty'],
+      )!,
+      entryDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}entry_date'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $FornadaEntriesTable createAlias(String alias) {
+    return $FornadaEntriesTable(attachedDatabase, alias);
+  }
+}
+
+class FornadaEntry extends DataClass implements Insertable<FornadaEntry> {
+  final String id;
+  final String sessionId;
+  final String productId;
+  final int retailPacksQty;
+  final int bandejasQty;
+  final String entryDate;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const FornadaEntry({
+    required this.id,
+    required this.sessionId,
+    required this.productId,
+    required this.retailPacksQty,
+    required this.bandejasQty,
+    required this.entryDate,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['session_id'] = Variable<String>(sessionId);
+    map['product_id'] = Variable<String>(productId);
+    map['retail_packs_qty'] = Variable<int>(retailPacksQty);
+    map['bandejas_qty'] = Variable<int>(bandejasQty);
+    map['entry_date'] = Variable<String>(entryDate);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  FornadaEntriesCompanion toCompanion(bool nullToAbsent) {
+    return FornadaEntriesCompanion(
+      id: Value(id),
+      sessionId: Value(sessionId),
+      productId: Value(productId),
+      retailPacksQty: Value(retailPacksQty),
+      bandejasQty: Value(bandejasQty),
+      entryDate: Value(entryDate),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory FornadaEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return FornadaEntry(
+      id: serializer.fromJson<String>(json['id']),
+      sessionId: serializer.fromJson<String>(json['sessionId']),
+      productId: serializer.fromJson<String>(json['productId']),
+      retailPacksQty: serializer.fromJson<int>(json['retailPacksQty']),
+      bandejasQty: serializer.fromJson<int>(json['bandejasQty']),
+      entryDate: serializer.fromJson<String>(json['entryDate']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'sessionId': serializer.toJson<String>(sessionId),
+      'productId': serializer.toJson<String>(productId),
+      'retailPacksQty': serializer.toJson<int>(retailPacksQty),
+      'bandejasQty': serializer.toJson<int>(bandejasQty),
+      'entryDate': serializer.toJson<String>(entryDate),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  FornadaEntry copyWith({
+    String? id,
+    String? sessionId,
+    String? productId,
+    int? retailPacksQty,
+    int? bandejasQty,
+    String? entryDate,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => FornadaEntry(
+    id: id ?? this.id,
+    sessionId: sessionId ?? this.sessionId,
+    productId: productId ?? this.productId,
+    retailPacksQty: retailPacksQty ?? this.retailPacksQty,
+    bandejasQty: bandejasQty ?? this.bandejasQty,
+    entryDate: entryDate ?? this.entryDate,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  FornadaEntry copyWithCompanion(FornadaEntriesCompanion data) {
+    return FornadaEntry(
+      id: data.id.present ? data.id.value : this.id,
+      sessionId: data.sessionId.present ? data.sessionId.value : this.sessionId,
+      productId: data.productId.present ? data.productId.value : this.productId,
+      retailPacksQty: data.retailPacksQty.present
+          ? data.retailPacksQty.value
+          : this.retailPacksQty,
+      bandejasQty: data.bandejasQty.present
+          ? data.bandejasQty.value
+          : this.bandejasQty,
+      entryDate: data.entryDate.present ? data.entryDate.value : this.entryDate,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FornadaEntry(')
+          ..write('id: $id, ')
+          ..write('sessionId: $sessionId, ')
+          ..write('productId: $productId, ')
+          ..write('retailPacksQty: $retailPacksQty, ')
+          ..write('bandejasQty: $bandejasQty, ')
+          ..write('entryDate: $entryDate, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    sessionId,
+    productId,
+    retailPacksQty,
+    bandejasQty,
+    entryDate,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is FornadaEntry &&
+          other.id == this.id &&
+          other.sessionId == this.sessionId &&
+          other.productId == this.productId &&
+          other.retailPacksQty == this.retailPacksQty &&
+          other.bandejasQty == this.bandejasQty &&
+          other.entryDate == this.entryDate &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class FornadaEntriesCompanion extends UpdateCompanion<FornadaEntry> {
+  final Value<String> id;
+  final Value<String> sessionId;
+  final Value<String> productId;
+  final Value<int> retailPacksQty;
+  final Value<int> bandejasQty;
+  final Value<String> entryDate;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const FornadaEntriesCompanion({
+    this.id = const Value.absent(),
+    this.sessionId = const Value.absent(),
+    this.productId = const Value.absent(),
+    this.retailPacksQty = const Value.absent(),
+    this.bandejasQty = const Value.absent(),
+    this.entryDate = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  FornadaEntriesCompanion.insert({
+    required String id,
+    required String sessionId,
+    required String productId,
+    required int retailPacksQty,
+    this.bandejasQty = const Value.absent(),
+    required String entryDate,
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       sessionId = Value(sessionId),
+       productId = Value(productId),
+       retailPacksQty = Value(retailPacksQty),
+       entryDate = Value(entryDate);
+  static Insertable<FornadaEntry> custom({
+    Expression<String>? id,
+    Expression<String>? sessionId,
+    Expression<String>? productId,
+    Expression<int>? retailPacksQty,
+    Expression<int>? bandejasQty,
+    Expression<String>? entryDate,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (sessionId != null) 'session_id': sessionId,
+      if (productId != null) 'product_id': productId,
+      if (retailPacksQty != null) 'retail_packs_qty': retailPacksQty,
+      if (bandejasQty != null) 'bandejas_qty': bandejasQty,
+      if (entryDate != null) 'entry_date': entryDate,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  FornadaEntriesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? sessionId,
+    Value<String>? productId,
+    Value<int>? retailPacksQty,
+    Value<int>? bandejasQty,
+    Value<String>? entryDate,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return FornadaEntriesCompanion(
+      id: id ?? this.id,
+      sessionId: sessionId ?? this.sessionId,
+      productId: productId ?? this.productId,
+      retailPacksQty: retailPacksQty ?? this.retailPacksQty,
+      bandejasQty: bandejasQty ?? this.bandejasQty,
+      entryDate: entryDate ?? this.entryDate,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (sessionId.present) {
+      map['session_id'] = Variable<String>(sessionId.value);
+    }
+    if (productId.present) {
+      map['product_id'] = Variable<String>(productId.value);
+    }
+    if (retailPacksQty.present) {
+      map['retail_packs_qty'] = Variable<int>(retailPacksQty.value);
+    }
+    if (bandejasQty.present) {
+      map['bandejas_qty'] = Variable<int>(bandejasQty.value);
+    }
+    if (entryDate.present) {
+      map['entry_date'] = Variable<String>(entryDate.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FornadaEntriesCompanion(')
+          ..write('id: $id, ')
+          ..write('sessionId: $sessionId, ')
+          ..write('productId: $productId, ')
+          ..write('retailPacksQty: $retailPacksQty, ')
+          ..write('bandejasQty: $bandejasQty, ')
+          ..write('entryDate: $entryDate, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PerdaEntriesTable extends PerdaEntries
+    with TableInfo<$PerdaEntriesTable, PerdaEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PerdaEntriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _productIdMeta = const VerificationMeta(
+    'productId',
+  );
+  @override
+  late final GeneratedColumn<String> productId = GeneratedColumn<String>(
+    'product_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES products (id)',
+    ),
+  );
+  static const VerificationMeta _originDateMeta = const VerificationMeta(
+    'originDate',
+  );
+  @override
+  late final GeneratedColumn<String> originDate = GeneratedColumn<String>(
+    'origin_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _loggedDateMeta = const VerificationMeta(
+    'loggedDate',
+  );
+  @override
+  late final GeneratedColumn<String> loggedDate = GeneratedColumn<String>(
+    'logged_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _retailPacksQtyMeta = const VerificationMeta(
+    'retailPacksQty',
+  );
+  @override
+  late final GeneratedColumn<int> retailPacksQty = GeneratedColumn<int>(
+    'retail_packs_qty',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _causeMeta = const VerificationMeta('cause');
+  @override
+  late final GeneratedColumn<String> cause = GeneratedColumn<String>(
+    'cause',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('Vencida'),
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    productId,
+    originDate,
+    loggedDate,
+    retailPacksQty,
+    cause,
+    notes,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'perda_entries';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PerdaEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('product_id')) {
+      context.handle(
+        _productIdMeta,
+        productId.isAcceptableOrUnknown(data['product_id']!, _productIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_productIdMeta);
+    }
+    if (data.containsKey('origin_date')) {
+      context.handle(
+        _originDateMeta,
+        originDate.isAcceptableOrUnknown(data['origin_date']!, _originDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_originDateMeta);
+    }
+    if (data.containsKey('logged_date')) {
+      context.handle(
+        _loggedDateMeta,
+        loggedDate.isAcceptableOrUnknown(data['logged_date']!, _loggedDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_loggedDateMeta);
+    }
+    if (data.containsKey('retail_packs_qty')) {
+      context.handle(
+        _retailPacksQtyMeta,
+        retailPacksQty.isAcceptableOrUnknown(
+          data['retail_packs_qty']!,
+          _retailPacksQtyMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_retailPacksQtyMeta);
+    }
+    if (data.containsKey('cause')) {
+      context.handle(
+        _causeMeta,
+        cause.isAcceptableOrUnknown(data['cause']!, _causeMeta),
+      );
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PerdaEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PerdaEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      productId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}product_id'],
+      )!,
+      originDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}origin_date'],
+      )!,
+      loggedDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}logged_date'],
+      )!,
+      retailPacksQty: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}retail_packs_qty'],
+      )!,
+      cause: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cause'],
+      )!,
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PerdaEntriesTable createAlias(String alias) {
+    return $PerdaEntriesTable(attachedDatabase, alias);
+  }
+}
+
+class PerdaEntry extends DataClass implements Insertable<PerdaEntry> {
+  final String id;
+  final String productId;
+  final String originDate;
+  final String loggedDate;
+  final int retailPacksQty;
+  final String cause;
+  final String? notes;
+  final DateTime updatedAt;
+  const PerdaEntry({
+    required this.id,
+    required this.productId,
+    required this.originDate,
+    required this.loggedDate,
+    required this.retailPacksQty,
+    required this.cause,
+    this.notes,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['product_id'] = Variable<String>(productId);
+    map['origin_date'] = Variable<String>(originDate);
+    map['logged_date'] = Variable<String>(loggedDate);
+    map['retail_packs_qty'] = Variable<int>(retailPacksQty);
+    map['cause'] = Variable<String>(cause);
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  PerdaEntriesCompanion toCompanion(bool nullToAbsent) {
+    return PerdaEntriesCompanion(
+      id: Value(id),
+      productId: Value(productId),
+      originDate: Value(originDate),
+      loggedDate: Value(loggedDate),
+      retailPacksQty: Value(retailPacksQty),
+      cause: Value(cause),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory PerdaEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PerdaEntry(
+      id: serializer.fromJson<String>(json['id']),
+      productId: serializer.fromJson<String>(json['productId']),
+      originDate: serializer.fromJson<String>(json['originDate']),
+      loggedDate: serializer.fromJson<String>(json['loggedDate']),
+      retailPacksQty: serializer.fromJson<int>(json['retailPacksQty']),
+      cause: serializer.fromJson<String>(json['cause']),
+      notes: serializer.fromJson<String?>(json['notes']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'productId': serializer.toJson<String>(productId),
+      'originDate': serializer.toJson<String>(originDate),
+      'loggedDate': serializer.toJson<String>(loggedDate),
+      'retailPacksQty': serializer.toJson<int>(retailPacksQty),
+      'cause': serializer.toJson<String>(cause),
+      'notes': serializer.toJson<String?>(notes),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  PerdaEntry copyWith({
+    String? id,
+    String? productId,
+    String? originDate,
+    String? loggedDate,
+    int? retailPacksQty,
+    String? cause,
+    Value<String?> notes = const Value.absent(),
+    DateTime? updatedAt,
+  }) => PerdaEntry(
+    id: id ?? this.id,
+    productId: productId ?? this.productId,
+    originDate: originDate ?? this.originDate,
+    loggedDate: loggedDate ?? this.loggedDate,
+    retailPacksQty: retailPacksQty ?? this.retailPacksQty,
+    cause: cause ?? this.cause,
+    notes: notes.present ? notes.value : this.notes,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  PerdaEntry copyWithCompanion(PerdaEntriesCompanion data) {
+    return PerdaEntry(
+      id: data.id.present ? data.id.value : this.id,
+      productId: data.productId.present ? data.productId.value : this.productId,
+      originDate: data.originDate.present
+          ? data.originDate.value
+          : this.originDate,
+      loggedDate: data.loggedDate.present
+          ? data.loggedDate.value
+          : this.loggedDate,
+      retailPacksQty: data.retailPacksQty.present
+          ? data.retailPacksQty.value
+          : this.retailPacksQty,
+      cause: data.cause.present ? data.cause.value : this.cause,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PerdaEntry(')
+          ..write('id: $id, ')
+          ..write('productId: $productId, ')
+          ..write('originDate: $originDate, ')
+          ..write('loggedDate: $loggedDate, ')
+          ..write('retailPacksQty: $retailPacksQty, ')
+          ..write('cause: $cause, ')
+          ..write('notes: $notes, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    productId,
+    originDate,
+    loggedDate,
+    retailPacksQty,
+    cause,
+    notes,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PerdaEntry &&
+          other.id == this.id &&
+          other.productId == this.productId &&
+          other.originDate == this.originDate &&
+          other.loggedDate == this.loggedDate &&
+          other.retailPacksQty == this.retailPacksQty &&
+          other.cause == this.cause &&
+          other.notes == this.notes &&
+          other.updatedAt == this.updatedAt);
+}
+
+class PerdaEntriesCompanion extends UpdateCompanion<PerdaEntry> {
+  final Value<String> id;
+  final Value<String> productId;
+  final Value<String> originDate;
+  final Value<String> loggedDate;
+  final Value<int> retailPacksQty;
+  final Value<String> cause;
+  final Value<String?> notes;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const PerdaEntriesCompanion({
+    this.id = const Value.absent(),
+    this.productId = const Value.absent(),
+    this.originDate = const Value.absent(),
+    this.loggedDate = const Value.absent(),
+    this.retailPacksQty = const Value.absent(),
+    this.cause = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PerdaEntriesCompanion.insert({
+    required String id,
+    required String productId,
+    required String originDate,
+    required String loggedDate,
+    required int retailPacksQty,
+    this.cause = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       productId = Value(productId),
+       originDate = Value(originDate),
+       loggedDate = Value(loggedDate),
+       retailPacksQty = Value(retailPacksQty);
+  static Insertable<PerdaEntry> custom({
+    Expression<String>? id,
+    Expression<String>? productId,
+    Expression<String>? originDate,
+    Expression<String>? loggedDate,
+    Expression<int>? retailPacksQty,
+    Expression<String>? cause,
+    Expression<String>? notes,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (productId != null) 'product_id': productId,
+      if (originDate != null) 'origin_date': originDate,
+      if (loggedDate != null) 'logged_date': loggedDate,
+      if (retailPacksQty != null) 'retail_packs_qty': retailPacksQty,
+      if (cause != null) 'cause': cause,
+      if (notes != null) 'notes': notes,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PerdaEntriesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? productId,
+    Value<String>? originDate,
+    Value<String>? loggedDate,
+    Value<int>? retailPacksQty,
+    Value<String>? cause,
+    Value<String?>? notes,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return PerdaEntriesCompanion(
+      id: id ?? this.id,
+      productId: productId ?? this.productId,
+      originDate: originDate ?? this.originDate,
+      loggedDate: loggedDate ?? this.loggedDate,
+      retailPacksQty: retailPacksQty ?? this.retailPacksQty,
+      cause: cause ?? this.cause,
+      notes: notes ?? this.notes,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (productId.present) {
+      map['product_id'] = Variable<String>(productId.value);
+    }
+    if (originDate.present) {
+      map['origin_date'] = Variable<String>(originDate.value);
+    }
+    if (loggedDate.present) {
+      map['logged_date'] = Variable<String>(loggedDate.value);
+    }
+    if (retailPacksQty.present) {
+      map['retail_packs_qty'] = Variable<int>(retailPacksQty.value);
+    }
+    if (cause.present) {
+      map['cause'] = Variable<String>(cause.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PerdaEntriesCompanion(')
+          ..write('id: $id, ')
+          ..write('productId: $productId, ')
+          ..write('originDate: $originDate, ')
+          ..write('loggedDate: $loggedDate, ')
+          ..write('retailPacksQty: $retailPacksQty, ')
+          ..write('cause: $cause, ')
+          ..write('notes: $notes, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $IndustrialBreadsTable extends IndustrialBreads
+    with TableInfo<$IndustrialBreadsTable, IndustrialBread> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $IndustrialBreadsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _barcodeMeta = const VerificationMeta(
+    'barcode',
+  );
+  @override
+  late final GeneratedColumn<String> barcode = GeneratedColumn<String>(
+    'barcode',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _brandMeta = const VerificationMeta('brand');
+  @override
+  late final GeneratedColumn<String> brand = GeneratedColumn<String>(
+    'brand',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _quantityMeta = const VerificationMeta(
+    'quantity',
+  );
+  @override
+  late final GeneratedColumn<int> quantity = GeneratedColumn<int>(
+    'quantity',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _expiryDateMeta = const VerificationMeta(
+    'expiryDate',
+  );
+  @override
+  late final GeneratedColumn<String> expiryDate = GeneratedColumn<String>(
+    'expiry_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('ativo'),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    barcode,
+    name,
+    brand,
+    quantity,
+    expiryDate,
+    status,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'industrial_breads';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<IndustrialBread> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('barcode')) {
+      context.handle(
+        _barcodeMeta,
+        barcode.isAcceptableOrUnknown(data['barcode']!, _barcodeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_barcodeMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('brand')) {
+      context.handle(
+        _brandMeta,
+        brand.isAcceptableOrUnknown(data['brand']!, _brandMeta),
+      );
+    }
+    if (data.containsKey('quantity')) {
+      context.handle(
+        _quantityMeta,
+        quantity.isAcceptableOrUnknown(data['quantity']!, _quantityMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_quantityMeta);
+    }
+    if (data.containsKey('expiry_date')) {
+      context.handle(
+        _expiryDateMeta,
+        expiryDate.isAcceptableOrUnknown(data['expiry_date']!, _expiryDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_expiryDateMeta);
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  IndustrialBread map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return IndustrialBread(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      barcode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}barcode'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      brand: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}brand'],
+      )!,
+      quantity: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}quantity'],
+      )!,
+      expiryDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}expiry_date'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $IndustrialBreadsTable createAlias(String alias) {
+    return $IndustrialBreadsTable(attachedDatabase, alias);
+  }
+}
+
+class IndustrialBread extends DataClass implements Insertable<IndustrialBread> {
+  final String id;
+  final String barcode;
+  final String name;
+  final String brand;
+  final int quantity;
+  final String expiryDate;
+  final String status;
+  final DateTime updatedAt;
+  const IndustrialBread({
+    required this.id,
+    required this.barcode,
+    required this.name,
+    required this.brand,
+    required this.quantity,
+    required this.expiryDate,
+    required this.status,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['barcode'] = Variable<String>(barcode);
+    map['name'] = Variable<String>(name);
+    map['brand'] = Variable<String>(brand);
+    map['quantity'] = Variable<int>(quantity);
+    map['expiry_date'] = Variable<String>(expiryDate);
+    map['status'] = Variable<String>(status);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  IndustrialBreadsCompanion toCompanion(bool nullToAbsent) {
+    return IndustrialBreadsCompanion(
+      id: Value(id),
+      barcode: Value(barcode),
+      name: Value(name),
+      brand: Value(brand),
+      quantity: Value(quantity),
+      expiryDate: Value(expiryDate),
+      status: Value(status),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory IndustrialBread.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return IndustrialBread(
+      id: serializer.fromJson<String>(json['id']),
+      barcode: serializer.fromJson<String>(json['barcode']),
+      name: serializer.fromJson<String>(json['name']),
+      brand: serializer.fromJson<String>(json['brand']),
+      quantity: serializer.fromJson<int>(json['quantity']),
+      expiryDate: serializer.fromJson<String>(json['expiryDate']),
+      status: serializer.fromJson<String>(json['status']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'barcode': serializer.toJson<String>(barcode),
+      'name': serializer.toJson<String>(name),
+      'brand': serializer.toJson<String>(brand),
+      'quantity': serializer.toJson<int>(quantity),
+      'expiryDate': serializer.toJson<String>(expiryDate),
+      'status': serializer.toJson<String>(status),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  IndustrialBread copyWith({
+    String? id,
+    String? barcode,
+    String? name,
+    String? brand,
+    int? quantity,
+    String? expiryDate,
+    String? status,
+    DateTime? updatedAt,
+  }) => IndustrialBread(
+    id: id ?? this.id,
+    barcode: barcode ?? this.barcode,
+    name: name ?? this.name,
+    brand: brand ?? this.brand,
+    quantity: quantity ?? this.quantity,
+    expiryDate: expiryDate ?? this.expiryDate,
+    status: status ?? this.status,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  IndustrialBread copyWithCompanion(IndustrialBreadsCompanion data) {
+    return IndustrialBread(
+      id: data.id.present ? data.id.value : this.id,
+      barcode: data.barcode.present ? data.barcode.value : this.barcode,
+      name: data.name.present ? data.name.value : this.name,
+      brand: data.brand.present ? data.brand.value : this.brand,
+      quantity: data.quantity.present ? data.quantity.value : this.quantity,
+      expiryDate: data.expiryDate.present
+          ? data.expiryDate.value
+          : this.expiryDate,
+      status: data.status.present ? data.status.value : this.status,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('IndustrialBread(')
+          ..write('id: $id, ')
+          ..write('barcode: $barcode, ')
+          ..write('name: $name, ')
+          ..write('brand: $brand, ')
+          ..write('quantity: $quantity, ')
+          ..write('expiryDate: $expiryDate, ')
+          ..write('status: $status, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    barcode,
+    name,
+    brand,
+    quantity,
+    expiryDate,
+    status,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is IndustrialBread &&
+          other.id == this.id &&
+          other.barcode == this.barcode &&
+          other.name == this.name &&
+          other.brand == this.brand &&
+          other.quantity == this.quantity &&
+          other.expiryDate == this.expiryDate &&
+          other.status == this.status &&
+          other.updatedAt == this.updatedAt);
+}
+
+class IndustrialBreadsCompanion extends UpdateCompanion<IndustrialBread> {
+  final Value<String> id;
+  final Value<String> barcode;
+  final Value<String> name;
+  final Value<String> brand;
+  final Value<int> quantity;
+  final Value<String> expiryDate;
+  final Value<String> status;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const IndustrialBreadsCompanion({
+    this.id = const Value.absent(),
+    this.barcode = const Value.absent(),
+    this.name = const Value.absent(),
+    this.brand = const Value.absent(),
+    this.quantity = const Value.absent(),
+    this.expiryDate = const Value.absent(),
+    this.status = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  IndustrialBreadsCompanion.insert({
+    required String id,
+    required String barcode,
+    required String name,
+    this.brand = const Value.absent(),
+    required int quantity,
+    required String expiryDate,
+    this.status = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       barcode = Value(barcode),
+       name = Value(name),
+       quantity = Value(quantity),
+       expiryDate = Value(expiryDate);
+  static Insertable<IndustrialBread> custom({
+    Expression<String>? id,
+    Expression<String>? barcode,
+    Expression<String>? name,
+    Expression<String>? brand,
+    Expression<int>? quantity,
+    Expression<String>? expiryDate,
+    Expression<String>? status,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (barcode != null) 'barcode': barcode,
+      if (name != null) 'name': name,
+      if (brand != null) 'brand': brand,
+      if (quantity != null) 'quantity': quantity,
+      if (expiryDate != null) 'expiry_date': expiryDate,
+      if (status != null) 'status': status,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  IndustrialBreadsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? barcode,
+    Value<String>? name,
+    Value<String>? brand,
+    Value<int>? quantity,
+    Value<String>? expiryDate,
+    Value<String>? status,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return IndustrialBreadsCompanion(
+      id: id ?? this.id,
+      barcode: barcode ?? this.barcode,
+      name: name ?? this.name,
+      brand: brand ?? this.brand,
+      quantity: quantity ?? this.quantity,
+      expiryDate: expiryDate ?? this.expiryDate,
+      status: status ?? this.status,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (barcode.present) {
+      map['barcode'] = Variable<String>(barcode.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (brand.present) {
+      map['brand'] = Variable<String>(brand.value);
+    }
+    if (quantity.present) {
+      map['quantity'] = Variable<int>(quantity.value);
+    }
+    if (expiryDate.present) {
+      map['expiry_date'] = Variable<String>(expiryDate.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('IndustrialBreadsCompanion(')
+          ..write('id: $id, ')
+          ..write('barcode: $barcode, ')
+          ..write('name: $name, ')
+          ..write('brand: $brand, ')
+          ..write('quantity: $quantity, ')
+          ..write('expiryDate: $expiryDate, ')
+          ..write('status: $status, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CleaningTasksTable extends CleaningTasks
+    with TableInfo<$CleaningTasksTable, CleaningTask> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CleaningTasksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _equipmentMeta = const VerificationMeta(
+    'equipment',
+  );
+  @override
+  late final GeneratedColumn<String> equipment = GeneratedColumn<String>(
+    'equipment',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _frequencyMeta = const VerificationMeta(
+    'frequency',
+  );
+  @override
+  late final GeneratedColumn<String> frequency = GeneratedColumn<String>(
+    'frequency',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _triggerTimeMeta = const VerificationMeta(
+    'triggerTime',
+  );
+  @override
+  late final GeneratedColumn<String> triggerTime = GeneratedColumn<String>(
+    'trigger_time',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _toolsAndChemicalsMeta = const VerificationMeta(
+    'toolsAndChemicals',
+  );
+  @override
+  late final GeneratedColumn<String> toolsAndChemicals =
+      GeneratedColumn<String>(
+        'tools_and_chemicals',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _procedureTextMeta = const VerificationMeta(
+    'procedureText',
+  );
+  @override
+  late final GeneratedColumn<String> procedureText = GeneratedColumn<String>(
+    'procedure_text',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _isActiveMeta = const VerificationMeta(
+    'isActive',
+  );
+  @override
+  late final GeneratedColumn<bool> isActive = GeneratedColumn<bool>(
+    'is_active',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_active" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    equipment,
+    frequency,
+    triggerTime,
+    toolsAndChemicals,
+    procedureText,
+    isActive,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'cleaning_tasks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CleaningTask> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('equipment')) {
+      context.handle(
+        _equipmentMeta,
+        equipment.isAcceptableOrUnknown(data['equipment']!, _equipmentMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_equipmentMeta);
+    }
+    if (data.containsKey('frequency')) {
+      context.handle(
+        _frequencyMeta,
+        frequency.isAcceptableOrUnknown(data['frequency']!, _frequencyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_frequencyMeta);
+    }
+    if (data.containsKey('trigger_time')) {
+      context.handle(
+        _triggerTimeMeta,
+        triggerTime.isAcceptableOrUnknown(
+          data['trigger_time']!,
+          _triggerTimeMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_triggerTimeMeta);
+    }
+    if (data.containsKey('tools_and_chemicals')) {
+      context.handle(
+        _toolsAndChemicalsMeta,
+        toolsAndChemicals.isAcceptableOrUnknown(
+          data['tools_and_chemicals']!,
+          _toolsAndChemicalsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_toolsAndChemicalsMeta);
+    }
+    if (data.containsKey('procedure_text')) {
+      context.handle(
+        _procedureTextMeta,
+        procedureText.isAcceptableOrUnknown(
+          data['procedure_text']!,
+          _procedureTextMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_procedureTextMeta);
+    }
+    if (data.containsKey('is_active')) {
+      context.handle(
+        _isActiveMeta,
+        isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CleaningTask map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CleaningTask(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      equipment: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}equipment'],
+      )!,
+      frequency: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}frequency'],
+      )!,
+      triggerTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}trigger_time'],
+      )!,
+      toolsAndChemicals: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}tools_and_chemicals'],
+      )!,
+      procedureText: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}procedure_text'],
+      )!,
+      isActive: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_active'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $CleaningTasksTable createAlias(String alias) {
+    return $CleaningTasksTable(attachedDatabase, alias);
+  }
+}
+
+class CleaningTask extends DataClass implements Insertable<CleaningTask> {
+  final String id;
+  final String equipment;
+  final String frequency;
+  final String triggerTime;
+  final String toolsAndChemicals;
+  final String procedureText;
+  final bool isActive;
+  final DateTime updatedAt;
+  const CleaningTask({
+    required this.id,
+    required this.equipment,
+    required this.frequency,
+    required this.triggerTime,
+    required this.toolsAndChemicals,
+    required this.procedureText,
+    required this.isActive,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['equipment'] = Variable<String>(equipment);
+    map['frequency'] = Variable<String>(frequency);
+    map['trigger_time'] = Variable<String>(triggerTime);
+    map['tools_and_chemicals'] = Variable<String>(toolsAndChemicals);
+    map['procedure_text'] = Variable<String>(procedureText);
+    map['is_active'] = Variable<bool>(isActive);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  CleaningTasksCompanion toCompanion(bool nullToAbsent) {
+    return CleaningTasksCompanion(
+      id: Value(id),
+      equipment: Value(equipment),
+      frequency: Value(frequency),
+      triggerTime: Value(triggerTime),
+      toolsAndChemicals: Value(toolsAndChemicals),
+      procedureText: Value(procedureText),
+      isActive: Value(isActive),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory CleaningTask.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CleaningTask(
+      id: serializer.fromJson<String>(json['id']),
+      equipment: serializer.fromJson<String>(json['equipment']),
+      frequency: serializer.fromJson<String>(json['frequency']),
+      triggerTime: serializer.fromJson<String>(json['triggerTime']),
+      toolsAndChemicals: serializer.fromJson<String>(json['toolsAndChemicals']),
+      procedureText: serializer.fromJson<String>(json['procedureText']),
+      isActive: serializer.fromJson<bool>(json['isActive']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'equipment': serializer.toJson<String>(equipment),
+      'frequency': serializer.toJson<String>(frequency),
+      'triggerTime': serializer.toJson<String>(triggerTime),
+      'toolsAndChemicals': serializer.toJson<String>(toolsAndChemicals),
+      'procedureText': serializer.toJson<String>(procedureText),
+      'isActive': serializer.toJson<bool>(isActive),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  CleaningTask copyWith({
+    String? id,
+    String? equipment,
+    String? frequency,
+    String? triggerTime,
+    String? toolsAndChemicals,
+    String? procedureText,
+    bool? isActive,
+    DateTime? updatedAt,
+  }) => CleaningTask(
+    id: id ?? this.id,
+    equipment: equipment ?? this.equipment,
+    frequency: frequency ?? this.frequency,
+    triggerTime: triggerTime ?? this.triggerTime,
+    toolsAndChemicals: toolsAndChemicals ?? this.toolsAndChemicals,
+    procedureText: procedureText ?? this.procedureText,
+    isActive: isActive ?? this.isActive,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  CleaningTask copyWithCompanion(CleaningTasksCompanion data) {
+    return CleaningTask(
+      id: data.id.present ? data.id.value : this.id,
+      equipment: data.equipment.present ? data.equipment.value : this.equipment,
+      frequency: data.frequency.present ? data.frequency.value : this.frequency,
+      triggerTime: data.triggerTime.present
+          ? data.triggerTime.value
+          : this.triggerTime,
+      toolsAndChemicals: data.toolsAndChemicals.present
+          ? data.toolsAndChemicals.value
+          : this.toolsAndChemicals,
+      procedureText: data.procedureText.present
+          ? data.procedureText.value
+          : this.procedureText,
+      isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CleaningTask(')
+          ..write('id: $id, ')
+          ..write('equipment: $equipment, ')
+          ..write('frequency: $frequency, ')
+          ..write('triggerTime: $triggerTime, ')
+          ..write('toolsAndChemicals: $toolsAndChemicals, ')
+          ..write('procedureText: $procedureText, ')
+          ..write('isActive: $isActive, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    equipment,
+    frequency,
+    triggerTime,
+    toolsAndChemicals,
+    procedureText,
+    isActive,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CleaningTask &&
+          other.id == this.id &&
+          other.equipment == this.equipment &&
+          other.frequency == this.frequency &&
+          other.triggerTime == this.triggerTime &&
+          other.toolsAndChemicals == this.toolsAndChemicals &&
+          other.procedureText == this.procedureText &&
+          other.isActive == this.isActive &&
+          other.updatedAt == this.updatedAt);
+}
+
+class CleaningTasksCompanion extends UpdateCompanion<CleaningTask> {
+  final Value<String> id;
+  final Value<String> equipment;
+  final Value<String> frequency;
+  final Value<String> triggerTime;
+  final Value<String> toolsAndChemicals;
+  final Value<String> procedureText;
+  final Value<bool> isActive;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const CleaningTasksCompanion({
+    this.id = const Value.absent(),
+    this.equipment = const Value.absent(),
+    this.frequency = const Value.absent(),
+    this.triggerTime = const Value.absent(),
+    this.toolsAndChemicals = const Value.absent(),
+    this.procedureText = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CleaningTasksCompanion.insert({
+    required String id,
+    required String equipment,
+    required String frequency,
+    required String triggerTime,
+    required String toolsAndChemicals,
+    required String procedureText,
+    this.isActive = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       equipment = Value(equipment),
+       frequency = Value(frequency),
+       triggerTime = Value(triggerTime),
+       toolsAndChemicals = Value(toolsAndChemicals),
+       procedureText = Value(procedureText);
+  static Insertable<CleaningTask> custom({
+    Expression<String>? id,
+    Expression<String>? equipment,
+    Expression<String>? frequency,
+    Expression<String>? triggerTime,
+    Expression<String>? toolsAndChemicals,
+    Expression<String>? procedureText,
+    Expression<bool>? isActive,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (equipment != null) 'equipment': equipment,
+      if (frequency != null) 'frequency': frequency,
+      if (triggerTime != null) 'trigger_time': triggerTime,
+      if (toolsAndChemicals != null) 'tools_and_chemicals': toolsAndChemicals,
+      if (procedureText != null) 'procedure_text': procedureText,
+      if (isActive != null) 'is_active': isActive,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CleaningTasksCompanion copyWith({
+    Value<String>? id,
+    Value<String>? equipment,
+    Value<String>? frequency,
+    Value<String>? triggerTime,
+    Value<String>? toolsAndChemicals,
+    Value<String>? procedureText,
+    Value<bool>? isActive,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return CleaningTasksCompanion(
+      id: id ?? this.id,
+      equipment: equipment ?? this.equipment,
+      frequency: frequency ?? this.frequency,
+      triggerTime: triggerTime ?? this.triggerTime,
+      toolsAndChemicals: toolsAndChemicals ?? this.toolsAndChemicals,
+      procedureText: procedureText ?? this.procedureText,
+      isActive: isActive ?? this.isActive,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (equipment.present) {
+      map['equipment'] = Variable<String>(equipment.value);
+    }
+    if (frequency.present) {
+      map['frequency'] = Variable<String>(frequency.value);
+    }
+    if (triggerTime.present) {
+      map['trigger_time'] = Variable<String>(triggerTime.value);
+    }
+    if (toolsAndChemicals.present) {
+      map['tools_and_chemicals'] = Variable<String>(toolsAndChemicals.value);
+    }
+    if (procedureText.present) {
+      map['procedure_text'] = Variable<String>(procedureText.value);
+    }
+    if (isActive.present) {
+      map['is_active'] = Variable<bool>(isActive.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CleaningTasksCompanion(')
+          ..write('id: $id, ')
+          ..write('equipment: $equipment, ')
+          ..write('frequency: $frequency, ')
+          ..write('triggerTime: $triggerTime, ')
+          ..write('toolsAndChemicals: $toolsAndChemicals, ')
+          ..write('procedureText: $procedureText, ')
+          ..write('isActive: $isActive, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CleaningLogsTable extends CleaningLogs
+    with TableInfo<$CleaningLogsTable, CleaningLog> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CleaningLogsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _taskIdMeta = const VerificationMeta('taskId');
+  @override
+  late final GeneratedColumn<String> taskId = GeneratedColumn<String>(
+    'task_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES cleaning_tasks (id)',
+    ),
+  );
+  static const VerificationMeta _scheduledDateMeta = const VerificationMeta(
+    'scheduledDate',
+  );
+  @override
+  late final GeneratedColumn<String> scheduledDate = GeneratedColumn<String>(
+    'scheduled_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _delayNoteMeta = const VerificationMeta(
+    'delayNote',
+  );
+  @override
+  late final GeneratedColumn<String> delayNote = GeneratedColumn<String>(
+    'delay_note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _loggedAtMeta = const VerificationMeta(
+    'loggedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> loggedAt = GeneratedColumn<DateTime>(
+    'logged_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    taskId,
+    scheduledDate,
+    status,
+    delayNote,
+    loggedAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'cleaning_logs';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CleaningLog> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('task_id')) {
+      context.handle(
+        _taskIdMeta,
+        taskId.isAcceptableOrUnknown(data['task_id']!, _taskIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_taskIdMeta);
+    }
+    if (data.containsKey('scheduled_date')) {
+      context.handle(
+        _scheduledDateMeta,
+        scheduledDate.isAcceptableOrUnknown(
+          data['scheduled_date']!,
+          _scheduledDateMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_scheduledDateMeta);
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_statusMeta);
+    }
+    if (data.containsKey('delay_note')) {
+      context.handle(
+        _delayNoteMeta,
+        delayNote.isAcceptableOrUnknown(data['delay_note']!, _delayNoteMeta),
+      );
+    }
+    if (data.containsKey('logged_at')) {
+      context.handle(
+        _loggedAtMeta,
+        loggedAt.isAcceptableOrUnknown(data['logged_at']!, _loggedAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CleaningLog map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CleaningLog(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      taskId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}task_id'],
+      )!,
+      scheduledDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scheduled_date'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      delayNote: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}delay_note'],
+      ),
+      loggedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}logged_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $CleaningLogsTable createAlias(String alias) {
+    return $CleaningLogsTable(attachedDatabase, alias);
+  }
+}
+
+class CleaningLog extends DataClass implements Insertable<CleaningLog> {
+  final String id;
+  final String taskId;
+  final String scheduledDate;
+  final String status;
+  final String? delayNote;
+  final DateTime loggedAt;
+  final DateTime updatedAt;
+  const CleaningLog({
+    required this.id,
+    required this.taskId,
+    required this.scheduledDate,
+    required this.status,
+    this.delayNote,
+    required this.loggedAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['task_id'] = Variable<String>(taskId);
+    map['scheduled_date'] = Variable<String>(scheduledDate);
+    map['status'] = Variable<String>(status);
+    if (!nullToAbsent || delayNote != null) {
+      map['delay_note'] = Variable<String>(delayNote);
+    }
+    map['logged_at'] = Variable<DateTime>(loggedAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  CleaningLogsCompanion toCompanion(bool nullToAbsent) {
+    return CleaningLogsCompanion(
+      id: Value(id),
+      taskId: Value(taskId),
+      scheduledDate: Value(scheduledDate),
+      status: Value(status),
+      delayNote: delayNote == null && nullToAbsent
+          ? const Value.absent()
+          : Value(delayNote),
+      loggedAt: Value(loggedAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory CleaningLog.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CleaningLog(
+      id: serializer.fromJson<String>(json['id']),
+      taskId: serializer.fromJson<String>(json['taskId']),
+      scheduledDate: serializer.fromJson<String>(json['scheduledDate']),
+      status: serializer.fromJson<String>(json['status']),
+      delayNote: serializer.fromJson<String?>(json['delayNote']),
+      loggedAt: serializer.fromJson<DateTime>(json['loggedAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'taskId': serializer.toJson<String>(taskId),
+      'scheduledDate': serializer.toJson<String>(scheduledDate),
+      'status': serializer.toJson<String>(status),
+      'delayNote': serializer.toJson<String?>(delayNote),
+      'loggedAt': serializer.toJson<DateTime>(loggedAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  CleaningLog copyWith({
+    String? id,
+    String? taskId,
+    String? scheduledDate,
+    String? status,
+    Value<String?> delayNote = const Value.absent(),
+    DateTime? loggedAt,
+    DateTime? updatedAt,
+  }) => CleaningLog(
+    id: id ?? this.id,
+    taskId: taskId ?? this.taskId,
+    scheduledDate: scheduledDate ?? this.scheduledDate,
+    status: status ?? this.status,
+    delayNote: delayNote.present ? delayNote.value : this.delayNote,
+    loggedAt: loggedAt ?? this.loggedAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  CleaningLog copyWithCompanion(CleaningLogsCompanion data) {
+    return CleaningLog(
+      id: data.id.present ? data.id.value : this.id,
+      taskId: data.taskId.present ? data.taskId.value : this.taskId,
+      scheduledDate: data.scheduledDate.present
+          ? data.scheduledDate.value
+          : this.scheduledDate,
+      status: data.status.present ? data.status.value : this.status,
+      delayNote: data.delayNote.present ? data.delayNote.value : this.delayNote,
+      loggedAt: data.loggedAt.present ? data.loggedAt.value : this.loggedAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CleaningLog(')
+          ..write('id: $id, ')
+          ..write('taskId: $taskId, ')
+          ..write('scheduledDate: $scheduledDate, ')
+          ..write('status: $status, ')
+          ..write('delayNote: $delayNote, ')
+          ..write('loggedAt: $loggedAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    taskId,
+    scheduledDate,
+    status,
+    delayNote,
+    loggedAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CleaningLog &&
+          other.id == this.id &&
+          other.taskId == this.taskId &&
+          other.scheduledDate == this.scheduledDate &&
+          other.status == this.status &&
+          other.delayNote == this.delayNote &&
+          other.loggedAt == this.loggedAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class CleaningLogsCompanion extends UpdateCompanion<CleaningLog> {
+  final Value<String> id;
+  final Value<String> taskId;
+  final Value<String> scheduledDate;
+  final Value<String> status;
+  final Value<String?> delayNote;
+  final Value<DateTime> loggedAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const CleaningLogsCompanion({
+    this.id = const Value.absent(),
+    this.taskId = const Value.absent(),
+    this.scheduledDate = const Value.absent(),
+    this.status = const Value.absent(),
+    this.delayNote = const Value.absent(),
+    this.loggedAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CleaningLogsCompanion.insert({
+    required String id,
+    required String taskId,
+    required String scheduledDate,
+    required String status,
+    this.delayNote = const Value.absent(),
+    this.loggedAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       taskId = Value(taskId),
+       scheduledDate = Value(scheduledDate),
+       status = Value(status);
+  static Insertable<CleaningLog> custom({
+    Expression<String>? id,
+    Expression<String>? taskId,
+    Expression<String>? scheduledDate,
+    Expression<String>? status,
+    Expression<String>? delayNote,
+    Expression<DateTime>? loggedAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (taskId != null) 'task_id': taskId,
+      if (scheduledDate != null) 'scheduled_date': scheduledDate,
+      if (status != null) 'status': status,
+      if (delayNote != null) 'delay_note': delayNote,
+      if (loggedAt != null) 'logged_at': loggedAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CleaningLogsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? taskId,
+    Value<String>? scheduledDate,
+    Value<String>? status,
+    Value<String?>? delayNote,
+    Value<DateTime>? loggedAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return CleaningLogsCompanion(
+      id: id ?? this.id,
+      taskId: taskId ?? this.taskId,
+      scheduledDate: scheduledDate ?? this.scheduledDate,
+      status: status ?? this.status,
+      delayNote: delayNote ?? this.delayNote,
+      loggedAt: loggedAt ?? this.loggedAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (taskId.present) {
+      map['task_id'] = Variable<String>(taskId.value);
+    }
+    if (scheduledDate.present) {
+      map['scheduled_date'] = Variable<String>(scheduledDate.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (delayNote.present) {
+      map['delay_note'] = Variable<String>(delayNote.value);
+    }
+    if (loggedAt.present) {
+      map['logged_at'] = Variable<DateTime>(loggedAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CleaningLogsCompanion(')
+          ..write('id: $id, ')
+          ..write('taskId: $taskId, ')
+          ..write('scheduledDate: $scheduledDate, ')
+          ..write('status: $status, ')
+          ..write('delayNote: $delayNote, ')
+          ..write('loggedAt: $loggedAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $StockAlertsTable extends StockAlerts
+    with TableInfo<$StockAlertsTable, StockAlert> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StockAlertsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _itemIdMeta = const VerificationMeta('itemId');
+  @override
+  late final GeneratedColumn<String> itemId = GeneratedColumn<String>(
+    'item_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _itemTypeMeta = const VerificationMeta(
+    'itemType',
+  );
+  @override
+  late final GeneratedColumn<String> itemType = GeneratedColumn<String>(
+    'item_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('aviso'),
+  );
+  static const VerificationMeta _daysRemainingEstMeta = const VerificationMeta(
+    'daysRemainingEst',
+  );
+  @override
+  late final GeneratedColumn<double> daysRemainingEst = GeneratedColumn<double>(
+    'days_remaining_est',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _messageMeta = const VerificationMeta(
+    'message',
+  );
+  @override
+  late final GeneratedColumn<String> message = GeneratedColumn<String>(
+    'message',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    itemId,
+    itemType,
+    status,
+    daysRemainingEst,
+    message,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'stock_alerts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StockAlert> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('item_id')) {
+      context.handle(
+        _itemIdMeta,
+        itemId.isAcceptableOrUnknown(data['item_id']!, _itemIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_itemIdMeta);
+    }
+    if (data.containsKey('item_type')) {
+      context.handle(
+        _itemTypeMeta,
+        itemType.isAcceptableOrUnknown(data['item_type']!, _itemTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_itemTypeMeta);
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('days_remaining_est')) {
+      context.handle(
+        _daysRemainingEstMeta,
+        daysRemainingEst.isAcceptableOrUnknown(
+          data['days_remaining_est']!,
+          _daysRemainingEstMeta,
+        ),
+      );
+    }
+    if (data.containsKey('message')) {
+      context.handle(
+        _messageMeta,
+        message.isAcceptableOrUnknown(data['message']!, _messageMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_messageMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  StockAlert map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StockAlert(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      itemId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_id'],
+      )!,
+      itemType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_type'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      daysRemainingEst: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}days_remaining_est'],
+      ),
+      message: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}message'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $StockAlertsTable createAlias(String alias) {
+    return $StockAlertsTable(attachedDatabase, alias);
+  }
+}
+
+class StockAlert extends DataClass implements Insertable<StockAlert> {
+  final String id;
+  final String itemId;
+  final String itemType;
+  final String status;
+  final double? daysRemainingEst;
+  final String message;
+  final DateTime updatedAt;
+  const StockAlert({
+    required this.id,
+    required this.itemId,
+    required this.itemType,
+    required this.status,
+    this.daysRemainingEst,
+    required this.message,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['item_id'] = Variable<String>(itemId);
+    map['item_type'] = Variable<String>(itemType);
+    map['status'] = Variable<String>(status);
+    if (!nullToAbsent || daysRemainingEst != null) {
+      map['days_remaining_est'] = Variable<double>(daysRemainingEst);
+    }
+    map['message'] = Variable<String>(message);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  StockAlertsCompanion toCompanion(bool nullToAbsent) {
+    return StockAlertsCompanion(
+      id: Value(id),
+      itemId: Value(itemId),
+      itemType: Value(itemType),
+      status: Value(status),
+      daysRemainingEst: daysRemainingEst == null && nullToAbsent
+          ? const Value.absent()
+          : Value(daysRemainingEst),
+      message: Value(message),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory StockAlert.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StockAlert(
+      id: serializer.fromJson<String>(json['id']),
+      itemId: serializer.fromJson<String>(json['itemId']),
+      itemType: serializer.fromJson<String>(json['itemType']),
+      status: serializer.fromJson<String>(json['status']),
+      daysRemainingEst: serializer.fromJson<double?>(json['daysRemainingEst']),
+      message: serializer.fromJson<String>(json['message']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'itemId': serializer.toJson<String>(itemId),
+      'itemType': serializer.toJson<String>(itemType),
+      'status': serializer.toJson<String>(status),
+      'daysRemainingEst': serializer.toJson<double?>(daysRemainingEst),
+      'message': serializer.toJson<String>(message),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  StockAlert copyWith({
+    String? id,
+    String? itemId,
+    String? itemType,
+    String? status,
+    Value<double?> daysRemainingEst = const Value.absent(),
+    String? message,
+    DateTime? updatedAt,
+  }) => StockAlert(
+    id: id ?? this.id,
+    itemId: itemId ?? this.itemId,
+    itemType: itemType ?? this.itemType,
+    status: status ?? this.status,
+    daysRemainingEst: daysRemainingEst.present
+        ? daysRemainingEst.value
+        : this.daysRemainingEst,
+    message: message ?? this.message,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  StockAlert copyWithCompanion(StockAlertsCompanion data) {
+    return StockAlert(
+      id: data.id.present ? data.id.value : this.id,
+      itemId: data.itemId.present ? data.itemId.value : this.itemId,
+      itemType: data.itemType.present ? data.itemType.value : this.itemType,
+      status: data.status.present ? data.status.value : this.status,
+      daysRemainingEst: data.daysRemainingEst.present
+          ? data.daysRemainingEst.value
+          : this.daysRemainingEst,
+      message: data.message.present ? data.message.value : this.message,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockAlert(')
+          ..write('id: $id, ')
+          ..write('itemId: $itemId, ')
+          ..write('itemType: $itemType, ')
+          ..write('status: $status, ')
+          ..write('daysRemainingEst: $daysRemainingEst, ')
+          ..write('message: $message, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    itemId,
+    itemType,
+    status,
+    daysRemainingEst,
+    message,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StockAlert &&
+          other.id == this.id &&
+          other.itemId == this.itemId &&
+          other.itemType == this.itemType &&
+          other.status == this.status &&
+          other.daysRemainingEst == this.daysRemainingEst &&
+          other.message == this.message &&
+          other.updatedAt == this.updatedAt);
+}
+
+class StockAlertsCompanion extends UpdateCompanion<StockAlert> {
+  final Value<String> id;
+  final Value<String> itemId;
+  final Value<String> itemType;
+  final Value<String> status;
+  final Value<double?> daysRemainingEst;
+  final Value<String> message;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const StockAlertsCompanion({
+    this.id = const Value.absent(),
+    this.itemId = const Value.absent(),
+    this.itemType = const Value.absent(),
+    this.status = const Value.absent(),
+    this.daysRemainingEst = const Value.absent(),
+    this.message = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StockAlertsCompanion.insert({
+    required String id,
+    required String itemId,
+    required String itemType,
+    this.status = const Value.absent(),
+    this.daysRemainingEst = const Value.absent(),
+    required String message,
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       itemId = Value(itemId),
+       itemType = Value(itemType),
+       message = Value(message);
+  static Insertable<StockAlert> custom({
+    Expression<String>? id,
+    Expression<String>? itemId,
+    Expression<String>? itemType,
+    Expression<String>? status,
+    Expression<double>? daysRemainingEst,
+    Expression<String>? message,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (itemId != null) 'item_id': itemId,
+      if (itemType != null) 'item_type': itemType,
+      if (status != null) 'status': status,
+      if (daysRemainingEst != null) 'days_remaining_est': daysRemainingEst,
+      if (message != null) 'message': message,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StockAlertsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? itemId,
+    Value<String>? itemType,
+    Value<String>? status,
+    Value<double?>? daysRemainingEst,
+    Value<String>? message,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return StockAlertsCompanion(
+      id: id ?? this.id,
+      itemId: itemId ?? this.itemId,
+      itemType: itemType ?? this.itemType,
+      status: status ?? this.status,
+      daysRemainingEst: daysRemainingEst ?? this.daysRemainingEst,
+      message: message ?? this.message,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (itemId.present) {
+      map['item_id'] = Variable<String>(itemId.value);
+    }
+    if (itemType.present) {
+      map['item_type'] = Variable<String>(itemType.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (daysRemainingEst.present) {
+      map['days_remaining_est'] = Variable<double>(daysRemainingEst.value);
+    }
+    if (message.present) {
+      map['message'] = Variable<String>(message.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockAlertsCompanion(')
+          ..write('id: $id, ')
+          ..write('itemId: $itemId, ')
+          ..write('itemType: $itemType, ')
+          ..write('status: $status, ')
+          ..write('daysRemainingEst: $daysRemainingEst, ')
+          ..write('message: $message, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+abstract class _$AppDatabase extends GeneratedDatabase {
+  _$AppDatabase(QueryExecutor e) : super(e);
+  $AppDatabaseManager get managers => $AppDatabaseManager(this);
+  late final $ProductsTable products = $ProductsTable(this);
+  late final $OpenPackagesTable openPackages = $OpenPackagesTable(this);
+  late final $ConsumablesTable consumables = $ConsumablesTable(this);
+  late final $ConsumableOpenLogsTable consumableOpenLogs =
+      $ConsumableOpenLogsTable(this);
+  late final $BakingSessionsTable bakingSessions = $BakingSessionsTable(this);
+  late final $FornadaEntriesTable fornadaEntries = $FornadaEntriesTable(this);
+  late final $PerdaEntriesTable perdaEntries = $PerdaEntriesTable(this);
+  late final $IndustrialBreadsTable industrialBreads = $IndustrialBreadsTable(
+    this,
+  );
+  late final $CleaningTasksTable cleaningTasks = $CleaningTasksTable(this);
+  late final $CleaningLogsTable cleaningLogs = $CleaningLogsTable(this);
+  late final $StockAlertsTable stockAlerts = $StockAlertsTable(this);
+  @override
+  Iterable<TableInfo<Table, Object?>> get allTables =>
+      allSchemaEntities.whereType<TableInfo<Table, Object?>>();
+  @override
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+    products,
+    openPackages,
+    consumables,
+    consumableOpenLogs,
+    bakingSessions,
+    fornadaEntries,
+    perdaEntries,
+    industrialBreads,
+    cleaningTasks,
+    cleaningLogs,
+    stockAlerts,
+  ];
+}
+
+typedef $$ProductsTableCreateCompanionBuilder =
+    ProductsCompanion Function({
+      required String id,
+      required String scaleCode,
+      required String name,
+      required String brand,
+      required String category,
+      Value<String> subCategory,
+      Value<String?> postOpenCode,
+      Value<int> postOpenValidityDays,
+      Value<int> shelfLifeHours,
+      Value<int> unitsPerPack,
+      required String packagingType,
+      Value<double> packagingFraction,
+      Value<String?> barcode,
+      Value<int?> bagWeightGrams,
+      Value<String?> bakingGroup,
+      Value<int> thawMinutes,
+      Value<int> bakeMinutes,
+      Value<int> bakeTempC,
+      Value<int> steamCount,
+      Value<int> coolingMinutes,
+      Value<int> packMinutes,
+      Value<int> qtyPadariaFechados,
+      Value<int> qtyReservaBranco,
+      Value<int> qtyReservaVidro,
+      Value<bool> isActive,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$ProductsTableUpdateCompanionBuilder =
+    ProductsCompanion Function({
+      Value<String> id,
+      Value<String> scaleCode,
+      Value<String> name,
+      Value<String> brand,
+      Value<String> category,
+      Value<String> subCategory,
+      Value<String?> postOpenCode,
+      Value<int> postOpenValidityDays,
+      Value<int> shelfLifeHours,
+      Value<int> unitsPerPack,
+      Value<String> packagingType,
+      Value<double> packagingFraction,
+      Value<String?> barcode,
+      Value<int?> bagWeightGrams,
+      Value<String?> bakingGroup,
+      Value<int> thawMinutes,
+      Value<int> bakeMinutes,
+      Value<int> bakeTempC,
+      Value<int> steamCount,
+      Value<int> coolingMinutes,
+      Value<int> packMinutes,
+      Value<int> qtyPadariaFechados,
+      Value<int> qtyReservaBranco,
+      Value<int> qtyReservaVidro,
+      Value<bool> isActive,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$ProductsTableReferences
+    extends BaseReferences<_$AppDatabase, $ProductsTable, Product> {
+  $$ProductsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$OpenPackagesTable, List<OpenPackage>>
+  _openPackagesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.openPackages,
+    aliasName: 'products__id__open_packages__product_id',
+  );
+
+  $$OpenPackagesTableProcessedTableManager get openPackagesRefs {
+    final manager = $$OpenPackagesTableTableManager(
+      $_db,
+      $_db.openPackages,
+    ).filter((f) => f.productId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_openPackagesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$FornadaEntriesTable, List<FornadaEntry>>
+  _fornadaEntriesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.fornadaEntries,
+    aliasName: 'products__id__fornada_entries__product_id',
+  );
+
+  $$FornadaEntriesTableProcessedTableManager get fornadaEntriesRefs {
+    final manager = $$FornadaEntriesTableTableManager(
+      $_db,
+      $_db.fornadaEntries,
+    ).filter((f) => f.productId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_fornadaEntriesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$PerdaEntriesTable, List<PerdaEntry>>
+  _perdaEntriesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.perdaEntries,
+    aliasName: 'products__id__perda_entries__product_id',
+  );
+
+  $$PerdaEntriesTableProcessedTableManager get perdaEntriesRefs {
+    final manager = $$PerdaEntriesTableTableManager(
+      $_db,
+      $_db.perdaEntries,
+    ).filter((f) => f.productId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_perdaEntriesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$ProductsTableFilterComposer
+    extends Composer<_$AppDatabase, $ProductsTable> {
+  $$ProductsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get scaleCode => $composableBuilder(
+    column: $table.scaleCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get brand => $composableBuilder(
+    column: $table.brand,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get category => $composableBuilder(
+    column: $table.category,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get subCategory => $composableBuilder(
+    column: $table.subCategory,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get postOpenCode => $composableBuilder(
+    column: $table.postOpenCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get postOpenValidityDays => $composableBuilder(
+    column: $table.postOpenValidityDays,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get shelfLifeHours => $composableBuilder(
+    column: $table.shelfLifeHours,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get unitsPerPack => $composableBuilder(
+    column: $table.unitsPerPack,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get packagingType => $composableBuilder(
+    column: $table.packagingType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get packagingFraction => $composableBuilder(
+    column: $table.packagingFraction,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get barcode => $composableBuilder(
+    column: $table.barcode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get bagWeightGrams => $composableBuilder(
+    column: $table.bagWeightGrams,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bakingGroup => $composableBuilder(
+    column: $table.bakingGroup,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get thawMinutes => $composableBuilder(
+    column: $table.thawMinutes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get bakeMinutes => $composableBuilder(
+    column: $table.bakeMinutes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get bakeTempC => $composableBuilder(
+    column: $table.bakeTempC,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get steamCount => $composableBuilder(
+    column: $table.steamCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get coolingMinutes => $composableBuilder(
+    column: $table.coolingMinutes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get packMinutes => $composableBuilder(
+    column: $table.packMinutes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get qtyPadariaFechados => $composableBuilder(
+    column: $table.qtyPadariaFechados,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get qtyReservaBranco => $composableBuilder(
+    column: $table.qtyReservaBranco,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get qtyReservaVidro => $composableBuilder(
+    column: $table.qtyReservaVidro,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isActive => $composableBuilder(
+    column: $table.isActive,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> openPackagesRefs(
+    Expression<bool> Function($$OpenPackagesTableFilterComposer f) f,
+  ) {
+    final $$OpenPackagesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.openPackages,
+      getReferencedColumn: (t) => t.productId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$OpenPackagesTableFilterComposer(
+            $db: $db,
+            $table: $db.openPackages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> fornadaEntriesRefs(
+    Expression<bool> Function($$FornadaEntriesTableFilterComposer f) f,
+  ) {
+    final $$FornadaEntriesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.fornadaEntries,
+      getReferencedColumn: (t) => t.productId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$FornadaEntriesTableFilterComposer(
+            $db: $db,
+            $table: $db.fornadaEntries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> perdaEntriesRefs(
+    Expression<bool> Function($$PerdaEntriesTableFilterComposer f) f,
+  ) {
+    final $$PerdaEntriesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.perdaEntries,
+      getReferencedColumn: (t) => t.productId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PerdaEntriesTableFilterComposer(
+            $db: $db,
+            $table: $db.perdaEntries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$ProductsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ProductsTable> {
+  $$ProductsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get scaleCode => $composableBuilder(
+    column: $table.scaleCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get brand => $composableBuilder(
+    column: $table.brand,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get category => $composableBuilder(
+    column: $table.category,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get subCategory => $composableBuilder(
+    column: $table.subCategory,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get postOpenCode => $composableBuilder(
+    column: $table.postOpenCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get postOpenValidityDays => $composableBuilder(
+    column: $table.postOpenValidityDays,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get shelfLifeHours => $composableBuilder(
+    column: $table.shelfLifeHours,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get unitsPerPack => $composableBuilder(
+    column: $table.unitsPerPack,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get packagingType => $composableBuilder(
+    column: $table.packagingType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get packagingFraction => $composableBuilder(
+    column: $table.packagingFraction,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get barcode => $composableBuilder(
+    column: $table.barcode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get bagWeightGrams => $composableBuilder(
+    column: $table.bagWeightGrams,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get bakingGroup => $composableBuilder(
+    column: $table.bakingGroup,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get thawMinutes => $composableBuilder(
+    column: $table.thawMinutes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get bakeMinutes => $composableBuilder(
+    column: $table.bakeMinutes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get bakeTempC => $composableBuilder(
+    column: $table.bakeTempC,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get steamCount => $composableBuilder(
+    column: $table.steamCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get coolingMinutes => $composableBuilder(
+    column: $table.coolingMinutes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get packMinutes => $composableBuilder(
+    column: $table.packMinutes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get qtyPadariaFechados => $composableBuilder(
+    column: $table.qtyPadariaFechados,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get qtyReservaBranco => $composableBuilder(
+    column: $table.qtyReservaBranco,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get qtyReservaVidro => $composableBuilder(
+    column: $table.qtyReservaVidro,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isActive => $composableBuilder(
+    column: $table.isActive,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ProductsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ProductsTable> {
+  $$ProductsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get scaleCode =>
+      $composableBuilder(column: $table.scaleCode, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get brand =>
+      $composableBuilder(column: $table.brand, builder: (column) => column);
+
+  GeneratedColumn<String> get category =>
+      $composableBuilder(column: $table.category, builder: (column) => column);
+
+  GeneratedColumn<String> get subCategory => $composableBuilder(
+    column: $table.subCategory,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get postOpenCode => $composableBuilder(
+    column: $table.postOpenCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get postOpenValidityDays => $composableBuilder(
+    column: $table.postOpenValidityDays,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get shelfLifeHours => $composableBuilder(
+    column: $table.shelfLifeHours,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get unitsPerPack => $composableBuilder(
+    column: $table.unitsPerPack,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get packagingType => $composableBuilder(
+    column: $table.packagingType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get packagingFraction => $composableBuilder(
+    column: $table.packagingFraction,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get barcode =>
+      $composableBuilder(column: $table.barcode, builder: (column) => column);
+
+  GeneratedColumn<int> get bagWeightGrams => $composableBuilder(
+    column: $table.bagWeightGrams,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get bakingGroup => $composableBuilder(
+    column: $table.bakingGroup,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get thawMinutes => $composableBuilder(
+    column: $table.thawMinutes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get bakeMinutes => $composableBuilder(
+    column: $table.bakeMinutes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get bakeTempC =>
+      $composableBuilder(column: $table.bakeTempC, builder: (column) => column);
+
+  GeneratedColumn<int> get steamCount => $composableBuilder(
+    column: $table.steamCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get coolingMinutes => $composableBuilder(
+    column: $table.coolingMinutes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get packMinutes => $composableBuilder(
+    column: $table.packMinutes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get qtyPadariaFechados => $composableBuilder(
+    column: $table.qtyPadariaFechados,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get qtyReservaBranco => $composableBuilder(
+    column: $table.qtyReservaBranco,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get qtyReservaVidro => $composableBuilder(
+    column: $table.qtyReservaVidro,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isActive =>
+      $composableBuilder(column: $table.isActive, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  Expression<T> openPackagesRefs<T extends Object>(
+    Expression<T> Function($$OpenPackagesTableAnnotationComposer a) f,
+  ) {
+    final $$OpenPackagesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.openPackages,
+      getReferencedColumn: (t) => t.productId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$OpenPackagesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.openPackages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> fornadaEntriesRefs<T extends Object>(
+    Expression<T> Function($$FornadaEntriesTableAnnotationComposer a) f,
+  ) {
+    final $$FornadaEntriesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.fornadaEntries,
+      getReferencedColumn: (t) => t.productId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$FornadaEntriesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.fornadaEntries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> perdaEntriesRefs<T extends Object>(
+    Expression<T> Function($$PerdaEntriesTableAnnotationComposer a) f,
+  ) {
+    final $$PerdaEntriesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.perdaEntries,
+      getReferencedColumn: (t) => t.productId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PerdaEntriesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.perdaEntries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$ProductsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ProductsTable,
+          Product,
+          $$ProductsTableFilterComposer,
+          $$ProductsTableOrderingComposer,
+          $$ProductsTableAnnotationComposer,
+          $$ProductsTableCreateCompanionBuilder,
+          $$ProductsTableUpdateCompanionBuilder,
+          (Product, $$ProductsTableReferences),
+          Product,
+          PrefetchHooks Function({
+            bool openPackagesRefs,
+            bool fornadaEntriesRefs,
+            bool perdaEntriesRefs,
+          })
+        > {
+  $$ProductsTableTableManager(_$AppDatabase db, $ProductsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ProductsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ProductsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ProductsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> scaleCode = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> brand = const Value.absent(),
+                Value<String> category = const Value.absent(),
+                Value<String> subCategory = const Value.absent(),
+                Value<String?> postOpenCode = const Value.absent(),
+                Value<int> postOpenValidityDays = const Value.absent(),
+                Value<int> shelfLifeHours = const Value.absent(),
+                Value<int> unitsPerPack = const Value.absent(),
+                Value<String> packagingType = const Value.absent(),
+                Value<double> packagingFraction = const Value.absent(),
+                Value<String?> barcode = const Value.absent(),
+                Value<int?> bagWeightGrams = const Value.absent(),
+                Value<String?> bakingGroup = const Value.absent(),
+                Value<int> thawMinutes = const Value.absent(),
+                Value<int> bakeMinutes = const Value.absent(),
+                Value<int> bakeTempC = const Value.absent(),
+                Value<int> steamCount = const Value.absent(),
+                Value<int> coolingMinutes = const Value.absent(),
+                Value<int> packMinutes = const Value.absent(),
+                Value<int> qtyPadariaFechados = const Value.absent(),
+                Value<int> qtyReservaBranco = const Value.absent(),
+                Value<int> qtyReservaVidro = const Value.absent(),
+                Value<bool> isActive = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ProductsCompanion(
+                id: id,
+                scaleCode: scaleCode,
+                name: name,
+                brand: brand,
+                category: category,
+                subCategory: subCategory,
+                postOpenCode: postOpenCode,
+                postOpenValidityDays: postOpenValidityDays,
+                shelfLifeHours: shelfLifeHours,
+                unitsPerPack: unitsPerPack,
+                packagingType: packagingType,
+                packagingFraction: packagingFraction,
+                barcode: barcode,
+                bagWeightGrams: bagWeightGrams,
+                bakingGroup: bakingGroup,
+                thawMinutes: thawMinutes,
+                bakeMinutes: bakeMinutes,
+                bakeTempC: bakeTempC,
+                steamCount: steamCount,
+                coolingMinutes: coolingMinutes,
+                packMinutes: packMinutes,
+                qtyPadariaFechados: qtyPadariaFechados,
+                qtyReservaBranco: qtyReservaBranco,
+                qtyReservaVidro: qtyReservaVidro,
+                isActive: isActive,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String scaleCode,
+                required String name,
+                required String brand,
+                required String category,
+                Value<String> subCategory = const Value.absent(),
+                Value<String?> postOpenCode = const Value.absent(),
+                Value<int> postOpenValidityDays = const Value.absent(),
+                Value<int> shelfLifeHours = const Value.absent(),
+                Value<int> unitsPerPack = const Value.absent(),
+                required String packagingType,
+                Value<double> packagingFraction = const Value.absent(),
+                Value<String?> barcode = const Value.absent(),
+                Value<int?> bagWeightGrams = const Value.absent(),
+                Value<String?> bakingGroup = const Value.absent(),
+                Value<int> thawMinutes = const Value.absent(),
+                Value<int> bakeMinutes = const Value.absent(),
+                Value<int> bakeTempC = const Value.absent(),
+                Value<int> steamCount = const Value.absent(),
+                Value<int> coolingMinutes = const Value.absent(),
+                Value<int> packMinutes = const Value.absent(),
+                Value<int> qtyPadariaFechados = const Value.absent(),
+                Value<int> qtyReservaBranco = const Value.absent(),
+                Value<int> qtyReservaVidro = const Value.absent(),
+                Value<bool> isActive = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ProductsCompanion.insert(
+                id: id,
+                scaleCode: scaleCode,
+                name: name,
+                brand: brand,
+                category: category,
+                subCategory: subCategory,
+                postOpenCode: postOpenCode,
+                postOpenValidityDays: postOpenValidityDays,
+                shelfLifeHours: shelfLifeHours,
+                unitsPerPack: unitsPerPack,
+                packagingType: packagingType,
+                packagingFraction: packagingFraction,
+                barcode: barcode,
+                bagWeightGrams: bagWeightGrams,
+                bakingGroup: bakingGroup,
+                thawMinutes: thawMinutes,
+                bakeMinutes: bakeMinutes,
+                bakeTempC: bakeTempC,
+                steamCount: steamCount,
+                coolingMinutes: coolingMinutes,
+                packMinutes: packMinutes,
+                qtyPadariaFechados: qtyPadariaFechados,
+                qtyReservaBranco: qtyReservaBranco,
+                qtyReservaVidro: qtyReservaVidro,
+                isActive: isActive,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ProductsTable, Product>(table),
+                  $$ProductsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                openPackagesRefs = false,
+                fornadaEntriesRefs = false,
+                perdaEntriesRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (openPackagesRefs) db.openPackages,
+                    if (fornadaEntriesRefs) db.fornadaEntries,
+                    if (perdaEntriesRefs) db.perdaEntries,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (openPackagesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Product,
+                          $ProductsTable,
+                          OpenPackage,
+                          $OpenPackagesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProductsTableReferences
+                              ._openPackagesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProductsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).openPackagesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'product_id',
+                          typedResults: items,
+                        ),
+                      if (fornadaEntriesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Product,
+                          $ProductsTable,
+                          FornadaEntry,
+                          $FornadaEntriesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProductsTableReferences
+                              ._fornadaEntriesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProductsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).fornadaEntriesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'product_id',
+                          typedResults: items,
+                        ),
+                      if (perdaEntriesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Product,
+                          $ProductsTable,
+                          PerdaEntry,
+                          $PerdaEntriesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProductsTableReferences
+                              ._perdaEntriesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProductsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).perdaEntriesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'product_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$ProductsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ProductsTable,
+      Product,
+      $$ProductsTableFilterComposer,
+      $$ProductsTableOrderingComposer,
+      $$ProductsTableAnnotationComposer,
+      $$ProductsTableCreateCompanionBuilder,
+      $$ProductsTableUpdateCompanionBuilder,
+      (Product, $$ProductsTableReferences),
+      Product,
+      PrefetchHooks Function({
+        bool openPackagesRefs,
+        bool fornadaEntriesRefs,
+        bool perdaEntriesRefs,
+      })
+    >;
+typedef $$OpenPackagesTableCreateCompanionBuilder =
+    OpenPackagesCompanion Function({
+      required String id,
+      required String productId,
+      required DateTime openedAt,
+      required DateTime expiresAt,
+      Value<bool> isFinished,
+      Value<DateTime?> finishedAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$OpenPackagesTableUpdateCompanionBuilder =
+    OpenPackagesCompanion Function({
+      Value<String> id,
+      Value<String> productId,
+      Value<DateTime> openedAt,
+      Value<DateTime> expiresAt,
+      Value<bool> isFinished,
+      Value<DateTime?> finishedAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$OpenPackagesTableReferences
+    extends BaseReferences<_$AppDatabase, $OpenPackagesTable, OpenPackage> {
+  $$OpenPackagesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $ProductsTable _productIdTable(_$AppDatabase db) =>
+      db.products.createAlias('open_packages__product_id__products__id');
+
+  $$ProductsTableProcessedTableManager get productId {
+    final $_column = $_itemColumn<String>('product_id')!;
+
+    final manager = $$ProductsTableTableManager(
+      $_db,
+      $_db.products,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_productIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$OpenPackagesTableFilterComposer
+    extends Composer<_$AppDatabase, $OpenPackagesTable> {
+  $$OpenPackagesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get openedAt => $composableBuilder(
+    column: $table.openedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isFinished => $composableBuilder(
+    column: $table.isFinished,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get finishedAt => $composableBuilder(
+    column: $table.finishedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ProductsTableFilterComposer get productId {
+    final $$ProductsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableFilterComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$OpenPackagesTableOrderingComposer
+    extends Composer<_$AppDatabase, $OpenPackagesTable> {
+  $$OpenPackagesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get openedAt => $composableBuilder(
+    column: $table.openedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isFinished => $composableBuilder(
+    column: $table.isFinished,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get finishedAt => $composableBuilder(
+    column: $table.finishedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ProductsTableOrderingComposer get productId {
+    final $$ProductsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableOrderingComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$OpenPackagesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $OpenPackagesTable> {
+  $$OpenPackagesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get openedAt =>
+      $composableBuilder(column: $table.openedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get expiresAt =>
+      $composableBuilder(column: $table.expiresAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isFinished => $composableBuilder(
+    column: $table.isFinished,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get finishedAt => $composableBuilder(
+    column: $table.finishedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$ProductsTableAnnotationComposer get productId {
+    final $$ProductsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$OpenPackagesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $OpenPackagesTable,
+          OpenPackage,
+          $$OpenPackagesTableFilterComposer,
+          $$OpenPackagesTableOrderingComposer,
+          $$OpenPackagesTableAnnotationComposer,
+          $$OpenPackagesTableCreateCompanionBuilder,
+          $$OpenPackagesTableUpdateCompanionBuilder,
+          (OpenPackage, $$OpenPackagesTableReferences),
+          OpenPackage,
+          PrefetchHooks Function({bool productId})
+        > {
+  $$OpenPackagesTableTableManager(_$AppDatabase db, $OpenPackagesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$OpenPackagesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$OpenPackagesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$OpenPackagesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> productId = const Value.absent(),
+                Value<DateTime> openedAt = const Value.absent(),
+                Value<DateTime> expiresAt = const Value.absent(),
+                Value<bool> isFinished = const Value.absent(),
+                Value<DateTime?> finishedAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => OpenPackagesCompanion(
+                id: id,
+                productId: productId,
+                openedAt: openedAt,
+                expiresAt: expiresAt,
+                isFinished: isFinished,
+                finishedAt: finishedAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String productId,
+                required DateTime openedAt,
+                required DateTime expiresAt,
+                Value<bool> isFinished = const Value.absent(),
+                Value<DateTime?> finishedAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => OpenPackagesCompanion.insert(
+                id: id,
+                productId: productId,
+                openedAt: openedAt,
+                expiresAt: expiresAt,
+                isFinished: isFinished,
+                finishedAt: finishedAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$OpenPackagesTable, OpenPackage>(table),
+                  $$OpenPackagesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({productId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (productId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.productId,
+                                referencedTable: $$OpenPackagesTableReferences
+                                    ._productIdTable(db),
+                                referencedColumn: $$OpenPackagesTableReferences
+                                    ._productIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$OpenPackagesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $OpenPackagesTable,
+      OpenPackage,
+      $$OpenPackagesTableFilterComposer,
+      $$OpenPackagesTableOrderingComposer,
+      $$OpenPackagesTableAnnotationComposer,
+      $$OpenPackagesTableCreateCompanionBuilder,
+      $$OpenPackagesTableUpdateCompanionBuilder,
+      (OpenPackage, $$OpenPackagesTableReferences),
+      OpenPackage,
+      PrefetchHooks Function({bool productId})
+    >;
+typedef $$ConsumablesTableCreateCompanionBuilder =
+    ConsumablesCompanion Function({
+      required String id,
+      required String name,
+      required String category,
+      Value<int> priorityTier,
+      Value<double> sealedQty,
+      Value<String> unitLabel,
+      Value<String?> postOpenCode,
+      Value<int?> postOpenValidityDays,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$ConsumablesTableUpdateCompanionBuilder =
+    ConsumablesCompanion Function({
+      Value<String> id,
+      Value<String> name,
+      Value<String> category,
+      Value<int> priorityTier,
+      Value<double> sealedQty,
+      Value<String> unitLabel,
+      Value<String?> postOpenCode,
+      Value<int?> postOpenValidityDays,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$ConsumablesTableReferences
+    extends BaseReferences<_$AppDatabase, $ConsumablesTable, Consumable> {
+  $$ConsumablesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$ConsumableOpenLogsTable, List<ConsumableOpenLog>>
+  _consumableOpenLogsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.consumableOpenLogs,
+        aliasName: 'consumables__id__consumable_open_logs__consumable_id',
+      );
+
+  $$ConsumableOpenLogsTableProcessedTableManager get consumableOpenLogsRefs {
+    final manager = $$ConsumableOpenLogsTableTableManager(
+      $_db,
+      $_db.consumableOpenLogs,
+    ).filter((f) => f.consumableId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _consumableOpenLogsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$ConsumablesTableFilterComposer
+    extends Composer<_$AppDatabase, $ConsumablesTable> {
+  $$ConsumablesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get category => $composableBuilder(
+    column: $table.category,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get priorityTier => $composableBuilder(
+    column: $table.priorityTier,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get sealedQty => $composableBuilder(
+    column: $table.sealedQty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get unitLabel => $composableBuilder(
+    column: $table.unitLabel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get postOpenCode => $composableBuilder(
+    column: $table.postOpenCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get postOpenValidityDays => $composableBuilder(
+    column: $table.postOpenValidityDays,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> consumableOpenLogsRefs(
+    Expression<bool> Function($$ConsumableOpenLogsTableFilterComposer f) f,
+  ) {
+    final $$ConsumableOpenLogsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.consumableOpenLogs,
+      getReferencedColumn: (t) => t.consumableId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ConsumableOpenLogsTableFilterComposer(
+            $db: $db,
+            $table: $db.consumableOpenLogs,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$ConsumablesTableOrderingComposer
+    extends Composer<_$AppDatabase, $ConsumablesTable> {
+  $$ConsumablesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get category => $composableBuilder(
+    column: $table.category,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get priorityTier => $composableBuilder(
+    column: $table.priorityTier,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get sealedQty => $composableBuilder(
+    column: $table.sealedQty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get unitLabel => $composableBuilder(
+    column: $table.unitLabel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get postOpenCode => $composableBuilder(
+    column: $table.postOpenCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get postOpenValidityDays => $composableBuilder(
+    column: $table.postOpenValidityDays,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ConsumablesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ConsumablesTable> {
+  $$ConsumablesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get category =>
+      $composableBuilder(column: $table.category, builder: (column) => column);
+
+  GeneratedColumn<int> get priorityTier => $composableBuilder(
+    column: $table.priorityTier,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get sealedQty =>
+      $composableBuilder(column: $table.sealedQty, builder: (column) => column);
+
+  GeneratedColumn<String> get unitLabel =>
+      $composableBuilder(column: $table.unitLabel, builder: (column) => column);
+
+  GeneratedColumn<String> get postOpenCode => $composableBuilder(
+    column: $table.postOpenCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get postOpenValidityDays => $composableBuilder(
+    column: $table.postOpenValidityDays,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  Expression<T> consumableOpenLogsRefs<T extends Object>(
+    Expression<T> Function($$ConsumableOpenLogsTableAnnotationComposer a) f,
+  ) {
+    final $$ConsumableOpenLogsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.consumableOpenLogs,
+          getReferencedColumn: (t) => t.consumableId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ConsumableOpenLogsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.consumableOpenLogs,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$ConsumablesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ConsumablesTable,
+          Consumable,
+          $$ConsumablesTableFilterComposer,
+          $$ConsumablesTableOrderingComposer,
+          $$ConsumablesTableAnnotationComposer,
+          $$ConsumablesTableCreateCompanionBuilder,
+          $$ConsumablesTableUpdateCompanionBuilder,
+          (Consumable, $$ConsumablesTableReferences),
+          Consumable,
+          PrefetchHooks Function({bool consumableOpenLogsRefs})
+        > {
+  $$ConsumablesTableTableManager(_$AppDatabase db, $ConsumablesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ConsumablesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ConsumablesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ConsumablesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> category = const Value.absent(),
+                Value<int> priorityTier = const Value.absent(),
+                Value<double> sealedQty = const Value.absent(),
+                Value<String> unitLabel = const Value.absent(),
+                Value<String?> postOpenCode = const Value.absent(),
+                Value<int?> postOpenValidityDays = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ConsumablesCompanion(
+                id: id,
+                name: name,
+                category: category,
+                priorityTier: priorityTier,
+                sealedQty: sealedQty,
+                unitLabel: unitLabel,
+                postOpenCode: postOpenCode,
+                postOpenValidityDays: postOpenValidityDays,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String name,
+                required String category,
+                Value<int> priorityTier = const Value.absent(),
+                Value<double> sealedQty = const Value.absent(),
+                Value<String> unitLabel = const Value.absent(),
+                Value<String?> postOpenCode = const Value.absent(),
+                Value<int?> postOpenValidityDays = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ConsumablesCompanion.insert(
+                id: id,
+                name: name,
+                category: category,
+                priorityTier: priorityTier,
+                sealedQty: sealedQty,
+                unitLabel: unitLabel,
+                postOpenCode: postOpenCode,
+                postOpenValidityDays: postOpenValidityDays,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ConsumablesTable, Consumable>(table),
+                  $$ConsumablesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({consumableOpenLogsRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (consumableOpenLogsRefs) db.consumableOpenLogs,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (consumableOpenLogsRefs)
+                    await $_getPrefetchedDataByColumns<
+                      Consumable,
+                      $ConsumablesTable,
+                      ConsumableOpenLog,
+                      $ConsumableOpenLogsTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$ConsumablesTableReferences
+                          ._consumableOpenLogsRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$ConsumablesTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).consumableOpenLogsRefs,
+                      currentColumn: 'id',
+                      referencedColumn: 'consumable_id',
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$ConsumablesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ConsumablesTable,
+      Consumable,
+      $$ConsumablesTableFilterComposer,
+      $$ConsumablesTableOrderingComposer,
+      $$ConsumablesTableAnnotationComposer,
+      $$ConsumablesTableCreateCompanionBuilder,
+      $$ConsumablesTableUpdateCompanionBuilder,
+      (Consumable, $$ConsumablesTableReferences),
+      Consumable,
+      PrefetchHooks Function({bool consumableOpenLogsRefs})
+    >;
+typedef $$ConsumableOpenLogsTableCreateCompanionBuilder =
+    ConsumableOpenLogsCompanion Function({
+      required String id,
+      required String consumableId,
+      required DateTime openedAt,
+      required String contentAmount,
+      Value<String?> notes,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$ConsumableOpenLogsTableUpdateCompanionBuilder =
+    ConsumableOpenLogsCompanion Function({
+      Value<String> id,
+      Value<String> consumableId,
+      Value<DateTime> openedAt,
+      Value<String> contentAmount,
+      Value<String?> notes,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$ConsumableOpenLogsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $ConsumableOpenLogsTable,
+          ConsumableOpenLog
+        > {
+  $$ConsumableOpenLogsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ConsumablesTable _consumableIdTable(_$AppDatabase db) => db
+      .consumables
+      .createAlias('consumable_open_logs__consumable_id__consumables__id');
+
+  $$ConsumablesTableProcessedTableManager get consumableId {
+    final $_column = $_itemColumn<String>('consumable_id')!;
+
+    final manager = $$ConsumablesTableTableManager(
+      $_db,
+      $_db.consumables,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_consumableIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ConsumableOpenLogsTableFilterComposer
+    extends Composer<_$AppDatabase, $ConsumableOpenLogsTable> {
+  $$ConsumableOpenLogsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get openedAt => $composableBuilder(
+    column: $table.openedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get contentAmount => $composableBuilder(
+    column: $table.contentAmount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ConsumablesTableFilterComposer get consumableId {
+    final $$ConsumablesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.consumableId,
+      referencedTable: $db.consumables,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ConsumablesTableFilterComposer(
+            $db: $db,
+            $table: $db.consumables,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ConsumableOpenLogsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ConsumableOpenLogsTable> {
+  $$ConsumableOpenLogsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get openedAt => $composableBuilder(
+    column: $table.openedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get contentAmount => $composableBuilder(
+    column: $table.contentAmount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ConsumablesTableOrderingComposer get consumableId {
+    final $$ConsumablesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.consumableId,
+      referencedTable: $db.consumables,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ConsumablesTableOrderingComposer(
+            $db: $db,
+            $table: $db.consumables,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ConsumableOpenLogsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ConsumableOpenLogsTable> {
+  $$ConsumableOpenLogsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get openedAt =>
+      $composableBuilder(column: $table.openedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get contentAmount => $composableBuilder(
+    column: $table.contentAmount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$ConsumablesTableAnnotationComposer get consumableId {
+    final $$ConsumablesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.consumableId,
+      referencedTable: $db.consumables,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ConsumablesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.consumables,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ConsumableOpenLogsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ConsumableOpenLogsTable,
+          ConsumableOpenLog,
+          $$ConsumableOpenLogsTableFilterComposer,
+          $$ConsumableOpenLogsTableOrderingComposer,
+          $$ConsumableOpenLogsTableAnnotationComposer,
+          $$ConsumableOpenLogsTableCreateCompanionBuilder,
+          $$ConsumableOpenLogsTableUpdateCompanionBuilder,
+          (ConsumableOpenLog, $$ConsumableOpenLogsTableReferences),
+          ConsumableOpenLog,
+          PrefetchHooks Function({bool consumableId})
+        > {
+  $$ConsumableOpenLogsTableTableManager(
+    _$AppDatabase db,
+    $ConsumableOpenLogsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ConsumableOpenLogsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ConsumableOpenLogsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ConsumableOpenLogsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> consumableId = const Value.absent(),
+                Value<DateTime> openedAt = const Value.absent(),
+                Value<String> contentAmount = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ConsumableOpenLogsCompanion(
+                id: id,
+                consumableId: consumableId,
+                openedAt: openedAt,
+                contentAmount: contentAmount,
+                notes: notes,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String consumableId,
+                required DateTime openedAt,
+                required String contentAmount,
+                Value<String?> notes = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ConsumableOpenLogsCompanion.insert(
+                id: id,
+                consumableId: consumableId,
+                openedAt: openedAt,
+                contentAmount: contentAmount,
+                notes: notes,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ConsumableOpenLogsTable, ConsumableOpenLog>(
+                    table,
+                  ),
+                  $$ConsumableOpenLogsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({consumableId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (consumableId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.consumableId,
+                                referencedTable:
+                                    $$ConsumableOpenLogsTableReferences
+                                        ._consumableIdTable(db),
+                                referencedColumn:
+                                    $$ConsumableOpenLogsTableReferences
+                                        ._consumableIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$ConsumableOpenLogsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ConsumableOpenLogsTable,
+      ConsumableOpenLog,
+      $$ConsumableOpenLogsTableFilterComposer,
+      $$ConsumableOpenLogsTableOrderingComposer,
+      $$ConsumableOpenLogsTableAnnotationComposer,
+      $$ConsumableOpenLogsTableCreateCompanionBuilder,
+      $$ConsumableOpenLogsTableUpdateCompanionBuilder,
+      (ConsumableOpenLog, $$ConsumableOpenLogsTableReferences),
+      ConsumableOpenLog,
+      PrefetchHooks Function({bool consumableId})
+    >;
+typedef $$BakingSessionsTableCreateCompanionBuilder =
+    BakingSessionsCompanion Function({
+      required String id,
+      required String sessionDate,
+      required DateTime startedAt,
+      required int sessionNumber,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$BakingSessionsTableUpdateCompanionBuilder =
+    BakingSessionsCompanion Function({
+      Value<String> id,
+      Value<String> sessionDate,
+      Value<DateTime> startedAt,
+      Value<int> sessionNumber,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$BakingSessionsTableReferences
+    extends BaseReferences<_$AppDatabase, $BakingSessionsTable, BakingSession> {
+  $$BakingSessionsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static MultiTypedResultKey<$FornadaEntriesTable, List<FornadaEntry>>
+  _fornadaEntriesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.fornadaEntries,
+    aliasName: 'baking_sessions__id__fornada_entries__session_id',
+  );
+
+  $$FornadaEntriesTableProcessedTableManager get fornadaEntriesRefs {
+    final manager = $$FornadaEntriesTableTableManager(
+      $_db,
+      $_db.fornadaEntries,
+    ).filter((f) => f.sessionId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_fornadaEntriesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$BakingSessionsTableFilterComposer
+    extends Composer<_$AppDatabase, $BakingSessionsTable> {
+  $$BakingSessionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sessionDate => $composableBuilder(
+    column: $table.sessionDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get startedAt => $composableBuilder(
+    column: $table.startedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sessionNumber => $composableBuilder(
+    column: $table.sessionNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> fornadaEntriesRefs(
+    Expression<bool> Function($$FornadaEntriesTableFilterComposer f) f,
+  ) {
+    final $$FornadaEntriesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.fornadaEntries,
+      getReferencedColumn: (t) => t.sessionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$FornadaEntriesTableFilterComposer(
+            $db: $db,
+            $table: $db.fornadaEntries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$BakingSessionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $BakingSessionsTable> {
+  $$BakingSessionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sessionDate => $composableBuilder(
+    column: $table.sessionDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get startedAt => $composableBuilder(
+    column: $table.startedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sessionNumber => $composableBuilder(
+    column: $table.sessionNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$BakingSessionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BakingSessionsTable> {
+  $$BakingSessionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get sessionDate => $composableBuilder(
+    column: $table.sessionDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get startedAt =>
+      $composableBuilder(column: $table.startedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get sessionNumber => $composableBuilder(
+    column: $table.sessionNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  Expression<T> fornadaEntriesRefs<T extends Object>(
+    Expression<T> Function($$FornadaEntriesTableAnnotationComposer a) f,
+  ) {
+    final $$FornadaEntriesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.fornadaEntries,
+      getReferencedColumn: (t) => t.sessionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$FornadaEntriesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.fornadaEntries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$BakingSessionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BakingSessionsTable,
+          BakingSession,
+          $$BakingSessionsTableFilterComposer,
+          $$BakingSessionsTableOrderingComposer,
+          $$BakingSessionsTableAnnotationComposer,
+          $$BakingSessionsTableCreateCompanionBuilder,
+          $$BakingSessionsTableUpdateCompanionBuilder,
+          (BakingSession, $$BakingSessionsTableReferences),
+          BakingSession,
+          PrefetchHooks Function({bool fornadaEntriesRefs})
+        > {
+  $$BakingSessionsTableTableManager(
+    _$AppDatabase db,
+    $BakingSessionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BakingSessionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BakingSessionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BakingSessionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> sessionDate = const Value.absent(),
+                Value<DateTime> startedAt = const Value.absent(),
+                Value<int> sessionNumber = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BakingSessionsCompanion(
+                id: id,
+                sessionDate: sessionDate,
+                startedAt: startedAt,
+                sessionNumber: sessionNumber,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String sessionDate,
+                required DateTime startedAt,
+                required int sessionNumber,
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BakingSessionsCompanion.insert(
+                id: id,
+                sessionDate: sessionDate,
+                startedAt: startedAt,
+                sessionNumber: sessionNumber,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BakingSessionsTable, BakingSession>(table),
+                  $$BakingSessionsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({fornadaEntriesRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (fornadaEntriesRefs) db.fornadaEntries,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (fornadaEntriesRefs)
+                    await $_getPrefetchedDataByColumns<
+                      BakingSession,
+                      $BakingSessionsTable,
+                      FornadaEntry,
+                      $FornadaEntriesTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$BakingSessionsTableReferences
+                          ._fornadaEntriesRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$BakingSessionsTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).fornadaEntriesRefs,
+                      currentColumn: 'id',
+                      referencedColumn: 'session_id',
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$BakingSessionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BakingSessionsTable,
+      BakingSession,
+      $$BakingSessionsTableFilterComposer,
+      $$BakingSessionsTableOrderingComposer,
+      $$BakingSessionsTableAnnotationComposer,
+      $$BakingSessionsTableCreateCompanionBuilder,
+      $$BakingSessionsTableUpdateCompanionBuilder,
+      (BakingSession, $$BakingSessionsTableReferences),
+      BakingSession,
+      PrefetchHooks Function({bool fornadaEntriesRefs})
+    >;
+typedef $$FornadaEntriesTableCreateCompanionBuilder =
+    FornadaEntriesCompanion Function({
+      required String id,
+      required String sessionId,
+      required String productId,
+      required int retailPacksQty,
+      Value<int> bandejasQty,
+      required String entryDate,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$FornadaEntriesTableUpdateCompanionBuilder =
+    FornadaEntriesCompanion Function({
+      Value<String> id,
+      Value<String> sessionId,
+      Value<String> productId,
+      Value<int> retailPacksQty,
+      Value<int> bandejasQty,
+      Value<String> entryDate,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$FornadaEntriesTableReferences
+    extends BaseReferences<_$AppDatabase, $FornadaEntriesTable, FornadaEntry> {
+  $$FornadaEntriesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $BakingSessionsTable _sessionIdTable(_$AppDatabase db) => db
+      .bakingSessions
+      .createAlias('fornada_entries__session_id__baking_sessions__id');
+
+  $$BakingSessionsTableProcessedTableManager get sessionId {
+    final $_column = $_itemColumn<String>('session_id')!;
+
+    final manager = $$BakingSessionsTableTableManager(
+      $_db,
+      $_db.bakingSessions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_sessionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ProductsTable _productIdTable(_$AppDatabase db) =>
+      db.products.createAlias('fornada_entries__product_id__products__id');
+
+  $$ProductsTableProcessedTableManager get productId {
+    final $_column = $_itemColumn<String>('product_id')!;
+
+    final manager = $$ProductsTableTableManager(
+      $_db,
+      $_db.products,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_productIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$FornadaEntriesTableFilterComposer
+    extends Composer<_$AppDatabase, $FornadaEntriesTable> {
+  $$FornadaEntriesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get retailPacksQty => $composableBuilder(
+    column: $table.retailPacksQty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get bandejasQty => $composableBuilder(
+    column: $table.bandejasQty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get entryDate => $composableBuilder(
+    column: $table.entryDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$BakingSessionsTableFilterComposer get sessionId {
+    final $$BakingSessionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sessionId,
+      referencedTable: $db.bakingSessions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BakingSessionsTableFilterComposer(
+            $db: $db,
+            $table: $db.bakingSessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableFilterComposer get productId {
+    final $$ProductsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableFilterComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$FornadaEntriesTableOrderingComposer
+    extends Composer<_$AppDatabase, $FornadaEntriesTable> {
+  $$FornadaEntriesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get retailPacksQty => $composableBuilder(
+    column: $table.retailPacksQty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get bandejasQty => $composableBuilder(
+    column: $table.bandejasQty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get entryDate => $composableBuilder(
+    column: $table.entryDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$BakingSessionsTableOrderingComposer get sessionId {
+    final $$BakingSessionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sessionId,
+      referencedTable: $db.bakingSessions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BakingSessionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.bakingSessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableOrderingComposer get productId {
+    final $$ProductsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableOrderingComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$FornadaEntriesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $FornadaEntriesTable> {
+  $$FornadaEntriesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get retailPacksQty => $composableBuilder(
+    column: $table.retailPacksQty,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get bandejasQty => $composableBuilder(
+    column: $table.bandejasQty,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get entryDate =>
+      $composableBuilder(column: $table.entryDate, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$BakingSessionsTableAnnotationComposer get sessionId {
+    final $$BakingSessionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sessionId,
+      referencedTable: $db.bakingSessions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BakingSessionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.bakingSessions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableAnnotationComposer get productId {
+    final $$ProductsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$FornadaEntriesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $FornadaEntriesTable,
+          FornadaEntry,
+          $$FornadaEntriesTableFilterComposer,
+          $$FornadaEntriesTableOrderingComposer,
+          $$FornadaEntriesTableAnnotationComposer,
+          $$FornadaEntriesTableCreateCompanionBuilder,
+          $$FornadaEntriesTableUpdateCompanionBuilder,
+          (FornadaEntry, $$FornadaEntriesTableReferences),
+          FornadaEntry,
+          PrefetchHooks Function({bool sessionId, bool productId})
+        > {
+  $$FornadaEntriesTableTableManager(
+    _$AppDatabase db,
+    $FornadaEntriesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$FornadaEntriesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$FornadaEntriesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$FornadaEntriesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> sessionId = const Value.absent(),
+                Value<String> productId = const Value.absent(),
+                Value<int> retailPacksQty = const Value.absent(),
+                Value<int> bandejasQty = const Value.absent(),
+                Value<String> entryDate = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => FornadaEntriesCompanion(
+                id: id,
+                sessionId: sessionId,
+                productId: productId,
+                retailPacksQty: retailPacksQty,
+                bandejasQty: bandejasQty,
+                entryDate: entryDate,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String sessionId,
+                required String productId,
+                required int retailPacksQty,
+                Value<int> bandejasQty = const Value.absent(),
+                required String entryDate,
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => FornadaEntriesCompanion.insert(
+                id: id,
+                sessionId: sessionId,
+                productId: productId,
+                retailPacksQty: retailPacksQty,
+                bandejasQty: bandejasQty,
+                entryDate: entryDate,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$FornadaEntriesTable, FornadaEntry>(table),
+                  $$FornadaEntriesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({sessionId = false, productId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (sessionId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.sessionId,
+                                referencedTable: $$FornadaEntriesTableReferences
+                                    ._sessionIdTable(db),
+                                referencedColumn:
+                                    $$FornadaEntriesTableReferences
+                                        ._sessionIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+                    if (productId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.productId,
+                                referencedTable: $$FornadaEntriesTableReferences
+                                    ._productIdTable(db),
+                                referencedColumn:
+                                    $$FornadaEntriesTableReferences
+                                        ._productIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$FornadaEntriesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $FornadaEntriesTable,
+      FornadaEntry,
+      $$FornadaEntriesTableFilterComposer,
+      $$FornadaEntriesTableOrderingComposer,
+      $$FornadaEntriesTableAnnotationComposer,
+      $$FornadaEntriesTableCreateCompanionBuilder,
+      $$FornadaEntriesTableUpdateCompanionBuilder,
+      (FornadaEntry, $$FornadaEntriesTableReferences),
+      FornadaEntry,
+      PrefetchHooks Function({bool sessionId, bool productId})
+    >;
+typedef $$PerdaEntriesTableCreateCompanionBuilder =
+    PerdaEntriesCompanion Function({
+      required String id,
+      required String productId,
+      required String originDate,
+      required String loggedDate,
+      required int retailPacksQty,
+      Value<String> cause,
+      Value<String?> notes,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$PerdaEntriesTableUpdateCompanionBuilder =
+    PerdaEntriesCompanion Function({
+      Value<String> id,
+      Value<String> productId,
+      Value<String> originDate,
+      Value<String> loggedDate,
+      Value<int> retailPacksQty,
+      Value<String> cause,
+      Value<String?> notes,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$PerdaEntriesTableReferences
+    extends BaseReferences<_$AppDatabase, $PerdaEntriesTable, PerdaEntry> {
+  $$PerdaEntriesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $ProductsTable _productIdTable(_$AppDatabase db) =>
+      db.products.createAlias('perda_entries__product_id__products__id');
+
+  $$ProductsTableProcessedTableManager get productId {
+    final $_column = $_itemColumn<String>('product_id')!;
+
+    final manager = $$ProductsTableTableManager(
+      $_db,
+      $_db.products,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_productIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$PerdaEntriesTableFilterComposer
+    extends Composer<_$AppDatabase, $PerdaEntriesTable> {
+  $$PerdaEntriesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get originDate => $composableBuilder(
+    column: $table.originDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get loggedDate => $composableBuilder(
+    column: $table.loggedDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get retailPacksQty => $composableBuilder(
+    column: $table.retailPacksQty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cause => $composableBuilder(
+    column: $table.cause,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ProductsTableFilterComposer get productId {
+    final $$ProductsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableFilterComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PerdaEntriesTableOrderingComposer
+    extends Composer<_$AppDatabase, $PerdaEntriesTable> {
+  $$PerdaEntriesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get originDate => $composableBuilder(
+    column: $table.originDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get loggedDate => $composableBuilder(
+    column: $table.loggedDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get retailPacksQty => $composableBuilder(
+    column: $table.retailPacksQty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cause => $composableBuilder(
+    column: $table.cause,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ProductsTableOrderingComposer get productId {
+    final $$ProductsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableOrderingComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PerdaEntriesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PerdaEntriesTable> {
+  $$PerdaEntriesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get originDate => $composableBuilder(
+    column: $table.originDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get loggedDate => $composableBuilder(
+    column: $table.loggedDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get retailPacksQty => $composableBuilder(
+    column: $table.retailPacksQty,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cause =>
+      $composableBuilder(column: $table.cause, builder: (column) => column);
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$ProductsTableAnnotationComposer get productId {
+    final $$ProductsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PerdaEntriesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PerdaEntriesTable,
+          PerdaEntry,
+          $$PerdaEntriesTableFilterComposer,
+          $$PerdaEntriesTableOrderingComposer,
+          $$PerdaEntriesTableAnnotationComposer,
+          $$PerdaEntriesTableCreateCompanionBuilder,
+          $$PerdaEntriesTableUpdateCompanionBuilder,
+          (PerdaEntry, $$PerdaEntriesTableReferences),
+          PerdaEntry,
+          PrefetchHooks Function({bool productId})
+        > {
+  $$PerdaEntriesTableTableManager(_$AppDatabase db, $PerdaEntriesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PerdaEntriesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PerdaEntriesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PerdaEntriesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> productId = const Value.absent(),
+                Value<String> originDate = const Value.absent(),
+                Value<String> loggedDate = const Value.absent(),
+                Value<int> retailPacksQty = const Value.absent(),
+                Value<String> cause = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PerdaEntriesCompanion(
+                id: id,
+                productId: productId,
+                originDate: originDate,
+                loggedDate: loggedDate,
+                retailPacksQty: retailPacksQty,
+                cause: cause,
+                notes: notes,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String productId,
+                required String originDate,
+                required String loggedDate,
+                required int retailPacksQty,
+                Value<String> cause = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PerdaEntriesCompanion.insert(
+                id: id,
+                productId: productId,
+                originDate: originDate,
+                loggedDate: loggedDate,
+                retailPacksQty: retailPacksQty,
+                cause: cause,
+                notes: notes,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PerdaEntriesTable, PerdaEntry>(table),
+                  $$PerdaEntriesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({productId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (productId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.productId,
+                                referencedTable: $$PerdaEntriesTableReferences
+                                    ._productIdTable(db),
+                                referencedColumn: $$PerdaEntriesTableReferences
+                                    ._productIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$PerdaEntriesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PerdaEntriesTable,
+      PerdaEntry,
+      $$PerdaEntriesTableFilterComposer,
+      $$PerdaEntriesTableOrderingComposer,
+      $$PerdaEntriesTableAnnotationComposer,
+      $$PerdaEntriesTableCreateCompanionBuilder,
+      $$PerdaEntriesTableUpdateCompanionBuilder,
+      (PerdaEntry, $$PerdaEntriesTableReferences),
+      PerdaEntry,
+      PrefetchHooks Function({bool productId})
+    >;
+typedef $$IndustrialBreadsTableCreateCompanionBuilder =
+    IndustrialBreadsCompanion Function({
+      required String id,
+      required String barcode,
+      required String name,
+      Value<String> brand,
+      required int quantity,
+      required String expiryDate,
+      Value<String> status,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$IndustrialBreadsTableUpdateCompanionBuilder =
+    IndustrialBreadsCompanion Function({
+      Value<String> id,
+      Value<String> barcode,
+      Value<String> name,
+      Value<String> brand,
+      Value<int> quantity,
+      Value<String> expiryDate,
+      Value<String> status,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$IndustrialBreadsTableFilterComposer
+    extends Composer<_$AppDatabase, $IndustrialBreadsTable> {
+  $$IndustrialBreadsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get barcode => $composableBuilder(
+    column: $table.barcode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get brand => $composableBuilder(
+    column: $table.brand,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get quantity => $composableBuilder(
+    column: $table.quantity,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get expiryDate => $composableBuilder(
+    column: $table.expiryDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$IndustrialBreadsTableOrderingComposer
+    extends Composer<_$AppDatabase, $IndustrialBreadsTable> {
+  $$IndustrialBreadsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get barcode => $composableBuilder(
+    column: $table.barcode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get brand => $composableBuilder(
+    column: $table.brand,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get quantity => $composableBuilder(
+    column: $table.quantity,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get expiryDate => $composableBuilder(
+    column: $table.expiryDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$IndustrialBreadsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $IndustrialBreadsTable> {
+  $$IndustrialBreadsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get barcode =>
+      $composableBuilder(column: $table.barcode, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get brand =>
+      $composableBuilder(column: $table.brand, builder: (column) => column);
+
+  GeneratedColumn<int> get quantity =>
+      $composableBuilder(column: $table.quantity, builder: (column) => column);
+
+  GeneratedColumn<String> get expiryDate => $composableBuilder(
+    column: $table.expiryDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$IndustrialBreadsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $IndustrialBreadsTable,
+          IndustrialBread,
+          $$IndustrialBreadsTableFilterComposer,
+          $$IndustrialBreadsTableOrderingComposer,
+          $$IndustrialBreadsTableAnnotationComposer,
+          $$IndustrialBreadsTableCreateCompanionBuilder,
+          $$IndustrialBreadsTableUpdateCompanionBuilder,
+          (
+            IndustrialBread,
+            BaseReferences<
+              _$AppDatabase,
+              $IndustrialBreadsTable,
+              IndustrialBread
+            >,
+          ),
+          IndustrialBread,
+          PrefetchHooks Function()
+        > {
+  $$IndustrialBreadsTableTableManager(
+    _$AppDatabase db,
+    $IndustrialBreadsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$IndustrialBreadsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$IndustrialBreadsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$IndustrialBreadsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> barcode = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> brand = const Value.absent(),
+                Value<int> quantity = const Value.absent(),
+                Value<String> expiryDate = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => IndustrialBreadsCompanion(
+                id: id,
+                barcode: barcode,
+                name: name,
+                brand: brand,
+                quantity: quantity,
+                expiryDate: expiryDate,
+                status: status,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String barcode,
+                required String name,
+                Value<String> brand = const Value.absent(),
+                required int quantity,
+                required String expiryDate,
+                Value<String> status = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => IndustrialBreadsCompanion.insert(
+                id: id,
+                barcode: barcode,
+                name: name,
+                brand: brand,
+                quantity: quantity,
+                expiryDate: expiryDate,
+                status: status,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$IndustrialBreadsTable, IndustrialBread>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $IndustrialBreadsTable,
+                    IndustrialBread
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$IndustrialBreadsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $IndustrialBreadsTable,
+      IndustrialBread,
+      $$IndustrialBreadsTableFilterComposer,
+      $$IndustrialBreadsTableOrderingComposer,
+      $$IndustrialBreadsTableAnnotationComposer,
+      $$IndustrialBreadsTableCreateCompanionBuilder,
+      $$IndustrialBreadsTableUpdateCompanionBuilder,
+      (
+        IndustrialBread,
+        BaseReferences<_$AppDatabase, $IndustrialBreadsTable, IndustrialBread>,
+      ),
+      IndustrialBread,
+      PrefetchHooks Function()
+    >;
+typedef $$CleaningTasksTableCreateCompanionBuilder =
+    CleaningTasksCompanion Function({
+      required String id,
+      required String equipment,
+      required String frequency,
+      required String triggerTime,
+      required String toolsAndChemicals,
+      required String procedureText,
+      Value<bool> isActive,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$CleaningTasksTableUpdateCompanionBuilder =
+    CleaningTasksCompanion Function({
+      Value<String> id,
+      Value<String> equipment,
+      Value<String> frequency,
+      Value<String> triggerTime,
+      Value<String> toolsAndChemicals,
+      Value<String> procedureText,
+      Value<bool> isActive,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$CleaningTasksTableReferences
+    extends BaseReferences<_$AppDatabase, $CleaningTasksTable, CleaningTask> {
+  $$CleaningTasksTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static MultiTypedResultKey<$CleaningLogsTable, List<CleaningLog>>
+  _cleaningLogsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.cleaningLogs,
+    aliasName: 'cleaning_tasks__id__cleaning_logs__task_id',
+  );
+
+  $$CleaningLogsTableProcessedTableManager get cleaningLogsRefs {
+    final manager = $$CleaningLogsTableTableManager(
+      $_db,
+      $_db.cleaningLogs,
+    ).filter((f) => f.taskId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_cleaningLogsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$CleaningTasksTableFilterComposer
+    extends Composer<_$AppDatabase, $CleaningTasksTable> {
+  $$CleaningTasksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get equipment => $composableBuilder(
+    column: $table.equipment,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get frequency => $composableBuilder(
+    column: $table.frequency,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get triggerTime => $composableBuilder(
+    column: $table.triggerTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get toolsAndChemicals => $composableBuilder(
+    column: $table.toolsAndChemicals,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get procedureText => $composableBuilder(
+    column: $table.procedureText,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isActive => $composableBuilder(
+    column: $table.isActive,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> cleaningLogsRefs(
+    Expression<bool> Function($$CleaningLogsTableFilterComposer f) f,
+  ) {
+    final $$CleaningLogsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.cleaningLogs,
+      getReferencedColumn: (t) => t.taskId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CleaningLogsTableFilterComposer(
+            $db: $db,
+            $table: $db.cleaningLogs,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$CleaningTasksTableOrderingComposer
+    extends Composer<_$AppDatabase, $CleaningTasksTable> {
+  $$CleaningTasksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get equipment => $composableBuilder(
+    column: $table.equipment,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get frequency => $composableBuilder(
+    column: $table.frequency,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get triggerTime => $composableBuilder(
+    column: $table.triggerTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get toolsAndChemicals => $composableBuilder(
+    column: $table.toolsAndChemicals,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get procedureText => $composableBuilder(
+    column: $table.procedureText,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isActive => $composableBuilder(
+    column: $table.isActive,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CleaningTasksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CleaningTasksTable> {
+  $$CleaningTasksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get equipment =>
+      $composableBuilder(column: $table.equipment, builder: (column) => column);
+
+  GeneratedColumn<String> get frequency =>
+      $composableBuilder(column: $table.frequency, builder: (column) => column);
+
+  GeneratedColumn<String> get triggerTime => $composableBuilder(
+    column: $table.triggerTime,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get toolsAndChemicals => $composableBuilder(
+    column: $table.toolsAndChemicals,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get procedureText => $composableBuilder(
+    column: $table.procedureText,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isActive =>
+      $composableBuilder(column: $table.isActive, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  Expression<T> cleaningLogsRefs<T extends Object>(
+    Expression<T> Function($$CleaningLogsTableAnnotationComposer a) f,
+  ) {
+    final $$CleaningLogsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.cleaningLogs,
+      getReferencedColumn: (t) => t.taskId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CleaningLogsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.cleaningLogs,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$CleaningTasksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CleaningTasksTable,
+          CleaningTask,
+          $$CleaningTasksTableFilterComposer,
+          $$CleaningTasksTableOrderingComposer,
+          $$CleaningTasksTableAnnotationComposer,
+          $$CleaningTasksTableCreateCompanionBuilder,
+          $$CleaningTasksTableUpdateCompanionBuilder,
+          (CleaningTask, $$CleaningTasksTableReferences),
+          CleaningTask,
+          PrefetchHooks Function({bool cleaningLogsRefs})
+        > {
+  $$CleaningTasksTableTableManager(_$AppDatabase db, $CleaningTasksTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CleaningTasksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CleaningTasksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CleaningTasksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> equipment = const Value.absent(),
+                Value<String> frequency = const Value.absent(),
+                Value<String> triggerTime = const Value.absent(),
+                Value<String> toolsAndChemicals = const Value.absent(),
+                Value<String> procedureText = const Value.absent(),
+                Value<bool> isActive = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CleaningTasksCompanion(
+                id: id,
+                equipment: equipment,
+                frequency: frequency,
+                triggerTime: triggerTime,
+                toolsAndChemicals: toolsAndChemicals,
+                procedureText: procedureText,
+                isActive: isActive,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String equipment,
+                required String frequency,
+                required String triggerTime,
+                required String toolsAndChemicals,
+                required String procedureText,
+                Value<bool> isActive = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CleaningTasksCompanion.insert(
+                id: id,
+                equipment: equipment,
+                frequency: frequency,
+                triggerTime: triggerTime,
+                toolsAndChemicals: toolsAndChemicals,
+                procedureText: procedureText,
+                isActive: isActive,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CleaningTasksTable, CleaningTask>(table),
+                  $$CleaningTasksTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({cleaningLogsRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [if (cleaningLogsRefs) db.cleaningLogs],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (cleaningLogsRefs)
+                    await $_getPrefetchedDataByColumns<
+                      CleaningTask,
+                      $CleaningTasksTable,
+                      CleaningLog,
+                      $CleaningLogsTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$CleaningTasksTableReferences
+                          ._cleaningLogsRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$CleaningTasksTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).cleaningLogsRefs,
+                      currentColumn: 'id',
+                      referencedColumn: 'task_id',
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$CleaningTasksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CleaningTasksTable,
+      CleaningTask,
+      $$CleaningTasksTableFilterComposer,
+      $$CleaningTasksTableOrderingComposer,
+      $$CleaningTasksTableAnnotationComposer,
+      $$CleaningTasksTableCreateCompanionBuilder,
+      $$CleaningTasksTableUpdateCompanionBuilder,
+      (CleaningTask, $$CleaningTasksTableReferences),
+      CleaningTask,
+      PrefetchHooks Function({bool cleaningLogsRefs})
+    >;
+typedef $$CleaningLogsTableCreateCompanionBuilder =
+    CleaningLogsCompanion Function({
+      required String id,
+      required String taskId,
+      required String scheduledDate,
+      required String status,
+      Value<String?> delayNote,
+      Value<DateTime> loggedAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$CleaningLogsTableUpdateCompanionBuilder =
+    CleaningLogsCompanion Function({
+      Value<String> id,
+      Value<String> taskId,
+      Value<String> scheduledDate,
+      Value<String> status,
+      Value<String?> delayNote,
+      Value<DateTime> loggedAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$CleaningLogsTableReferences
+    extends BaseReferences<_$AppDatabase, $CleaningLogsTable, CleaningLog> {
+  $$CleaningLogsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $CleaningTasksTable _taskIdTable(_$AppDatabase db) => db.cleaningTasks
+      .createAlias('cleaning_logs__task_id__cleaning_tasks__id');
+
+  $$CleaningTasksTableProcessedTableManager get taskId {
+    final $_column = $_itemColumn<String>('task_id')!;
+
+    final manager = $$CleaningTasksTableTableManager(
+      $_db,
+      $_db.cleaningTasks,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_taskIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$CleaningLogsTableFilterComposer
+    extends Composer<_$AppDatabase, $CleaningLogsTable> {
+  $$CleaningLogsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get scheduledDate => $composableBuilder(
+    column: $table.scheduledDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get delayNote => $composableBuilder(
+    column: $table.delayNote,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get loggedAt => $composableBuilder(
+    column: $table.loggedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$CleaningTasksTableFilterComposer get taskId {
+    final $$CleaningTasksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.taskId,
+      referencedTable: $db.cleaningTasks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CleaningTasksTableFilterComposer(
+            $db: $db,
+            $table: $db.cleaningTasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CleaningLogsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CleaningLogsTable> {
+  $$CleaningLogsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get scheduledDate => $composableBuilder(
+    column: $table.scheduledDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get delayNote => $composableBuilder(
+    column: $table.delayNote,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get loggedAt => $composableBuilder(
+    column: $table.loggedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CleaningTasksTableOrderingComposer get taskId {
+    final $$CleaningTasksTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.taskId,
+      referencedTable: $db.cleaningTasks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CleaningTasksTableOrderingComposer(
+            $db: $db,
+            $table: $db.cleaningTasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CleaningLogsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CleaningLogsTable> {
+  $$CleaningLogsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get scheduledDate => $composableBuilder(
+    column: $table.scheduledDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get delayNote =>
+      $composableBuilder(column: $table.delayNote, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get loggedAt =>
+      $composableBuilder(column: $table.loggedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$CleaningTasksTableAnnotationComposer get taskId {
+    final $$CleaningTasksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.taskId,
+      referencedTable: $db.cleaningTasks,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CleaningTasksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.cleaningTasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CleaningLogsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CleaningLogsTable,
+          CleaningLog,
+          $$CleaningLogsTableFilterComposer,
+          $$CleaningLogsTableOrderingComposer,
+          $$CleaningLogsTableAnnotationComposer,
+          $$CleaningLogsTableCreateCompanionBuilder,
+          $$CleaningLogsTableUpdateCompanionBuilder,
+          (CleaningLog, $$CleaningLogsTableReferences),
+          CleaningLog,
+          PrefetchHooks Function({bool taskId})
+        > {
+  $$CleaningLogsTableTableManager(_$AppDatabase db, $CleaningLogsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CleaningLogsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CleaningLogsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CleaningLogsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> taskId = const Value.absent(),
+                Value<String> scheduledDate = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String?> delayNote = const Value.absent(),
+                Value<DateTime> loggedAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CleaningLogsCompanion(
+                id: id,
+                taskId: taskId,
+                scheduledDate: scheduledDate,
+                status: status,
+                delayNote: delayNote,
+                loggedAt: loggedAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String taskId,
+                required String scheduledDate,
+                required String status,
+                Value<String?> delayNote = const Value.absent(),
+                Value<DateTime> loggedAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CleaningLogsCompanion.insert(
+                id: id,
+                taskId: taskId,
+                scheduledDate: scheduledDate,
+                status: status,
+                delayNote: delayNote,
+                loggedAt: loggedAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CleaningLogsTable, CleaningLog>(table),
+                  $$CleaningLogsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({taskId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (taskId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.taskId,
+                                referencedTable: $$CleaningLogsTableReferences
+                                    ._taskIdTable(db),
+                                referencedColumn: $$CleaningLogsTableReferences
+                                    ._taskIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$CleaningLogsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CleaningLogsTable,
+      CleaningLog,
+      $$CleaningLogsTableFilterComposer,
+      $$CleaningLogsTableOrderingComposer,
+      $$CleaningLogsTableAnnotationComposer,
+      $$CleaningLogsTableCreateCompanionBuilder,
+      $$CleaningLogsTableUpdateCompanionBuilder,
+      (CleaningLog, $$CleaningLogsTableReferences),
+      CleaningLog,
+      PrefetchHooks Function({bool taskId})
+    >;
+typedef $$StockAlertsTableCreateCompanionBuilder =
+    StockAlertsCompanion Function({
+      required String id,
+      required String itemId,
+      required String itemType,
+      Value<String> status,
+      Value<double?> daysRemainingEst,
+      required String message,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$StockAlertsTableUpdateCompanionBuilder =
+    StockAlertsCompanion Function({
+      Value<String> id,
+      Value<String> itemId,
+      Value<String> itemType,
+      Value<String> status,
+      Value<double?> daysRemainingEst,
+      Value<String> message,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$StockAlertsTableFilterComposer
+    extends Composer<_$AppDatabase, $StockAlertsTable> {
+  $$StockAlertsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get itemId => $composableBuilder(
+    column: $table.itemId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get itemType => $composableBuilder(
+    column: $table.itemType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get daysRemainingEst => $composableBuilder(
+    column: $table.daysRemainingEst,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get message => $composableBuilder(
+    column: $table.message,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$StockAlertsTableOrderingComposer
+    extends Composer<_$AppDatabase, $StockAlertsTable> {
+  $$StockAlertsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get itemId => $composableBuilder(
+    column: $table.itemId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get itemType => $composableBuilder(
+    column: $table.itemType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get daysRemainingEst => $composableBuilder(
+    column: $table.daysRemainingEst,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get message => $composableBuilder(
+    column: $table.message,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$StockAlertsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StockAlertsTable> {
+  $$StockAlertsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get itemId =>
+      $composableBuilder(column: $table.itemId, builder: (column) => column);
+
+  GeneratedColumn<String> get itemType =>
+      $composableBuilder(column: $table.itemType, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<double> get daysRemainingEst => $composableBuilder(
+    column: $table.daysRemainingEst,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get message =>
+      $composableBuilder(column: $table.message, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$StockAlertsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StockAlertsTable,
+          StockAlert,
+          $$StockAlertsTableFilterComposer,
+          $$StockAlertsTableOrderingComposer,
+          $$StockAlertsTableAnnotationComposer,
+          $$StockAlertsTableCreateCompanionBuilder,
+          $$StockAlertsTableUpdateCompanionBuilder,
+          (
+            StockAlert,
+            BaseReferences<_$AppDatabase, $StockAlertsTable, StockAlert>,
+          ),
+          StockAlert,
+          PrefetchHooks Function()
+        > {
+  $$StockAlertsTableTableManager(_$AppDatabase db, $StockAlertsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StockAlertsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StockAlertsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$StockAlertsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> itemId = const Value.absent(),
+                Value<String> itemType = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<double?> daysRemainingEst = const Value.absent(),
+                Value<String> message = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockAlertsCompanion(
+                id: id,
+                itemId: itemId,
+                itemType: itemType,
+                status: status,
+                daysRemainingEst: daysRemainingEst,
+                message: message,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String itemId,
+                required String itemType,
+                Value<String> status = const Value.absent(),
+                Value<double?> daysRemainingEst = const Value.absent(),
+                required String message,
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockAlertsCompanion.insert(
+                id: id,
+                itemId: itemId,
+                itemType: itemType,
+                status: status,
+                daysRemainingEst: daysRemainingEst,
+                message: message,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$StockAlertsTable, StockAlert>(table),
+                  BaseReferences<_$AppDatabase, $StockAlertsTable, StockAlert>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$StockAlertsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StockAlertsTable,
+      StockAlert,
+      $$StockAlertsTableFilterComposer,
+      $$StockAlertsTableOrderingComposer,
+      $$StockAlertsTableAnnotationComposer,
+      $$StockAlertsTableCreateCompanionBuilder,
+      $$StockAlertsTableUpdateCompanionBuilder,
+      (
+        StockAlert,
+        BaseReferences<_$AppDatabase, $StockAlertsTable, StockAlert>,
+      ),
+      StockAlert,
+      PrefetchHooks Function()
+    >;
+
+class $AppDatabaseManager {
+  final _$AppDatabase _db;
+  $AppDatabaseManager(this._db);
+  $$ProductsTableTableManager get products =>
+      $$ProductsTableTableManager(_db, _db.products);
+  $$OpenPackagesTableTableManager get openPackages =>
+      $$OpenPackagesTableTableManager(_db, _db.openPackages);
+  $$ConsumablesTableTableManager get consumables =>
+      $$ConsumablesTableTableManager(_db, _db.consumables);
+  $$ConsumableOpenLogsTableTableManager get consumableOpenLogs =>
+      $$ConsumableOpenLogsTableTableManager(_db, _db.consumableOpenLogs);
+  $$BakingSessionsTableTableManager get bakingSessions =>
+      $$BakingSessionsTableTableManager(_db, _db.bakingSessions);
+  $$FornadaEntriesTableTableManager get fornadaEntries =>
+      $$FornadaEntriesTableTableManager(_db, _db.fornadaEntries);
+  $$PerdaEntriesTableTableManager get perdaEntries =>
+      $$PerdaEntriesTableTableManager(_db, _db.perdaEntries);
+  $$IndustrialBreadsTableTableManager get industrialBreads =>
+      $$IndustrialBreadsTableTableManager(_db, _db.industrialBreads);
+  $$CleaningTasksTableTableManager get cleaningTasks =>
+      $$CleaningTasksTableTableManager(_db, _db.cleaningTasks);
+  $$CleaningLogsTableTableManager get cleaningLogs =>
+      $$CleaningLogsTableTableManager(_db, _db.cleaningLogs);
+  $$StockAlertsTableTableManager get stockAlerts =>
+      $$StockAlertsTableTableManager(_db, _db.stockAlerts);
+}
