@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:drift/drift.dart';
 import 'package:excel/excel.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -361,7 +360,6 @@ class ExportArchiveService {
     final products = await db.select(db.products).get();
     final prodMap = {for (final p in products) p.id: p};
 
-    // produtos.csv
     final prodBuf = StringBuffer('codigo_balanca;nome;marca;categoria;padaria;branco;vidro;ativo\n');
     for (final pr in products) {
       prodBuf.writeln(
@@ -371,7 +369,6 @@ class ExportArchiveService {
     }
     await File(p.join(bundleDir.path, 'produtos.csv')).writeAsString(prodBuf.toString());
 
-    // fornada.csv
     final fornadas = await db.select(db.fornadaEntries).get();
     final fornBuf = StringBuffer('data;codigo_balanca;produto;marca;pacotes;bandejas\n');
     for (final f in fornadas) {
@@ -383,7 +380,6 @@ class ExportArchiveService {
     }
     await File(p.join(bundleDir.path, 'fornada.csv')).writeAsString(fornBuf.toString());
 
-    // perda.csv
     final perdas = await db.select(db.perdaEntries).get();
     final perdBuf = StringBuffer('data_descarte;data_origem;codigo_balanca;produto;pacotes;causa;observacao\n');
     for (final l in perdas) {

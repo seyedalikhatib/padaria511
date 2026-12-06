@@ -3,6 +3,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/app_theme.dart';
 import 'presentation/windows/windows_shell.dart';
+import 'dart:io';
+import 'presentation/android/android_shell.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,7 +27,9 @@ class Padaria511App extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      home: const WindowsShell(),
+     home: (Platform.isAndroid || Platform.isIOS)
+    ? const AndroidShell()
+    : const WindowsShell(),
     );
   }
 }
