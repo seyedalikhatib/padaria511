@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import '../../core/theme/app_theme.dart';
 import '../../data/database/database_provider.dart';
+import 'inventory/inventory_screen.dart';
 
 class _NavItem {
   final String label;
@@ -286,7 +287,9 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
                       padding: const EdgeInsets.all(24),
                       child: _selectedIndex == 0
                           ? _Phase1ASummaryView(itemFilePath: itemFilePath)
-                          : _ModulePlaceholder(item: currentNav),
+                          : _selectedIndex == 4
+                              ? const InventoryScreen()
+                              : _ModulePlaceholder(item: currentNav),
                     ),
                   ),
                 ],
