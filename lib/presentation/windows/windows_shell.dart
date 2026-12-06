@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import '../../core/theme/app_theme.dart';
 import '../../data/database/database_provider.dart';
+import 'cleaning/cleaning_screen.dart';
+import 'industrial/industrial_breads_screen.dart';
 import 'inventory/inventory_screen.dart';
 import 'production/fornada_screen.dart';
 import 'production/perda_screen.dart';
@@ -32,7 +34,7 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
   static const List<_NavItem> _navItems = [
     _NavItem('Painel', Icons.dashboard_outlined, 'Resumo operacional da Loja 511'),
     _NavItem('Fornada', Icons.local_fire_department_outlined, 'Registro de assamento (sessões 2h • limite 4 bandejas)'),
-    _NavItem('Perda', Icons.delete_outline, 'Descarte vinculado à fornada original'),
+    _NavItem('Perda', Icons.delete_outline, 'Descarte vinculado à fornada original e rastreio CD'),
     _NavItem('Venda', Icons.point_of_sale_outlined, 'Cálculo automático: Fornada − Perda'),
     _NavItem('Inventário', Icons.inventory_2_outlined, '3 Freezers, Abertos/Fechados e Catálogo Mestre'),
     _NavItem('Pães Industriais', Icons.bakery_dining_outlined, 'Controle de prateleira e Data de Validade (DV)'),
@@ -294,6 +296,8 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
                         2 => const PerdaScreen(),
                         3 => const VendaScreen(),
                         4 => const InventoryScreen(),
+                        5 => const IndustrialBreadsScreen(),
+                        6 => const CleaningScreen(),
                         _ => _ModulePlaceholder(item: currentNav),
                       },
                     ),
@@ -364,7 +368,7 @@ class _Phase1ASummaryView extends ConsumerWidget {
                       const Icon(Icons.check_circle, color: AppColors.success, size: 20),
                       const SizedBox(width: 8),
                       Text(
-                        'Fase 1A concluída — Núcleo e Banco SQLite prontos',
+                        'Núcleo e Banco SQLite prontos',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ],
@@ -474,7 +478,7 @@ class _ModulePlaceholder extends StatelessWidget {
               Text(item.subtitle, style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: 16),
               const Text(
-                'Será implementado na Fase 1B / 1C',
+                'Será implementado na próxima etapa',
                 style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
               ),
             ],
