@@ -5,6 +5,7 @@ import '../../../data/database/database_provider.dart';
 import '../../../domain/services/alerts_service.dart';
 import '../../../domain/services/cleaning_service.dart';
 import '../../../domain/services/production_service.dart';
+import '../../shared/daily_context_strip.dart';
 
 class DashboardScreen extends ConsumerWidget {
   final String itemFilePath;
@@ -63,6 +64,10 @@ class DashboardScreen extends ConsumerWidget {
 
     return ListView(
       children: [
+        // Diário da Padaria (Clima, Desconto Noturno, Anomalia, Nota do Dia)
+        const DailyContextStrip(compact: false),
+        const SizedBox(height: 14),
+
         // Linha Superior: 4 Cards Principais do Painel
         Row(
           children: [
@@ -248,13 +253,13 @@ class DashboardScreen extends ConsumerWidget {
                             children: [
                               const Icon(Icons.storage_outlined, size: 18, color: AppColors.success),
                               const SizedBox(width: 8),
-                              Text('Base Local (Fase 1B Completa)', style: Theme.of(context).textTheme.titleMedium),
+                              Text('Base Local (${AppTheme.appVersion})', style: Theme.of(context).textTheme.titleMedium),
                             ],
                           ),
                           const SizedBox(height: 10),
                           catalogAsync.when(
                             loading: () => const SizedBox.shrink(),
-                            error: (_, __) => const SizedBox.shrink(),
+                            error: (_, _) => const SizedBox.shrink(),
                             data: (stats) => Text(
                               '${stats['productsActive']} produtos ativos • ${stats['consumables']} consumíveis • ${stats['cleaningTasks']} tarefas POP-14',
                               style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),

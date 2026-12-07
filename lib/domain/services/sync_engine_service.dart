@@ -36,22 +36,16 @@ class SyncEngineService {
   SyncEngineService(this.db, this.fileManager, this.ref);
 
   List<JsonMap> _readRows(JsonMap tables, String key) {
-    final raw = tables[key];
-    if (raw is! List) return const <JsonMap>[];
-    final rows = <JsonMap>[];
-    for (final entry in raw) {
-      if (entry is Map) {
-        rows.add(JsonMap.from(entry));
-      }
-    }
-    return rows;
+    final list = tables[key];
+    if (list is! List) return const [];
+    return list.whereType().map((e) => Map<String, dynamic>.from(e)).toList();
   }
 
-  /// Serializa todas as 12 tabelas do SQLite em JSON pronto para sincronização
+  /// Serializa todas as 14 tabelas do SQLite (v4) em JSON pronto para sincronização
   Future<String> buildSyncJson() async {
     final payload = <String, dynamic>{
       'app': 'padaria_511',
-      'schemaVersion': 3,
+      'schemaVersion': 4,
       'exportedAt': DateTime.now().toUtc().toIso8601String(),
       'platform': Platform.operatingSystem,
       'tables': {
@@ -63,10 +57,12 @@ class SyncEngineService {
         'bakingSessions': (await db.select(db.bakingSessions).get()).map((e) => e.toJson()).toList(),
         'fornadaEntries': (await db.select(db.fornadaEntries).get()).map((e) => e.toJson()).toList(),
         'perdaEntries': (await db.select(db.perdaEntries).get()).map((e) => e.toJson()).toList(),
+        'industrialCatalog': (await db.select(db.industrialCatalog).get()).map((e) => e.toJson()).toList(),
         'industrialBreads': (await db.select(db.industrialBreads).get()).map((e) => e.toJson()).toList(),
         'cleaningTasks': (await db.select(db.cleaningTasks).get()).map((e) => e.toJson()).toList(),
         'cleaningLogs': (await db.select(db.cleaningLogs).get()).map((e) => e.toJson()).toList(),
         'stockAlerts': (await db.select(db.stockAlerts).get()).map((e) => e.toJson()).toList(),
+        'dailyContexts': (await db.select(db.dailyContexts).get()).map((e) => e.toJson()).toList(),
       },
     };
     return const JsonEncoder.withIndent('  ').convert(payload);
@@ -75,11 +71,11 @@ class SyncEngineService {
   /// Mescla JSON recebido por UUID + updatedAt (sempre preserva o registro mais recente)
   Future<SyncMergeResult> mergeSyncJson(String rawJson) async {
     final decoded = jsonDecode(rawJson);
-    if (decoded is! JsonMap || decoded['tables'] is! JsonMap) {
+    if (decoded is! Map<String, dynamic> || decoded['tables'] is! Map<String, dynamic>) {
       throw const FormatException('Arquivo de sincronização inválido (formato Padaria 511 esperado).');
     }
 
-    final tables = decoded['tables'] as JsonMap;
+    final tables = decoded['tables'] as Map<String, dynamic>;
     int applied = 0;
     int skipped = 0;
 
@@ -162,9 +158,11 @@ class SyncEngineService {
         }
       }
 
-      // 7. FornadaEntries
+      // 7. FornadaEntries (compatível com backups v3 sem isPromo/shiftTag)
       final existingForn = {for (final r in await db.select(db.fornadaEntries).get()) r.id: r.updatedAt};
       for (final m in _readRows(tables, 'fornadaEntries')) {
+        m.putIfAbsent('isPromo', () => false);
+        m.putIfAbsent('shiftTag', () => 'manha');
         final item = FornadaEntry.fromJson(m);
         final prev = existingForn[item.id];
         if (prev == null || item.updatedAt.isAfter(prev)) {
@@ -188,7 +186,23 @@ class SyncEngineService {
         }
       }
 
-      // 9. IndustrialBreads
+      // 9. IndustrialCatalog
+      final existingIndCat = {for (final r in await db.select(db.industrialCatalog).get()) r.id: r.updatedAt};
+      for (final m in _readRows(tables, 'industrialCatalog')) {
+        m.putIfAbsent('barcode', () => '');
+        m.putIfAbsent('brand', () => '');
+        m.putIfAbsent('isActive', () => true);
+        final item = IndustrialCatalogItem.fromJson(m);
+        final prev = existingIndCat[item.id];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.industrialCatalog).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
+
+      // 10. IndustrialBreads
       final existingInd = {for (final r in await db.select(db.industrialBreads).get()) r.id: r.updatedAt};
       for (final m in _readRows(tables, 'industrialBreads')) {
         final item = IndustrialBread.fromJson(m);
@@ -201,7 +215,7 @@ class SyncEngineService {
         }
       }
 
-      // 10. CleaningTasks
+      // 11. CleaningTasks
       final existingTasks = {for (final r in await db.select(db.cleaningTasks).get()) r.id: r.updatedAt};
       for (final m in _readRows(tables, 'cleaningTasks')) {
         final item = CleaningTask.fromJson(m);
@@ -214,7 +228,7 @@ class SyncEngineService {
         }
       }
 
-      // 11. CleaningLogs
+      // 12. CleaningLogs
       final existingCleanLogs = {for (final r in await db.select(db.cleaningLogs).get()) r.id: r.updatedAt};
       for (final m in _readRows(tables, 'cleaningLogs')) {
         final item = CleaningLog.fromJson(m);
@@ -227,13 +241,29 @@ class SyncEngineService {
         }
       }
 
-      // 12. StockAlerts
+      // 13. StockAlerts
       final existingAlerts = {for (final r in await db.select(db.stockAlerts).get()) r.id: r.updatedAt};
       for (final m in _readRows(tables, 'stockAlerts')) {
         final item = StockAlert.fromJson(m);
         final prev = existingAlerts[item.id];
         if (prev == null || item.updatedAt.isAfter(prev)) {
           await db.into(db.stockAlerts).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
+
+      // 14. DailyContexts
+      final existingCtx = {for (final r in await db.select(db.dailyContexts).get()) r.id: r.updatedAt};
+      for (final m in _readRows(tables, 'dailyContexts')) {
+        m.putIfAbsent('weather', () => 'normal');
+        m.putIfAbsent('eveningSupervisorDiscount', () => false);
+        m.putIfAbsent('isAnomaly', () => false);
+        final item = DailyContext.fromJson(m);
+        final prev = existingCtx[item.id];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.dailyContexts).insertOnConflictUpdate(item);
           applied++;
         } else {
           skipped++;

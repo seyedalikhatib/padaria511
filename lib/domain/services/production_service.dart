@@ -11,6 +11,7 @@ const _uuid = Uuid();
 
 const String kCauseVencida = 'Vencida';
 const String kCauseDefeito = 'Defeito de fabricação / Qualidade';
+const String kCauseEquipamento = 'Equipamento essencial quebrado';
 
 const List<String> kPerdaCauses = [
   kCauseVencida,
@@ -18,8 +19,39 @@ const List<String> kPerdaCauses = [
   'Mal assada / Crua',
   'Danificada / Queda',
   kCauseDefeito,
+  kCauseEquipamento,
   'Outro',
 ];
+
+// 4-way Promoção / Desconto na Fornada
+const String kPromoNormal = 'normal';
+const String kPromoDescontoLoja = 'desconto_loja';
+const String kPromoEmpresa = 'promocao_empresa';
+const String kPromoDescontoTarde = 'desconto_tarde';
+
+const Map<String, String> kPromoLabels = {
+  kPromoNormal: 'Normal',
+  kPromoDescontoLoja: 'Desconto Loja',
+  kPromoEmpresa: 'Promoção Empresa',
+  kPromoDescontoTarde: 'Desconto Tarde',
+};
+
+// Turno da Fornada (Manhã vs Tarde/Noite 12h+)
+const String kShiftManha = 'manha';
+const String kShiftTardeNoite = 'tarde_noite';
+
+const Map<String, String> kShiftLabels = {
+  kShiftManha: 'Manhã',
+  kShiftTardeNoite: 'Tarde/Noite (12h+)',
+};
+
+String defaultShiftTagForDate(String entryDateIso) {
+  final now = DateTime.now();
+  if (entryDateIso == formatIsoDate(now) && now.hour >= 12) {
+    return kShiftTardeNoite;
+  }
+  return kShiftManha;
+}
 
 String formatIsoDate(DateTime date) => DateFormat('yyyy-MM-dd').format(date);
 
@@ -90,7 +122,7 @@ final fornadaByDateProvider = StreamProvider.family<List<FornadaEntry>, String>(
   return query.watch();
 });
 
-/// Todas as entradas de Fornada (usado para Perda recente e Venda)
+/// Todas as entradas de Fornada (usado para Perda recente, Venda e Análises)
 final allFornadaStreamProvider = StreamProvider<List<FornadaEntry>>((ref) {
   final db = ref.watch(appDatabaseProvider);
   return db.select(db.fornadaEntries).watch();
@@ -157,7 +189,6 @@ final vendaSummaryByDateProvider = Provider.family<AsyncValue<List<VendaItemSumm
     final sold = (baked - lost).clamp(0, 99999);
     final lossPct = baked > 0 ? (lost / baked) * 100.0 : 0.0;
 
-    // Aguardando perda se for hoje OU se o prazo de validade ainda não venceu e não houve perda lançada
     final expiryCutoff = originDt.add(Duration(hours: prod.shelfLifeHours));
     final awaiting = lost == 0 && (dateIso == todayIso || now.isBefore(expiryCutoff));
 
@@ -206,7 +237,7 @@ class ProductionService {
     return null;
   }
 
-  /// Registra Fornada com agrupamento silencioso de 2 horas + baixa automática de Embalagem
+  /// Registra Fornada com agrupamento silencioso 2h, baixa de Embalagem, Promoção 4-vias e Turno
   Future<void> logFornada({
     required Product product,
     required int retailPacksQty,
@@ -214,11 +245,15 @@ class ProductionService {
     required String entryDateIso,
     String? explicitSessionId,
     bool forceNewSession = false,
+    String promoType = kPromoNormal,
+    String? shiftTag,
   }) async {
     if (retailPacksQty <= 0) return;
 
     final now = DateTime.now();
     final todayIso = formatIsoDate(now);
+    final effectiveShift = shiftTag ?? defaultShiftTagForDate(entryDateIso);
+    final isPromoFlag = promoType != kPromoNormal;
 
     await db.transaction(() async {
       String sessionId;
@@ -270,6 +305,9 @@ class ProductionService {
               retailPacksQty: retailPacksQty,
               bandejasQty: Value(bandejasQty),
               entryDate: entryDateIso,
+              isPromo: Value(isPromoFlag),
+              promoType: Value(promoType),
+              shiftTag: Value(effectiveShift),
               createdAt: Value(now),
               updatedAt: Value(now),
             ),
@@ -315,22 +353,29 @@ class ProductionService {
     await fileManager.exportDatabaseToFile();
   }
 
-  /// Atualiza quantidade de uma Fornada já lançada e ajusta a diferença de Embalagens
+  /// Atualiza quantidade, promoção e turno de uma Fornada já lançada e ajusta a diferença de Embalagens
   Future<void> updateFornadaEntry({
     required FornadaEntry entry,
     required Product? product,
     required int newRetailPacksQty,
     required int newBandejasQty,
+    String? newPromoType,
+    String? newShiftTag,
   }) async {
     if (newRetailPacksQty <= 0) return;
     final now = DateTime.now();
     final deltaPacks = newRetailPacksQty - entry.retailPacksQty;
+    final nextPromo = newPromoType ?? entry.promoType;
+    final nextShift = newShiftTag ?? entry.shiftTag;
 
     await db.transaction(() async {
       await (db.update(db.fornadaEntries)..where((t) => t.id.equals(entry.id))).write(
         FornadaEntriesCompanion(
           retailPacksQty: Value(newRetailPacksQty),
           bandejasQty: Value(newBandejasQty),
+          promoType: Value(nextPromo),
+          isPromo: Value(nextPromo != kPromoNormal),
+          shiftTag: Value(nextShift),
           updatedAt: Value(now),
         ),
       );
@@ -353,15 +398,12 @@ class ProductionService {
     await fileManager.exportDatabaseToFile();
   }
 
-  /// Registra Perda respeitando a regra de data por causa + rastreio de Pacote Aberto -> CD
-  /// - Vencida: originDate = data da Fornada original; causeDate = loggedDate.
-  /// - Demais causas: originDate = causeDate (perda do dia do assamento/causa).
-  /// - Defeito de fabricação / Qualidade: vincula openPackageId -> rastreia até data do CD.
+  /// Registra Perda vinculada à data da Fornada original (Vencida) ou Data da Causa (demais causas)
   Future<void> logPerda({
     required Product product,
     required String originDateIso,
     required String loggedDateIso,
-    required String causeDateIso,
+    String? causeDateIso,
     String? openPackageId,
     required int retailPacksQty,
     required String cause,
@@ -369,18 +411,15 @@ class ProductionService {
   }) async {
     if (retailPacksQty <= 0) return;
     final now = DateTime.now();
-    final isExpiration = cause == kCauseVencida;
-    final resolvedOriginDate = isExpiration ? originDateIso : causeDateIso;
-    final resolvedOpenPackageId = cause == kCauseDefeito ? openPackageId : null;
 
     await db.into(db.perdaEntries).insert(
           PerdaEntriesCompanion.insert(
             id: _uuid.v4(),
             productId: product.id,
-            originDate: resolvedOriginDate,
+            originDate: originDateIso,
             loggedDate: loggedDateIso,
-            causeDate: Value(causeDateIso),
-            openPackageId: Value(resolvedOpenPackageId),
+            causeDate: Value(causeDateIso ?? loggedDateIso),
+            openPackageId: Value(openPackageId),
             retailPacksQty: retailPacksQty,
             cause: Value(cause),
             notes: Value((notes == null || notes.trim().isEmpty) ? null : notes.trim()),

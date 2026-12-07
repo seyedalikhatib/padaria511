@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../domain/services/export_archive_service.dart';
 import '../../../domain/services/inventory_service.dart';
+import '../../shared/ui_kit.dart';
 
 class AndroidInventoryScreen extends ConsumerStatefulWidget {
   const AndroidInventoryScreen({super.key});
@@ -54,6 +56,46 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
       }
     } finally {
       if (mounted) setState(() => _exportingPdf = false);
+    }
+  }
+
+  Future<void> _promptDirectFreezerQty({
+    required Product product,
+    required String freezerLabel,
+    required int currentQty,
+    required ValueChanged<int> onApplyDelta,
+  }) async {
+    final ctrl = TextEditingController(text: '$currentQty');
+    final typed = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('$freezerLabel — ${product.name}', style: const TextStyle(fontSize: 15.5)),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: const InputDecoration(
+            labelText: 'Pacotes fechados',
+            border: OutlineInputBorder(),
+          ),
+          onSubmitted: (v) => Navigator.pop(ctx, int.tryParse(v)),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, int.tryParse(ctrl.text)),
+            child: const Text('Salvar'),
+          ),
+        ],
+      ),
+    );
+    if (typed != null) {
+      final delta = typed.clamp(0, 9999) - currentQty;
+      if (delta != 0) {
+        HapticFeedback.lightImpact();
+        onApplyDelta(delta);
+      }
     }
   }
 
@@ -242,32 +284,25 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 14),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Pacotes fechados:', style: TextStyle(fontWeight: FontWeight.w600)),
-                  Row(
-                    children: [
-                      IconButton.outlined(
-                        onPressed: qty > 1 ? () => setSheetState(() => qty--) : null,
-                        icon: const Icon(Icons.remove),
-                      ),
-                      SizedBox(
-                        width: 44,
-                        child: Text('$qty',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                      ),
-                      IconButton.outlined(
-                        onPressed: () => setSheetState(() => qty++),
-                        icon: const Icon(Icons.add),
-                      ),
-                    ],
+                  const Padding(
+                    padding: EdgeInsets.only(top: 10),
+                    child: Text('Pacotes fechados:', style: TextStyle(fontWeight: FontWeight.w600)),
+                  ),
+                  AppThumbStepper(
+                    value: qty,
+                    min: 1,
+                    label: product.name,
+                    showQuickChips: true,
+                    onChanged: (next) => setSheetState(() => qty = next),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               SizedBox(
                 width: double.infinity,
                 height: 46,
@@ -377,15 +412,10 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                     children: [
                       Padding(
                         padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-                        child: TextField(
+                        child: AppSearchBar(
                           controller: _searchCtrl,
+                          hintText: 'Buscar código, nome ou marca...',
                           onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(
-                            hintText: 'Buscar código, nome ou marca...',
-                            prefixIcon: Icon(Icons.search, size: 20),
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
                         ),
                       ),
                       SizedBox(
@@ -409,84 +439,139 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                       ),
                       const SizedBox(height: 6),
                       Expanded(
-                        child: ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 8),
-                          itemBuilder: (_, index) {
-                            final prod = filtered[index];
-                            final opens = openByProd[prod.id] ?? [];
-                            final prodReceipts = receiptsByProd[prod.id] ?? [];
+                        child: filtered.isEmpty
+                            ? const AppEmptyState(
+                                icon: Icons.inventory_2_outlined,
+                                title: 'Nenhum produto encontrado',
+                                subtitle: 'Ajuste o filtro de categoria ou limpe a busca.',
+                              )
+                            : ListView.separated(
+                                padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                                itemCount: filtered.length,
+                                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                                itemBuilder: (_, index) {
+                                  final prod = filtered[index];
+                                  final opens = openByProd[prod.id] ?? [];
+                                  final prodReceipts = receiptsByProd[prod.id] ?? [];
 
-                            return Card(
-                              child: Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            '${prod.scaleCode} | ${prod.name}',
-                                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-                                            overflow: TextOverflow.ellipsis,
+                                  return Card(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(12),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  '${prod.scaleCode} | ${prod.name}',
+                                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                              TextButton(
+                                                onPressed: () =>
+                                                    _showProductActionsSheet(prod, opens, prodReceipts),
+                                                child: Text('Ações (${opens.length} ab.)',
+                                                    style: const TextStyle(fontSize: 12)),
+                                              ),
+                                            ],
                                           ),
-                                        ),
-                                        TextButton(
-                                          onPressed: () =>
-                                              _showProductActionsSheet(prod, opens, prodReceipts),
-                                          child: Text('Ações (${opens.length} ab.)',
-                                              style: const TextStyle(fontSize: 12)),
-                                        ),
-                                      ],
+                                          Text(
+                                            prod.brand,
+                                            style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: _freezerPillStepper(
+                                                  label: 'Padaria',
+                                                  value: prod.qtyPadariaFechados,
+                                                  onMinus: () {
+                                                    HapticFeedback.lightImpact();
+                                                    ref
+                                                        .read(inventoryServiceProvider)
+                                                        .adjustFreezerQty(prod, deltaPadaria: -1);
+                                                  },
+                                                  onPlus: () {
+                                                    HapticFeedback.lightImpact();
+                                                    ref
+                                                        .read(inventoryServiceProvider)
+                                                        .adjustFreezerQty(prod, deltaPadaria: 1);
+                                                  },
+                                                  onTapNumber: () => _promptDirectFreezerQty(
+                                                    product: prod,
+                                                    freezerLabel: 'Freezer Padaria',
+                                                    currentQty: prod.qtyPadariaFechados,
+                                                    onApplyDelta: (d) => ref
+                                                        .read(inventoryServiceProvider)
+                                                        .adjustFreezerQty(prod, deltaPadaria: d),
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Expanded(
+                                                child: _freezerPillStepper(
+                                                  label: 'Branco',
+                                                  value: prod.qtyReservaBranco,
+                                                  onMinus: () {
+                                                    HapticFeedback.lightImpact();
+                                                    ref
+                                                        .read(inventoryServiceProvider)
+                                                        .adjustFreezerQty(prod, deltaBranco: -1);
+                                                  },
+                                                  onPlus: () {
+                                                    HapticFeedback.lightImpact();
+                                                    ref
+                                                        .read(inventoryServiceProvider)
+                                                        .adjustFreezerQty(prod, deltaBranco: 1);
+                                                  },
+                                                  onTapNumber: () => _promptDirectFreezerQty(
+                                                    product: prod,
+                                                    freezerLabel: 'Reserva Branco',
+                                                    currentQty: prod.qtyReservaBranco,
+                                                    onApplyDelta: (d) => ref
+                                                        .read(inventoryServiceProvider)
+                                                        .adjustFreezerQty(prod, deltaBranco: d),
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Expanded(
+                                                child: _freezerPillStepper(
+                                                  label: 'Vidro',
+                                                  value: prod.qtyReservaVidro,
+                                                  onMinus: () {
+                                                    HapticFeedback.lightImpact();
+                                                    ref
+                                                        .read(inventoryServiceProvider)
+                                                        .adjustFreezerQty(prod, deltaVidro: -1);
+                                                  },
+                                                  onPlus: () {
+                                                    HapticFeedback.lightImpact();
+                                                    ref
+                                                        .read(inventoryServiceProvider)
+                                                        .adjustFreezerQty(prod, deltaVidro: 1);
+                                                  },
+                                                  onTapNumber: () => _promptDirectFreezerQty(
+                                                    product: prod,
+                                                    freezerLabel: 'Reserva Vidro',
+                                                    currentQty: prod.qtyReservaVidro,
+                                                    onApplyDelta: (d) => ref
+                                                        .read(inventoryServiceProvider)
+                                                        .adjustFreezerQty(prod, deltaVidro: d),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                    Text(
-                                      prod.brand,
-                                      style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        _miniFreezerStepper(
-                                          label: 'Padaria',
-                                          value: prod.qtyPadariaFechados,
-                                          onMinus: () => ref
-                                              .read(inventoryServiceProvider)
-                                              .adjustFreezerQty(prod, deltaPadaria: -1),
-                                          onPlus: () => ref
-                                              .read(inventoryServiceProvider)
-                                              .adjustFreezerQty(prod, deltaPadaria: 1),
-                                        ),
-                                        _miniFreezerStepper(
-                                          label: 'Branco',
-                                          value: prod.qtyReservaBranco,
-                                          onMinus: () => ref
-                                              .read(inventoryServiceProvider)
-                                              .adjustFreezerQty(prod, deltaBranco: -1),
-                                          onPlus: () => ref
-                                              .read(inventoryServiceProvider)
-                                              .adjustFreezerQty(prod, deltaBranco: 1),
-                                        ),
-                                        _miniFreezerStepper(
-                                          label: 'Vidro',
-                                          value: prod.qtyReservaVidro,
-                                          onMinus: () => ref
-                                              .read(inventoryServiceProvider)
-                                              .adjustFreezerQty(prod, deltaVidro: -1),
-                                          onPlus: () => ref
-                                              .read(inventoryServiceProvider)
-                                              .adjustFreezerQty(prod, deltaVidro: 1),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
+                                  );
+                                },
                               ),
-                            );
-                          },
-                        ),
                       ),
                     ],
                   );
@@ -527,7 +612,7 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                         child: ListView.separated(
                           padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
                           itemCount: filtered.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 6),
+                          separatorBuilder: (_, _) => const SizedBox(height: 6),
                           itemBuilder: (_, index) {
                             final c = filtered[index];
                             final step = c.name.toLowerCase().contains('celofane') ? 0.5 : 1.0;
@@ -541,21 +626,24 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     IconButton(
-                                      visualDensity: VisualDensity.compact,
                                       onPressed: c.sealedQty > 0
-                                          ? () => ref.read(inventoryServiceProvider).adjustConsumableQty(c, -step)
+                                          ? () {
+                                              HapticFeedback.lightImpact();
+                                              ref.read(inventoryServiceProvider).adjustConsumableQty(c, -step);
+                                            }
                                           : null,
-                                      icon: const Icon(Icons.remove_circle_outline, size: 20),
+                                      icon: const Icon(Icons.remove_circle_outline, size: 22),
                                     ),
                                     Text(
                                       '${_fmtQty(c.sealedQty)} ${c.unitLabel}',
                                       style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
                                     ),
                                     IconButton(
-                                      visualDensity: VisualDensity.compact,
-                                      onPressed: () =>
-                                          ref.read(inventoryServiceProvider).adjustConsumableQty(c, step),
-                                      icon: const Icon(Icons.add_circle_outline, size: 20),
+                                      onPressed: () {
+                                        HapticFeedback.lightImpact();
+                                        ref.read(inventoryServiceProvider).adjustConsumableQty(c, step);
+                                      },
+                                      icon: const Icon(Icons.add_circle_outline, size: 22),
                                     ),
                                   ],
                                 ),
@@ -575,43 +663,63 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
     );
   }
 
-  Widget _miniFreezerStepper({
+  Widget _freezerPillStepper({
     required String label,
     required int value,
     required VoidCallback onMinus,
     required VoidCallback onPlus,
+    required VoidCallback onTapNumber,
   }) {
-    return Column(
-      children: [
-        Text(label, style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              onPressed: value > 0 ? onMinus : null,
-              icon: const Icon(Icons.remove_circle_outline, size: 19),
-            ),
-            SizedBox(
-              width: 24,
-              child: Text(
-                '$value',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        children: [
+          Text(
+            label,
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 2),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              SizedBox(
+                width: 34,
+                height: 36,
+                child: IconButton(
+                  padding: EdgeInsets.zero,
+                  onPressed: value > 0 ? onMinus : null,
+                  icon: const Icon(Icons.remove, size: 18),
+                ),
               ),
-            ),
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              onPressed: onPlus,
-              icon: const Icon(Icons.add_circle_outline, size: 19),
-            ),
-          ],
-        ),
-      ],
+              InkWell(
+                onTap: onTapNumber,
+                borderRadius: BorderRadius.circular(6),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                  child: Text(
+                    '$value',
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 34,
+                height: 36,
+                child: IconButton(
+                  padding: EdgeInsets.zero,
+                  onPressed: onPlus,
+                  icon: const Icon(Icons.add, size: 18),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

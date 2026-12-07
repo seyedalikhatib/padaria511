@@ -116,7 +116,7 @@ class BakingSessions extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 7. Registros de Fornada
+/// 7. Registros de Fornada (v5: adiciona promoType 4-vias + shiftTag)
 class FornadaEntries extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get sessionId => text().references(BakingSessions, #id)();
@@ -124,6 +124,9 @@ class FornadaEntries extends Table {
   IntColumn get retailPacksQty => integer()(); // Pacotes colocados na vitrine
   IntColumn get bandejasQty => integer().withDefault(const Constant(0))(); // Limite forno: 4 bandejas
   TextColumn get entryDate => text()(); // YYYY-MM-DD (suporta retroativo até 7 dias)
+  BoolColumn get isPromo => boolean().withDefault(const Constant(false))(); // true se promoType != normal
+  TextColumn get promoType => text().withDefault(const Constant('normal'))(); // normal, desconto_loja, promocao_empresa, desconto_tarde
+  TextColumn get shiftTag => text().withDefault(const Constant('manha'))(); // manha, tarde_noite
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
@@ -148,22 +151,39 @@ class PerdaEntries extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 9. Pães Industriais (Controle de Prateleira e DV)
-class IndustrialBreads extends Table {
+/// 9. Catálogo Permanente de Pães Industriais
+@DataClassName('IndustrialCatalogItem')
+class IndustrialCatalog extends Table {
   TextColumn get id => text()(); // UUID
-  TextColumn get barcode => text()();
+  TextColumn get barcode => text().withDefault(const Constant(''))(); // EAN-13
   TextColumn get name => text()();
   TextColumn get brand => text().withDefault(const Constant(''))();
-  IntColumn get quantity => integer()();
-  TextColumn get expiryDate => text()(); // DV: YYYY-MM-DD
-  TextColumn get status => text().withDefault(const Constant('ativo'))(); // ativo, reduzido, retirado
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
   @override
   Set<Column> get primaryKey => {id};
 }
 
-/// 10. Tarefas de Limpeza (POP-14 Adaptado Loja 511)
+/// 10. Lotes de Pães Industriais na Prateleira (Controle de DV)
+class IndustrialBreads extends Table {
+  TextColumn get id => text()(); // UUID
+  TextColumn get catalogId => text().nullable()(); // Referência a IndustrialCatalog.id
+  TextColumn get barcode => text()();
+  TextColumn get name => text()();
+  TextColumn get brand => text().withDefault(const Constant(''))();
+  IntColumn get quantity => integer()();
+  IntColumn get initialQty => integer().nullable()(); // Qtd inicial para Taxa de Resgate DV
+  TextColumn get expiryDate => text()(); // DV: YYYY-MM-DD
+  TextColumn get status => text().withDefault(const Constant('ativo'))(); // ativo, reduzido, retirado
+  TextColumn get reducedAt => text().nullable()(); // YYYY-MM-DD quando entrou em Preço Reduzido
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 11. Tarefas de Limpeza (POP-14 Adaptado Loja 511)
 class CleaningTasks extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get equipment => text()(); // Vitrine, Bandejas, Climatizadora, Forno, etc.
@@ -178,7 +198,7 @@ class CleaningTasks extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 11. Histórico de Limpeza (Auditoria PDF)
+/// 12. Histórico de Limpeza (Auditoria PDF)
 class CleaningLogs extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get taskId => text().references(CleaningTasks, #id)();
@@ -192,7 +212,7 @@ class CleaningLogs extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 12. Alertas e Pipeline de Pedidos (com justificativa de resolução)
+/// 13. Alertas e Pipeline de Pedidos (com justificativa de resolução)
 class StockAlerts extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get itemId => text()();
@@ -208,6 +228,22 @@ class StockAlerts extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// 14. Diário da Padaria — Contexto Diário (Clima, Desconto Noturno, Anomalia/Equipamento e Nota)
+@DataClassName('DailyContext')
+class DailyContexts extends Table {
+  TextColumn get id => text()(); // YYYY-MM-DD (chave única por dia para merge sem conflito)
+  TextColumn get dateIso => text()(); // YYYY-MM-DD
+  TextColumn get weather => text().withDefault(const Constant('normal'))(); // normal, chuva, tempestade
+  BoolColumn get eveningSupervisorDiscount => boolean().withDefault(const Constant(false))(); // Desconto Noturno (Sim/Não)
+  BoolColumn get isAnomaly => boolean().withDefault(const Constant(false))(); // Dia atípico (equipamento/energia)
+  TextColumn get anomalyReason => text().nullable()(); // ex: Equipamento essencial quebrado, Falta de energia
+  TextColumn get labNote => text().nullable()(); // Nota rápida / diário de experimentos
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DriftDatabase(tables: [
   Products,
   CdReceipts,
@@ -217,16 +253,18 @@ class StockAlerts extends Table {
   BakingSessions,
   FornadaEntries,
   PerdaEntries,
+  IndustrialCatalog,
   IndustrialBreads,
   CleaningTasks,
   CleaningLogs,
   StockAlerts,
+  DailyContexts,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -244,6 +282,54 @@ class AppDatabase extends _$AppDatabase {
           if (from < 3) {
             await m.addColumn(stockAlerts, stockAlerts.resolutionReason);
             await m.addColumn(stockAlerts, stockAlerts.resolvedAt);
+          }
+          if (from < 4) {
+            await m.createTable(industrialCatalog);
+            await m.createTable(dailyContexts);
+            await m.addColumn(fornadaEntries, fornadaEntries.isPromo);
+            await m.addColumn(fornadaEntries, fornadaEntries.shiftTag);
+            await m.addColumn(industrialBreads, industrialBreads.catalogId);
+            await m.addColumn(industrialBreads, industrialBreads.initialQty);
+            await m.addColumn(industrialBreads, industrialBreads.reducedAt);
+
+            final existingBreads = await select(industrialBreads).get();
+            final catalogKeyToId = <String, String>{};
+            final now = DateTime.now();
+
+            for (final b in existingBreads) {
+              final cleanBarcode = b.barcode.trim();
+              final cleanBrand = b.brand.trim().toUpperCase();
+              final cleanName = b.name.trim();
+              final key = cleanBarcode.isNotEmpty
+                  ? 'ean:$cleanBarcode'
+                  : 'nb:$cleanBrand|${cleanName.toLowerCase()}';
+
+              var catId = catalogKeyToId[key];
+              if (catId == null) {
+                catId = 'cat_${b.id}';
+                catalogKeyToId[key] = catId;
+                await into(industrialCatalog).insertOnConflictUpdate(
+                  IndustrialCatalogCompanion.insert(
+                    id: catId,
+                    barcode: Value(cleanBarcode),
+                    name: cleanName,
+                    brand: Value(cleanBrand),
+                    updatedAt: Value(now),
+                  ),
+                );
+              }
+
+              await (update(industrialBreads)..where((t) => t.id.equals(b.id))).write(
+                IndustrialBreadsCompanion(
+                  catalogId: Value(catId),
+                  initialQty: Value(b.quantity),
+                ),
+              );
+            }
+          }
+          if (from < 5) {
+            await m.addColumn(fornadaEntries, fornadaEntries.promoType);
+            await m.addColumn(dailyContexts, dailyContexts.anomalyReason);
           }
         },
       );

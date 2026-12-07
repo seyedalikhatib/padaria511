@@ -4,15 +4,22 @@ import '../../../core/theme/app_theme.dart';
 import '../../../domain/services/alerts_service.dart';
 import '../../../domain/services/cleaning_service.dart';
 import '../../../domain/services/production_service.dart';
+import '../../shared/daily_context_strip.dart';
 
 class AndroidDashboardScreen extends ConsumerWidget {
   final ValueChanged<int> onSelectTab;
-  final VoidCallback onOpenMore;
+  final VoidCallback onOpenVenda;
+  final VoidCallback onOpenIndustrial;
+  final VoidCallback onOpenCleaning;
+  final VoidCallback onOpenAlerts;
 
   const AndroidDashboardScreen({
     super.key,
     required this.onSelectTab,
-    required this.onOpenMore,
+    required this.onOpenVenda,
+    required this.onOpenIndustrial,
+    required this.onOpenCleaning,
+    required this.onOpenAlerts,
   });
 
   @override
@@ -49,7 +56,11 @@ class AndroidDashboardScreen extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        // 2x2 Grid de KPIs
+        // Diário da Padaria retrátil (Clima, Desconto Noturno, Anomalia, Nota)
+        const DailyContextStrip(compact: true),
+        const SizedBox(height: 10),
+
+        // 2x2 Grid de KPIs com navegação direta
         Row(
           children: [
             Expanded(
@@ -62,7 +73,7 @@ class AndroidDashboardScreen extends ConsumerWidget {
                 icon: Icons.point_of_sale_outlined,
                 color: yLossPct > 20 ? AppColors.danger : AppColors.success,
                 bgColor: yLossPct > 20 ? AppColors.dangerSoft : AppColors.successSoft,
-                onTap: onOpenMore,
+                onTap: onOpenVenda,
               ),
             ),
             const SizedBox(width: 10),
@@ -90,7 +101,7 @@ class AndroidDashboardScreen extends ConsumerWidget {
                 icon: Icons.notifications_active_outlined,
                 color: criticalCount > 0 ? AppColors.danger : AppColors.warning,
                 bgColor: criticalCount > 0 ? AppColors.dangerSoft : AppColors.warningSoft,
-                onTap: onOpenMore,
+                onTap: onOpenAlerts,
               ),
             ),
             const SizedBox(width: 10),
@@ -109,7 +120,7 @@ class AndroidDashboardScreen extends ConsumerWidget {
                     ? AppColors.successSoft
                     : AppColors.infoSoft,
                 progress: cleanProgress,
-                onTap: onOpenMore,
+                onTap: onOpenCleaning,
               ),
             ),
           ],
@@ -157,9 +168,9 @@ class AndroidDashboardScreen extends ConsumerWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: onOpenMore,
-                        icon: const Icon(Icons.grid_view_outlined, size: 18),
-                        label: const Text('Mais Módulos'),
+                        onPressed: onOpenIndustrial,
+                        icon: const Icon(Icons.bakery_dining_outlined, size: 18),
+                        label: const Text('Industriais'),
                       ),
                     ),
                   ],
@@ -181,10 +192,17 @@ class AndroidDashboardScreen extends ConsumerWidget {
                   children: [
                     const Icon(Icons.priority_high, size: 18, color: AppColors.diaRed),
                     const SizedBox(width: 6),
-                    Text('Alertas Prioritários', style: Theme.of(context).textTheme.titleMedium),
+                    Expanded(
+                      child: Text('Alertas Prioritários', style: Theme.of(context).textTheme.titleMedium),
+                    ),
+                    if (liveAlerts.isNotEmpty)
+                      TextButton(
+                        onPressed: onOpenAlerts,
+                        child: const Text('Ver todos'),
+                      ),
                   ],
                 ),
-                const Divider(height: 16),
+                const Divider(height: 12),
                 if (liveAlerts.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 16),
@@ -206,6 +224,7 @@ class AndroidDashboardScreen extends ConsumerWidget {
                     return ListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
+                      onTap: onOpenAlerts,
                       leading: Icon(Icons.circle, size: 10, color: color),
                       title: Text(
                         alert.title,
@@ -219,6 +238,7 @@ class AndroidDashboardScreen extends ConsumerWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
+                      trailing: const Icon(Icons.chevron_right, size: 18, color: AppColors.textSecondary),
                     );
                   }),
               ],
