@@ -4,15 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/database/database_provider.dart';
 import '../../domain/services/alerts_service.dart';
+import '../../domain/services/app_settings_service.dart';
 import '../../domain/services/google_drive_sync_service.dart';
+import '../../domain/services/notification_service.dart';
 import 'alerts/android_alerts_screen.dart';
 import 'cleaning/android_cleaning_screen.dart';
 import 'dashboard/android_dashboard_screen.dart';
 import 'industrial/android_industrial_screen.dart';
 import 'inventory/android_inventory_screen.dart';
-import 'production/android_fornada_screen.dart';
-import 'production/android_perda_screen.dart';
-import 'production/android_venda_screen.dart';
+import 'production/android_padaria_fp_screen.dart';
 import 'scanner/android_smart_scanner_screen.dart';
 import 'sync/android_sync_screen.dart';
 
@@ -25,12 +25,32 @@ class AndroidShell extends ConsumerStatefulWidget {
 
 class _AndroidShellState extends ConsumerState<AndroidShell> {
   int _tabIndex = 0;
+  int _fpSubTab = 0;
+  int _fpSwitchTick = 0;
+  int _invSubTab = 0;
+  int _invSwitchTick = 0;
   bool _isSyncing = false;
 
-  static const _titles = ['Padaria 511', 'Fornada', 'Perda', 'Inventário', 'Mais Módulos'];
+  static const _titles = ['Padaria 511', 'Padaria Fp', 'Pães Industriais', 'Inventário', 'Mais Módulos'];
 
   void _pushScreen(Widget screen) {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+  }
+
+  void _openPadariaFpTab(int subTab) {
+    setState(() {
+      _tabIndex = 1;
+      _fpSubTab = subTab;
+      _fpSwitchTick++;
+    });
+  }
+
+  void _openInventoryTab(int subTab) {
+    setState(() {
+      _tabIndex = 3;
+      _invSubTab = subTab;
+      _invSwitchTick++;
+    });
   }
 
   Future<void> _quickSyncDrive() async {
@@ -39,6 +59,7 @@ class _AndroidShellState extends ConsumerState<AndroidShell> {
     setState(() => _isSyncing = true);
     try {
       final res = await ref.read(googleDriveSyncServiceProvider).syncNow(pruneOldDriveBackups: false);
+      await NotificationService.instance.rescheduleAll(ref.read(appDatabaseProvider));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -109,20 +130,25 @@ class _AndroidShellState extends ConsumerState<AndroidShell> {
         error: (err, _) => Center(child: Text('Erro: $err', style: const TextStyle(color: AppColors.danger))),
         data: (_) => switch (_tabIndex) {
           0 => AndroidDashboardScreen(
-              onSelectTab: (i) => setState(() => _tabIndex = i),
-              onOpenVenda: () => _pushScreen(const AndroidVendaScreen()),
-              onOpenIndustrial: () => _pushScreen(const AndroidIndustrialScreen()),
+              onOpenPadariaFpTab: _openPadariaFpTab,
+              onOpenIndustrial: () => setState(() => _tabIndex = 2),
+              onOpenInventory: () => _openInventoryTab(0),
+              onOpenInventoryAudit: () => _openInventoryTab(2),
               onOpenCleaning: () => _pushScreen(const AndroidCleaningScreen()),
               onOpenAlerts: () => _pushScreen(const AndroidAlertsScreen()),
             ),
-          1 => const AndroidFornadaScreen(),
-          2 => const AndroidPerdaScreen(),
-          3 => const AndroidInventoryScreen(),
+          1 => AndroidPadariaFpScreen(
+              initialSubTab: _fpSubTab,
+              switchTick: _fpSwitchTick,
+            ),
+          2 => const AndroidIndustrialScreen(embedded: true),
+          3 => AndroidInventoryScreen(
+              initialTab: _invSubTab,
+              switchTick: _invSwitchTick,
+            ),
           _ => _AndroidMoreMenu(
               liveAlertsCount: liveAlertsCount,
               onOpenScanner: () => _pushScreen(const AndroidSmartScannerScreen()),
-              onOpenVenda: () => _pushScreen(const AndroidVendaScreen()),
-              onOpenIndustrial: () => _pushScreen(const AndroidIndustrialScreen()),
               onOpenCleaning: () => _pushScreen(const AndroidCleaningScreen()),
               onOpenAlerts: () => _pushScreen(const AndroidAlertsScreen()),
               onOpenSync: () => _pushScreen(const AndroidSyncScreen()),
@@ -135,33 +161,29 @@ class _AndroidShellState extends ConsumerState<AndroidShell> {
           HapticFeedback.selectionClick();
           setState(() => _tabIndex = i);
         },
-        destinations: [
-          const NavigationDestination(
+        destinations: const [
+          NavigationDestination(
             icon: Icon(Icons.dashboard_outlined),
             selectedIcon: Icon(Icons.dashboard),
             label: 'Painel',
           ),
-          const NavigationDestination(
+          NavigationDestination(
             icon: Icon(Icons.local_fire_department_outlined),
             selectedIcon: Icon(Icons.local_fire_department),
-            label: 'Fornada',
+            label: 'Padaria Fp',
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.delete_outline),
-            selectedIcon: Icon(Icons.delete),
-            label: 'Perda',
+          NavigationDestination(
+            icon: Icon(Icons.bakery_dining_outlined),
+            selectedIcon: Icon(Icons.bakery_dining),
+            label: 'Industriais',
           ),
-          const NavigationDestination(
+          NavigationDestination(
             icon: Icon(Icons.inventory_2_outlined),
             selectedIcon: Icon(Icons.inventory_2),
             label: 'Inventário',
           ),
           NavigationDestination(
-            icon: Badge(
-              isLabelVisible: liveAlertsCount > 0,
-              label: Text('$liveAlertsCount'),
-              child: const Icon(Icons.menu),
-            ),
+            icon: Icon(Icons.menu),
             label: 'Mais',
           ),
         ],
@@ -170,11 +192,9 @@ class _AndroidShellState extends ConsumerState<AndroidShell> {
   }
 }
 
-class _AndroidMoreMenu extends StatelessWidget {
+class _AndroidMoreMenu extends ConsumerWidget {
   final int liveAlertsCount;
   final VoidCallback onOpenScanner;
-  final VoidCallback onOpenVenda;
-  final VoidCallback onOpenIndustrial;
   final VoidCallback onOpenCleaning;
   final VoidCallback onOpenAlerts;
   final VoidCallback onOpenSync;
@@ -182,15 +202,15 @@ class _AndroidMoreMenu extends StatelessWidget {
   const _AndroidMoreMenu({
     required this.liveAlertsCount,
     required this.onOpenScanner,
-    required this.onOpenVenda,
-    required this.onOpenIndustrial,
     required this.onOpenCleaning,
     required this.onOpenAlerts,
     required this.onOpenSync,
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final guardrailOn = ref.watch(weekdayGuardrailEnabledProvider);
+
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
@@ -199,26 +219,8 @@ class _AndroidMoreMenu extends StatelessWidget {
           color: AppColors.diaRed,
           bg: AppColors.diaRedSoft,
           title: 'Scanner Inteligente (Câmera)',
-          subtitle: 'Ler EAN-13 ou etiqueta de balança (Industriais e Assados)',
+          subtitle: 'Ler EAN-13 ou balança • Vincular ou criar novos produtos',
           onTap: onOpenScanner,
-        ),
-        const SizedBox(height: 8),
-        _menuTile(
-          icon: Icons.point_of_sale_outlined,
-          color: AppColors.success,
-          bg: AppColors.successSoft,
-          title: 'Venda (Fornada − Perda)',
-          subtitle: 'Resumo automático de ontem e hoje com % Perda',
-          onTap: onOpenVenda,
-        ),
-        const SizedBox(height: 8),
-        _menuTile(
-          icon: Icons.bakery_dining_outlined,
-          color: AppColors.diaRed,
-          bg: AppColors.diaRedSoft,
-          title: 'Pães Industriais (DV)',
-          subtitle: 'Prateleira, Catálogo por Marca, Preço Reduzido e Retirados',
-          onTap: onOpenIndustrial,
         ),
         const SizedBox(height: 8),
         _menuTile(
@@ -234,8 +236,8 @@ class _AndroidMoreMenu extends StatelessWidget {
           icon: Icons.notifications_active_outlined,
           color: AppColors.warning,
           bg: AppColors.warningSoft,
-          title: 'Alertas & Pipeline',
-          subtitle: 'Estoque crítico, pedidos e lavagem semanal de óleo',
+          title: 'Alertas (Estoque & Validades)',
+          subtitle: 'Pipeline de pedidos separado dos alertas de vencimento',
           badgeCount: liveAlertsCount,
           onTap: onOpenAlerts,
         ),
@@ -245,8 +247,23 @@ class _AndroidMoreMenu extends StatelessWidget {
           color: AppColors.textPrimary,
           bg: AppColors.background,
           title: 'Sincronização & Backup',
-          subtitle: 'Google Drive (1-clique) e transferência manual .json',
+          subtitle: 'Google Drive (1-clique) e exportação .json para Downloads',
           onTap: onOpenSync,
+        ),
+        const SizedBox(height: 14),
+        Card(
+          child: SwitchListTile(
+            title: const Text(
+              'Aviso de Média por Dia na Fornada',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+            ),
+            subtitle: const Text(
+              'Exibe a média das últimas 4 semanas ao lançar Fornada (pode desativar a qualquer momento).',
+              style: TextStyle(fontSize: 11.5),
+            ),
+            value: guardrailOn,
+            onChanged: (v) => ref.read(appSettingsServiceProvider).setWeekdayGuardrailEnabled(v),
+          ),
         ),
         const SizedBox(height: 20),
         Center(

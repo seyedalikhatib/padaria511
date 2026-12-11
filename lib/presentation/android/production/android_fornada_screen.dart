@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/database/app_database.dart';
+import '../../../domain/services/app_settings_service.dart';
 import '../../../domain/services/inventory_service.dart';
 import '../../../domain/services/production_service.dart';
 import '../../shared/confirm_delete_dialog.dart';
 import '../../shared/ui_kit.dart';
+import '../../shared/weekday_guardrail_banner.dart';
 
 class AndroidFornadaScreen extends ConsumerStatefulWidget {
   const AndroidFornadaScreen({super.key});
@@ -17,13 +19,14 @@ class AndroidFornadaScreen extends ConsumerStatefulWidget {
 
 class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
     with SingleTickerProviderStateMixin {
+  static const List<String> _weekdayShort = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
+
   late final TabController _tabController;
   DateTime _selectedDate = DateTime.now();
   String _selectedCategory = kProductCategories.first;
   String? _selectedSubCategory;
+  bool _hideOutOfStock = true;
   final _searchCtrl = TextEditingController();
-
-  bool _isPaoFrances(Product? p) => p?.category == 'Pães Franceses';
 
   String _fmtNum(double v) =>
       v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1).replaceAll('.', ',');
@@ -62,19 +65,64 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
     return kPromoNormal;
   }
 
+  /// Calcula a média de venda das últimas 4 ocorrências do mesmo dia da semana por produto
+  Map<String, ({int samples, double avgVenda})> _computeWeekdayAverages({
+    required int weekday,
+    required List<FornadaEntry> allFornadas,
+    required List<PerdaEntry> allPerdas,
+  }) {
+    final todayIso = formatIsoDate(DateTime.now());
+    final bakedByProdDate = <String, Map<String, int>>{};
+    for (final f in allFornadas) {
+      if (f.entryDate == todayIso) continue;
+      if (parseIsoDate(f.entryDate).weekday != weekday) continue;
+      bakedByProdDate.putIfAbsent(f.productId, () => {});
+      bakedByProdDate[f.productId]![f.entryDate] =
+          (bakedByProdDate[f.productId]![f.entryDate] ?? 0) + f.retailPacksQty;
+    }
+
+    final lostByProdDate = <String, Map<String, int>>{};
+    for (final p in allPerdas) {
+      if (parseIsoDate(p.originDate).weekday != weekday) continue;
+      lostByProdDate.putIfAbsent(p.productId, () => {});
+      lostByProdDate[p.productId]![p.originDate] =
+          (lostByProdDate[p.productId]![p.originDate] ?? 0) + p.retailPacksQty;
+    }
+
+    final out = <String, ({int samples, double avgVenda})>{};
+    for (final entry in bakedByProdDate.entries) {
+      final dates = entry.value.keys.toList()..sort((a, b) => b.compareTo(a));
+      final recent = dates.take(4).toList();
+      if (recent.isEmpty) continue;
+      int sumSold = 0;
+      for (final d in recent) {
+        final b = entry.value[d] ?? 0;
+        final l = lostByProdDate[entry.key]?[d] ?? 0;
+        sumSold += (b - l).clamp(0, 999999);
+      }
+      out[entry.key] = (samples: recent.length, avgVenda: sumSold / recent.length);
+    }
+    return out;
+  }
+
   Future<void> _showLogSheet(
     Product product,
     List<BakingSession> sessions,
     List<FornadaEntry> dayEntries,
   ) async {
-    final isPF = _isPaoFrances(product);
+    final isPF = isPaoFrancesProduct(product);
     int packs = 1;
     int bandejas = isPF ? 1 : 0;
+    int unitsPerPack = isPF ? 3 : product.unitsPerPack;
     final dateIso = formatIsoDate(_selectedDate);
     String sessionMode = 'auto';
     String promoType = _stickyPromoForProduct(product.id, dayEntries);
     String shiftTag = defaultShiftTagForDate(dateIso);
     final timeFmt = DateFormat('HH:mm');
+
+    final alreadyBakedToday = dayEntries
+        .where((e) => e.productId == product.id)
+        .fold<int>(0, (s, e) => s + e.retailPacksQty);
 
     await showModalBottomSheet(
       context: context,
@@ -95,10 +143,35 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                     style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
                   ),
                   Text(
-                    '${product.brand} • ${product.unitsPerPack} unid./pct',
+                    '${product.brand} • $unitsPerPack unid./pct (${packs * unitsPerPack} un. total)'
+                    '${alreadyBakedToday > 0 ? " • Já lançado no dia: $alreadyBakedToday pct" : ""}',
                     style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
                   ),
-                  const SizedBox(height: 16),
+                  // Aviso silencioso de dia da semana (considerando o total acumulado do dia + este lote)
+                  WeekdayGuardrailBanner(
+                    product: product,
+                    entryDate: _selectedDate,
+                    typedPacks: alreadyBakedToday + packs,
+                  ),
+                  if (isPF) ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Unidades por Embalagem (Pão Francês)',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      children: kPaoFrancesPackOptions.map((opt) {
+                        return ChoiceChip(
+                          label: Text('$opt unid. / embalagem', style: const TextStyle(fontSize: 12.5)),
+                          selected: unitsPerPack == opt,
+                          onSelected: (_) => setSheetState(() => unitsPerPack = opt),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -133,8 +206,6 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                     ),
                   ],
                   const SizedBox(height: 14),
-
-                  // Condição / Promoção (4 vias)
                   const Text('Condição / Promoção', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
                   Wrap(
@@ -150,8 +221,6 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                     }).toList(),
                   ),
                   const SizedBox(height: 12),
-
-                  // Turno (Manhã vs Tarde/Noite)
                   const Text('Turno da Fornada', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
                   Wrap(
@@ -166,7 +235,6 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                     }).toList(),
                   ),
                   const SizedBox(height: 12),
-
                   InputDecorator(
                     decoration: const InputDecoration(
                       labelText: 'Sessão de Assamento (2h)',
@@ -209,6 +277,7 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                               product: product,
                               retailPacksQty: packs,
                               bandejasQty: isPF ? bandejas : 0,
+                              unitsPerPack: isPF ? unitsPerPack : null,
                               entryDateIso: dateIso,
                               explicitSessionId:
                                   (sessionMode != 'auto' && sessionMode != 'new') ? sessionMode : null,
@@ -218,9 +287,10 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                             );
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (mounted) {
+                          final packTag = isPF ? ' ($unitsPerPack un./emb.)' : '';
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text('Fornada: $packs pct de ${product.name}.'),
+                              content: Text('Fornada: $packs pct$packTag de ${product.name}.'),
                               backgroundColor: AppColors.success,
                             ),
                           );
@@ -240,9 +310,10 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
   }
 
   Future<void> _showEditSheet(FornadaEntry entry, Product? product) async {
-    final isPF = _isPaoFrances(product);
+    final isPF = isPaoFrancesProduct(product);
     int packs = entry.retailPacksQty;
     int bandejas = entry.bandejasQty;
+    int unitsPerPack = entry.unitsPerPack ?? product?.unitsPerPack ?? 3;
     String promoType = kPromoLabels.containsKey(entry.promoType) ? entry.promoType : kPromoNormal;
     String shiftTag = kShiftLabels.containsKey(entry.shiftTag) ? entry.shiftTag : kShiftManha;
 
@@ -262,7 +333,25 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                   'Editar — ${product?.name ?? "Produto"}',
                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
                 ),
-                const SizedBox(height: 16),
+                if (isPF) ...[
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Unidades por Embalagem (Pão Francês)',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    children: kPaoFrancesPackOptions.map((opt) {
+                      return ChoiceChip(
+                        label: Text('$opt unid. / embalagem', style: const TextStyle(fontSize: 12.5)),
+                        selected: unitsPerPack == opt,
+                        onSelected: (_) => setSheetState(() => unitsPerPack = opt),
+                      );
+                    }).toList(),
+                  ),
+                ],
+                const SizedBox(height: 14),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -336,6 +425,7 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                             product: product,
                             newRetailPacksQty: packs,
                             newBandejasQty: isPF ? bandejas : 0,
+                            newUnitsPerPack: isPF ? unitsPerPack : null,
                             newPromoType: promoType,
                             newShiftTag: shiftTag,
                           );
@@ -367,25 +457,49 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
   @override
   Widget build(BuildContext context) {
     final dateIso = formatIsoDate(_selectedDate);
+    final isToday = dateIso == formatIsoDate(DateTime.now());
+    final dayPrefix = isToday ? 'Hoje' : DateFormat('dd/MM').format(_selectedDate);
+    final dowShort = _weekdayShort[(_selectedDate.weekday - 1).clamp(0, 6)];
+
     final productsAsync = ref.watch(productsStreamProvider);
     final sessionsAsync = ref.watch(sessionsByDateProvider(dateIso));
     final entriesAsync = ref.watch(fornadaByDateProvider(dateIso));
+    final allFornadas = ref.watch(allFornadaStreamProvider).valueOrNull ?? [];
+    final allPerdas = ref.watch(allPerdaStreamProvider).valueOrNull ?? [];
+    final guardrailEnabled = ref.watch(weekdayGuardrailEnabledProvider);
+    final highLossFlags = ref.watch(highLossSkuFlagsProvider);
+
     final entries = entriesAsync.valueOrNull ?? [];
     final totalPacks = entries.fold<int>(0, (s, e) => s + e.retailPacksQty);
 
+    // Totais já assados/embalados no dia selecionado por produto
+    final bakedPacksByProd = <String, int>{};
+    final bakedBandejasByProd = <String, int>{};
+    for (final e in entries) {
+      bakedPacksByProd[e.productId] = (bakedPacksByProd[e.productId] ?? 0) + e.retailPacksQty;
+      bakedBandejasByProd[e.productId] = (bakedBandejasByProd[e.productId] ?? 0) + e.bandejasQty;
+    }
+
+    final weekdayAvgs = guardrailEnabled
+        ? _computeWeekdayAverages(
+            weekday: _selectedDate.weekday,
+            allFornadas: allFornadas,
+            allPerdas: allPerdas,
+          )
+        : const <String, ({int samples, double avgVenda})>{};
+
     return Column(
       children: [
-        // Barra de data compacta
         Container(
           color: AppColors.surface,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: Row(
             children: [
               const Icon(Icons.calendar_today_outlined, size: 17, color: AppColors.diaRed),
               const SizedBox(width: 8),
               Text(
                 DateFormat('dd/MM/yyyy (EEE)', 'pt_BR').format(_selectedDate),
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
               ),
               const SizedBox(width: 8),
               OutlinedButton(
@@ -417,15 +531,20 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
           child: TabBarView(
             controller: _tabController,
             children: [
-              // Aba 1: Seleção de Produtos
+              // Aba 1: Seleção de Produtos (com total já assado no dia + Média do dia da semana)
               productsAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => Center(child: Text('Erro: $e')),
                 data: (allProducts) {
                   final active = allProducts.where((p) => p.isActive).toList();
+                  final outOfStockCount = active.where((p) => p.isOutOfStock).length;
                   final query = _searchCtrl.text.trim().toLowerCase();
+
                   final subCats = active
-                      .where((p) => p.category == _selectedCategory && p.subCategory.isNotEmpty)
+                      .where((p) =>
+                          p.category == _selectedCategory &&
+                          p.subCategory.isNotEmpty &&
+                          (!_hideOutOfStock || !p.isOutOfStock))
                       .map((p) => p.subCategory)
                       .toSet()
                       .toList()
@@ -433,7 +552,9 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                   if (_selectedSubCategory != null && !subCats.contains(_selectedSubCategory)) {
                     _selectedSubCategory = null;
                   }
+
                   final filtered = active.where((p) {
+                    if (_hideOutOfStock && p.isOutOfStock) return false;
                     if (query.isNotEmpty) {
                       return '${p.scaleCode} ${p.name} ${p.brand}'.toLowerCase().contains(query);
                     }
@@ -447,10 +568,28 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                     children: [
                       Padding(
                         padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-                        child: AppSearchBar(
-                          controller: _searchCtrl,
-                          hintText: 'Buscar código, nome ou marca...',
-                          onChanged: (_) => setState(() {}),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: AppSearchBar(
+                                controller: _searchCtrl,
+                                hintText: 'Buscar código, nome ou marca...',
+                                onChanged: (_) => setState(() {}),
+                              ),
+                            ),
+                            if (outOfStockCount > 0) ...[
+                              const SizedBox(width: 6),
+                              FilterChip(
+                                visualDensity: VisualDensity.compact,
+                                label: Text(
+                                  _hideOutOfStock ? 'Ocult. ($outOfStockCount)' : 'Todos',
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                                selected: !_hideOutOfStock,
+                                onSelected: (showAll) => setState(() => _hideOutOfStock = !showAll),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                       if (query.isEmpty) ...[
@@ -502,27 +641,89 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                       ],
                       const Divider(height: 10),
                       Expanded(
-                        child: ListView.separated(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, _) => const Divider(height: 1),
-                          itemBuilder: (context, index) {
-                            final prod = filtered[index];
-                            return ListTile(
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(
-                                '${prod.scaleCode} | ${prod.name}',
-                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                        child: filtered.isEmpty
+                            ? const AppEmptyState(
+                                icon: Icons.bakery_dining_outlined,
+                                title: 'Nenhum produto disponível nesta seleção',
+                                subtitle: 'Itens marcados como Esgotado no Inventário ficam ocultos automaticamente.',
+                              )
+                            : ListView.separated(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                itemCount: filtered.length,
+                                separatorBuilder: (_, _) => const Divider(height: 1),
+                                itemBuilder: (context, index) {
+                                  final prod = filtered[index];
+                                  final highLoss = highLossFlags[prod.id];
+                                  final bakedToday = bakedPacksByProd[prod.id] ?? 0;
+                                  final bandejasToday = bakedBandejasByProd[prod.id] ?? 0;
+                                  final wdAvg = weekdayAvgs[prod.id];
+                                  final hasTarget = guardrailEnabled && wdAvg != null && wdAvg.samples > 0;
+                                  final hitTarget = hasTarget &&
+                                      wdAvg.avgVenda > 0 &&
+                                      bakedToday >= wdAvg.avgVenda.ceil();
+
+                                  final bandejasTxt =
+                                      (isPaoFrancesProduct(prod) && bandejasToday > 0) ? ' (${bandejasToday}b)' : '';
+                                  final targetTxt = hasTarget
+                                      ? ' • Média $dowShort: ${_fmtNum(wdAvg.avgVenda)}'
+                                      : '';
+                                  final dayBadgeLabel = '$dayPrefix: $bakedToday pct$bandejasTxt$targetTxt';
+
+                                  final (Color badgeColor, Color badgeBg) = hitTarget
+                                      ? (AppColors.warning, AppColors.warningSoft)
+                                      : bakedToday > 0
+                                          ? (AppColors.success, AppColors.successSoft)
+                                          : (AppColors.textSecondary, AppColors.background);
+
+                                  return ListTile(
+                                    dense: true,
+                                    contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                                    title: Text(
+                                      '${prod.scaleCode} | ${prod.name}',
+                                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                                    ),
+                                    subtitle: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        const SizedBox(height: 2),
+                                        Text(prod.brand, style: const TextStyle(fontSize: 11.5)),
+                                        const SizedBox(height: 4),
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          crossAxisAlignment: WrapCrossAlignment.center,
+                                          children: [
+                                            AppStatusBadge(
+                                              label: dayBadgeLabel,
+                                              color: badgeColor,
+                                              backgroundColor: badgeBg,
+                                              fontSize: 10.5,
+                                            ),
+                                            if (prod.isOutOfStock)
+                                              const AppStatusBadge(
+                                                label: 'ESGOTADO',
+                                                color: AppColors.textSecondary,
+                                                backgroundColor: AppColors.background,
+                                                fontSize: 10,
+                                              ),
+                                            if (highLoss != null)
+                                              AppStatusBadge(
+                                                label: 'Alta Perda ${highLoss.lossPercent.toStringAsFixed(0)}%',
+                                                color: AppColors.danger,
+                                                backgroundColor: AppColors.dangerSoft,
+                                                fontSize: 10,
+                                              ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                    trailing: FilledButton(
+                                      onPressed: () => _showLogSheet(prod, sessions, entries),
+                                      child: const Text('+'),
+                                    ),
+                                  );
+                                },
                               ),
-                              subtitle: Text(prod.brand, style: const TextStyle(fontSize: 12)),
-                              trailing: FilledButton(
-                                onPressed: () => _showLogSheet(prod, sessions, entries),
-                                child: const Text('+'),
-                              ),
-                            );
-                          },
-                        ),
                       ),
                     ],
                   );
@@ -582,9 +783,11 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                               const Divider(height: 14),
                               ...sEntries.map((entry) {
                                 final prod = prodMap[entry.productId];
-                                final showB = _isPaoFrances(prod) && entry.bandejasQty > 0;
+                                final isPF = isPaoFrancesProduct(prod);
+                                final showB = isPF && entry.bandejasQty > 0;
                                 final promoBadge = _buildPromoBadge(entry.promoType);
                                 final isTarde = entry.shiftTag == kShiftTardeNoite;
+                                final pfPackSize = entry.unitsPerPack ?? prod?.unitsPerPack ?? 3;
 
                                 return Padding(
                                   padding: const EdgeInsets.symmetric(vertical: 3),
@@ -628,11 +831,20 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                                           ),
                                         ],
                                       ),
-                                      if (promoBadge != null || isTarde) ...[
+                                      if (isPF || promoBadge != null || isTarde) ...[
                                         const SizedBox(height: 2),
                                         Wrap(
                                           spacing: 6,
+                                          runSpacing: 4,
                                           children: [
+                                            if (isPF)
+                                              AppStatusBadge(
+                                                label: '$pfPackSize un./emb.',
+                                                color: pfPackSize == 2 ? AppColors.warning : AppColors.info,
+                                                backgroundColor:
+                                                    pfPackSize == 2 ? AppColors.warningSoft : AppColors.infoSoft,
+                                                fontSize: 10.5,
+                                              ),
                                             if (promoBadge != null) promoBadge,
                                             if (isTarde)
                                               const AppStatusBadge(

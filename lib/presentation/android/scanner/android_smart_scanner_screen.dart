@@ -1,5 +1,3 @@
-import 'dart:io';
-import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,18 +7,19 @@ import '../../../core/theme/app_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/database/database_provider.dart';
 import '../../../domain/services/industrial_bread_service.dart';
+import '../../../domain/services/inventory_audit_service.dart';
 import '../../../domain/services/inventory_service.dart';
 import '../../../domain/services/production_service.dart';
 import '../../shared/ui_kit.dart';
+import '../../shared/weekday_guardrail_banner.dart';
 
-/// Scanner Inteligente Unificado (Android Câmera):
-/// - pickerOnly = true: apenas retorna o código lido (usado no ícone de câmera dos formulários)
-/// - pickerOnly = false: identifica automaticamente etiqueta de balança (Formato A),
-///   EAN-13 de produto assado ou EAN-13 de Pão Industrial, com fluxo de vínculo/cadastro se desconhecido.
 class AndroidSmartScannerScreen extends ConsumerStatefulWidget {
   final bool pickerOnly;
 
-  const AndroidSmartScannerScreen({super.key, this.pickerOnly = false});
+  const AndroidSmartScannerScreen({
+    super.key,
+    this.pickerOnly = false,
+  });
 
   @override
   ConsumerState<AndroidSmartScannerScreen> createState() => _AndroidSmartScannerScreenState();
@@ -28,7 +27,7 @@ class AndroidSmartScannerScreen extends ConsumerStatefulWidget {
 
 class _AndroidSmartScannerScreenState extends ConsumerState<AndroidSmartScannerScreen> {
   final MobileScannerController _controller = MobileScannerController(
-    detectionSpeed: DetectionSpeed.noDuplicates,
+    detectionSpeed: DetectionSpeed.normal,
   );
   bool _handling = false;
   bool _torchOn = false;
@@ -39,125 +38,349 @@ class _AndroidSmartScannerScreenState extends ConsumerState<AndroidSmartScannerS
     super.dispose();
   }
 
-  Future<void> _onDetect(BarcodeCapture capture) async {
-    if (_handling) return;
-    String? rawCode;
-    for (final b in capture.barcodes) {
-      final val = b.rawValue?.trim();
-      if (val != null && val.isNotEmpty) {
-        rawCode = val;
-        break;
+  /// Reconhece etiqueta Pós-Aberto da balança DIA: 13 dígitos começando com '2' + código zero-padded (6 dígitos) + peso (5 dígitos) + DV
+  /// Ex: 2000107020503 -> código '107', peso '2,050 kg'
+  (Product product, String weightLabel)? _matchPostOpenScaleLabel(
+    String raw,
+    List<Product> activeProducts,
+  ) {
+    if (raw.length != 13 || !raw.startsWith('2')) return null;
+    final codeChunk = raw.substring(1, 7);
+    final strippedCode = int.tryParse(codeChunk)?.toString() ?? codeChunk;
+    final grams = int.tryParse(raw.substring(7, 12));
+    final weightTxt = (grams != null && grams > 0)
+        ? '${(grams / 1000.0).toStringAsFixed(3).replaceAll('.', ',')} kg'
+        : '';
+
+    for (final p in activeProducts) {
+      final po = p.postOpenCode?.trim();
+      if (po == null || po.isEmpty) continue;
+      final poNorm = int.tryParse(po)?.toString() ?? po;
+      if (poNorm == strippedCode || codeChunk.endsWith(po.padLeft(po.length, '0'))) {
+        if (poNorm == strippedCode) {
+          return (p, weightTxt);
+        }
       }
     }
-    if (rawCode == null) return;
+    return null;
+  }
+
+  Future<void> _onBarcodeDetected(BarcodeCapture capture) async {
+    if (_handling) return;
+    final raw = capture.barcodes
+        .map((b) => b.rawValue?.trim() ?? '')
+        .firstWhere((v) => v.isNotEmpty, orElse: () => '');
+    if (raw.isEmpty) return;
 
     _handling = true;
     HapticFeedback.mediumImpact();
 
-    if (widget.pickerOnly) {
-      if (mounted) Navigator.pop(context, rawCode);
-      return;
-    }
+    try {
+      if (widget.pickerOnly) {
+        if (mounted) Navigator.of(context).pop<String>(raw);
+        return;
+      }
 
-    await _controller.stop();
-    await _resolveScannedCode(rawCode);
-    if (mounted) {
-      _handling = false;
-      await _controller.start();
+      final db = ref.read(appDatabaseProvider);
+      final allProducts = await db.select(db.products).get();
+      final activeProducts = allProducts.where((p) => p.isActive).toList();
+      final allIndCat = await db.select(db.industrialCatalog).get();
+      final activeIndCat = allIndCat.where((c) => c.isActive).toList();
+      final allConsumables = await db.select(db.consumables).get();
+
+      // 1. Verifica Catálogo Industrial (EAN-13 exato)
+      IndustrialCatalogItem? matchedInd;
+      for (final c in activeIndCat) {
+        if (c.barcode.trim() == raw) {
+          matchedInd = c;
+          break;
+        }
+      }
+      if (matchedInd != null) {
+        await _showMatchedIndustrialSheet(matchedInd);
+        return;
+      }
+
+      // 2. Verifica Consumíveis (EAN-13 exato — ex: Lava Louças DIA 8480017170323)
+      Consumable? matchedCons;
+      for (final c in allConsumables) {
+        if (c.barcode != null && c.barcode!.trim() == raw) {
+          matchedCons = c;
+          break;
+        }
+      }
+      if (matchedCons != null) {
+        await _showMatchedConsumableSheet(matchedCons);
+        return;
+      }
+
+      // 3. Verifica Etiqueta Pós-Aberto da Balança DIA (ex: 2000107020503)
+      final postOpenMatch = _matchPostOpenScaleLabel(raw, activeProducts);
+      if (postOpenMatch != null) {
+        await _showMatchedPostOpenSheet(postOpenMatch.$1, postOpenMatch.$2);
+        return;
+      }
+
+      // 4. Verifica Produtos Assados (EAN-13 exato, etiqueta de balança 2... ou scaleCode)
+      Product? matchedBaked;
+      for (final p in activeProducts) {
+        if (p.barcode != null && p.barcode!.trim() == raw) {
+          matchedBaked = p;
+          break;
+        }
+      }
+      if (matchedBaked == null) {
+        for (final p in activeProducts) {
+          if (p.scaleCode.isNotEmpty &&
+              (raw == p.scaleCode ||
+                  (raw.length == 13 && raw.startsWith('2') && raw.substring(1, 8).contains(p.scaleCode)))) {
+            matchedBaked = p;
+            break;
+          }
+        }
+      }
+      if (matchedBaked != null) {
+        await _showMatchedBakedSheet(matchedBaked);
+        return;
+      }
+
+      // 5. Código não encontrado -> Vincular a existente OU Criar novo (Industrial, Padaria Fp ou Consumível)
+      await _showUnknownBarcodeSheet(
+        barcode: raw,
+        bakedProducts: activeProducts,
+        industrialCatalog: activeIndCat,
+        consumables: allConsumables,
+      );
+    } finally {
+      await Future.delayed(const Duration(milliseconds: 500));
+      if (mounted) _handling = false;
     }
   }
 
-  Future<void> _promptManualCode() async {
-    final ctrl = TextEditingController();
-    final typed = await showDialog<String>(
+  /// Consumível reconhecido por EAN-13 -> Abrir em 1 toque ou ajustar estoque
+  Future<void> _showMatchedConsumableSheet(Consumable item) async {
+    final amountCtrl = TextEditingController(text: '1 ${item.unitLabel}');
+    bool decrementSealed = item.sealedQty >= 1.0;
+
+    await showModalBottomSheet(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Digitar Código de Barras'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-            labelText: 'Código EAN-13 ou Balança',
-            border: OutlineInputBorder(),
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => Padding(
+          padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppStatusBadge(
+                label: 'CONSUMÍVEL • ${item.category.toUpperCase()}',
+                color: AppColors.info,
+                backgroundColor: AppColors.infoSoft,
+              ),
+              const SizedBox(height: 6),
+              Text(item.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              Text(
+                'EAN: ${item.barcode ?? "-"} • Estoque fechado: ${item.sealedQty == item.sealedQty.roundToDouble() ? item.sealedQty.toInt() : item.sealedQty} ${item.unitLabel}',
+                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: amountCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Conteúdo / Volume aberto (ex: 1 L, 5 L)',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              if (item.sealedQty >= 1.0)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text('Descontar -1 do estoque fechado', style: TextStyle(fontSize: 13)),
+                  value: decrementSealed,
+                  onChanged: (v) => setS(() => decrementSealed = v),
+                ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        await ref.read(inventoryServiceProvider).adjustConsumableQty(item, 1.0);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('+1 ${item.unitLabel} adicionado a ${item.name}.'),
+                              backgroundColor: AppColors.success,
+                            ),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.add, size: 17),
+                      label: const Text('+1 Fechado'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () async {
+                        await ref.read(inventoryServiceProvider).logConsumableOpen(
+                              item,
+                              contentAmount: amountCtrl.text,
+                              decrementSealed: decrementSealed,
+                            );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Abertura registrada: ${item.name} (${amountCtrl.text.trim()}).'),
+                              backgroundColor: AppColors.success,
+                            ),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.lock_open_outlined, size: 17),
+                      label: const Text('Abrir Agora'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: const Text('Confirmar'),
-          ),
-        ],
       ),
     );
-    if (typed == null || typed.isEmpty) return;
-
-    if (widget.pickerOnly) {
-      if (mounted) Navigator.pop(context, typed);
-      return;
-    }
-
-    _handling = true;
-    await _controller.stop();
-    await _resolveScannedCode(typed);
-    if (mounted) {
-      _handling = false;
-      await _controller.start();
-    }
   }
 
-  Future<void> _resolveScannedCode(String code) async {
-    final products = ref.read(productsStreamProvider).valueOrNull ?? [];
-    final industrialService = ref.read(industrialBreadServiceProvider);
+  /// Etiqueta Pós-Aberto da balança DIA reconhecida (ex: 2000107020503)
+  Future<void> _showMatchedPostOpenSheet(Product product, String weightLabel) async {
+    final activeOpens = (ref.read(activeOpenPackagesStreamProvider).valueOrNull ?? [])
+        .where((o) => o.productId == product.id)
+        .toList();
+    final fmt = DateFormat('dd/MM/yyyy');
 
-    // 1. Tenta identificar etiqueta de balança (Formato A: 13 dígitos começando com "2" -> 6 dígitos scaleCode)
-    Product? matchedBaked;
-    if (code.length == 13 && code.startsWith('2')) {
-      final scale6 = code.substring(1, 7);
-      for (final p in products) {
-        if (p.scaleCode.trim() == scale6) {
-          matchedBaked = p;
-          break;
-        }
-      }
-    }
-
-    // 2. Tenta identificar Produto Assado por código de barras fixo (EAN-13) ou scaleCode direto
-    if (matchedBaked == null) {
-      for (final p in products) {
-        if ((p.barcode != null && p.barcode!.trim() == code) || p.scaleCode.trim() == code) {
-          matchedBaked = p;
-          break;
-        }
-      }
-    }
-
-    if (matchedBaked != null) {
-      await _showBakedProductActionSheet(matchedBaked, code);
-      return;
-    }
-
-    // 3. Tenta identificar no Catálogo Permanente de Pães Industriais
-    final matchedIndustrial = await industrialService.findCatalogByBarcode(code);
-    if (matchedIndustrial != null) {
-      await _showIndustrialBatchSheet(matchedIndustrial);
-      return;
-    }
-
-    // 4. Código não cadastrado -> fluxo Vincular a existente ou Cadastrar Novo
-    await _showUnknownBarcodeSheet(code);
+    await showModalBottomSheet(
+      context: context,
+      useSafeArea: true,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppStatusBadge(
+              label: 'ETIQUETA PÓS-ABERTO • CÓD. ${product.postOpenCode ?? "-"}${weightLabel.isNotEmpty ? " • $weightLabel" : ""}',
+              color: AppColors.warning,
+              backgroundColor: AppColors.warningSoft,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${product.scaleCode} | ${product.name}',
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+            ),
+            Text(
+              '${product.brand} • Padaria fechados: ${product.qtyPadariaFechados} • Abertos: ${activeOpens.length}',
+              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 14),
+            if (activeOpens.isNotEmpty) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Aberto em ${fmt.format(activeOpens.first.openedAt)} • Vence ${fmt.format(activeOpens.first.expiresAt)}',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    OutlinedButton(
+                      onPressed: () async {
+                        await ref.read(inventoryServiceProvider).finishOpenPackage(activeOpens.first.id);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Pacote aberto de ${product.name} finalizado.'),
+                              backgroundColor: AppColors.success,
+                            ),
+                          );
+                        }
+                      },
+                      child: const Text('Finalizar'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: product.qtyPadariaFechados > 0
+                        ? () async {
+                            await ref.read(inventoryServiceProvider).openPackage(product);
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Novo pacote aberto para ${product.name}.'),
+                                  backgroundColor: AppColors.success,
+                                ),
+                              );
+                            }
+                          }
+                        : null,
+                    icon: const Icon(Icons.open_in_new, size: 17),
+                    label: const Text('Abrir Pacote'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _showMatchedBakedSheet(product);
+                    },
+                    icon: const Icon(Icons.local_fire_department_outlined, size: 17),
+                    label: const Text('Fornada / Perda'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
-  /// Ação rápida para produto assado detectado (Fornada ou Perda)
-  Future<void> _showBakedProductActionSheet(Product product, String code) async {
+  /// Pão Industrial reconhecido por EAN-13 -> lista lotes ativos na prateleira para editar ou adicionar nova DV
+  Future<void> _showMatchedIndustrialSheet(IndustrialCatalogItem item) async {
+    final allBreads = ref.read(industrialBreadsStreamProvider).valueOrNull ?? [];
+    final shelfLots = allBreads.where((b) {
+      if (b.status == kIndustrialStatusRetirado) return false;
+      final sameCat = b.catalogId != null && b.catalogId == item.id;
+      final sameName = b.brand.toUpperCase() == item.brand.toUpperCase() &&
+          b.name.toLowerCase() == item.name.toLowerCase();
+      return sameCat || sameName;
+    }).toList();
+
+    IndustrialBread? editingLot;
     int qty = 1;
-    int bandejas = product.category == 'Pães Franceses' ? 1 : 0;
-    String action = 'fornada'; // fornada | perda
-    String cause = kCauseVencida;
+    DateTime dv = DateTime.now().add(const Duration(days: 7));
+    bool logAsLoss = false;
+    String cause = kIndustrialCauseVencido;
+    final fmt = DateFormat('dd/MM/yyyy');
 
-    if (!mounted) return;
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -170,71 +393,283 @@ class _AndroidSmartScannerScreenState extends ConsumerState<AndroidSmartScannerS
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                AppStatusBadge(
+                  label: 'PÃO INDUSTRIAL • ${item.brand}',
+                  color: AppColors.diaRed,
+                  backgroundColor: AppColors.diaRedSoft,
+                ),
+                const SizedBox(height: 6),
+                Text(item.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                Text('EAN: ${item.barcode}',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
                   children: [
-                    const AppStatusBadge(
-                      label: 'PRODUTO ASSADO',
-                      color: AppColors.diaRed,
-                      backgroundColor: AppColors.diaRedSoft,
+                    ChoiceChip(
+                      label: const Text('Lote DV'),
+                      selected: !logAsLoss,
+                      onSelected: (_) => setS(() => logAsLoss = false),
                     ),
-                    const SizedBox(width: 8),
-                    Text('Cód: $code', style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                    ChoiceChip(
+                      label: const Text('Perda Ind.'),
+                      selected: logAsLoss,
+                      onSelected: (_) => setS(() => logAsLoss = true),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  '${product.scaleCode} | ${product.name}',
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-                ),
-                Text(product.brand, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
-                const SizedBox(height: 14),
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'fornada', icon: Icon(Icons.local_fire_department, size: 17), label: Text('Fornada')),
-                    ButtonSegment(value: 'perda', icon: Icon(Icons.delete_outline, size: 17), label: Text('Perda')),
-                  ],
-                  selected: {action},
-                  onSelectionChanged: (s) => setS(() => action = s.first),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: Text(
-                        action == 'fornada' ? 'Pacotes na vitrine:' : 'Pacotes descartados:',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                if (!logAsLoss && shelfLots.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Lotes já na prateleira (toque para editar ou deixe desmarcado para nova DV):',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: shelfLots.map((lot) {
+                      final isSel = editingLot?.id == lot.id;
+                      return ChoiceChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(
+                          'DV ${fmt.format(parseIsoDate(lot.expiryDate))} (${lot.quantity} un.)',
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                        selected: isSel,
+                        onSelected: (_) => setS(() {
+                          if (isSel) {
+                            editingLot = null;
+                            qty = 1;
+                            dv = DateTime.now().add(const Duration(days: 7));
+                          } else {
+                            editingLot = lot;
+                            qty = lot.quantity;
+                            dv = parseIsoDate(lot.expiryDate);
+                          }
+                        }),
+                      );
+                    }).toList(),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                if (!logAsLoss)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text('DV: ${fmt.format(dv)}',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final picked = await showDatePicker(
+                            context: ctx,
+                            initialDate: dv,
+                            firstDate: DateTime.now().subtract(const Duration(days: 15)),
+                            lastDate: DateTime.now().add(const Duration(days: 365)),
+                            locale: const Locale('pt', 'BR'),
+                          );
+                          if (picked != null) setS(() => dv = picked);
+                        },
+                        icon: const Icon(Icons.calendar_today, size: 16),
+                        label: const Text('Escolher DV'),
+                      ),
+                    ],
+                  )
+                else
+                  InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Causa da Perda Ind.',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        value: cause,
+                        isExpanded: true,
+                        items: kIndustrialPerdaCauses
+                            .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                            .toList(),
+                        onChanged: (v) {
+                          if (v != null) setS(() => cause = v);
+                        },
                       ),
                     ),
+                  ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Quantidade:', style: TextStyle(fontWeight: FontWeight.w600)),
                     AppThumbStepper(
                       value: qty,
                       min: 1,
-                      label: product.name,
                       showQuickChips: true,
                       onChanged: (v) => setS(() => qty = v),
                     ),
                   ],
                 ),
-                if (action == 'fornada' && product.category == 'Pães Franceses') ...[
-                  const SizedBox(height: 12),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: FilledButton(
+                    onPressed: () async {
+                      final service = ref.read(industrialBreadServiceProvider);
+                      if (!logAsLoss) {
+                        await service.saveBatch(
+                          existingBatchId: editingLot?.id,
+                          catalogItem: item,
+                          barcode: item.barcode,
+                          name: item.name,
+                          brand: item.brand,
+                          quantity: qty,
+                          expiryDateIso: formatIsoDate(dv),
+                          status: editingLot?.status ?? kIndustrialStatusAtivo,
+                          mergeIntoExistingSameDv: editingLot == null,
+                        );
+                      } else {
+                        await service.logIndustrialPerda(
+                          catalogItem: item,
+                          quantity: qty,
+                          cause: cause,
+                        );
+                      }
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(!logAsLoss
+                                ? '${editingLot == null ? "Lote salvo" : "Lote atualizado"}: $qty un. de ${item.name} (DV ${fmt.format(dv)}).'
+                                : 'Perda Ind. registrada: -$qty un. de ${item.name}.'),
+                            backgroundColor: !logAsLoss ? AppColors.success : AppColors.warning,
+                          ),
+                        );
+                      }
+                    },
+                    child: Text(!logAsLoss
+                        ? (editingLot == null ? 'Salvar Novo Lote DV' : 'Atualizar Lote DV')
+                        : 'Confirmar Perda Ind.'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showMatchedBakedSheet(Product product) async {
+    final isPF = isPaoFrancesProduct(product);
+    int qty = 1;
+    int bandejas = isPF ? 1 : 0;
+    int unitsPerPack = isPF ? 3 : product.unitsPerPack;
+    bool isPerda = false;
+    String promoType = kPromoNormal;
+    String cause = kCauseVencida;
+    final today = DateTime.now();
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => Padding(
+          padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppStatusBadge(
+                  label: 'PADARIA FP • ${product.brand}',
+                  color: AppColors.info,
+                  backgroundColor: AppColors.infoSoft,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${product.scaleCode} | ${product.name}',
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                ),
+                if (!isPerda)
+                  WeekdayGuardrailBanner(
+                    product: product,
+                    entryDate: today,
+                    typedPacks: qty,
+                  ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Lançar Fornada'),
+                      selected: !isPerda,
+                      onSelected: (_) => setS(() => isPerda = false),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Lançar Perda'),
+                      selected: isPerda,
+                      onSelected: (_) => setS(() => isPerda = true),
+                    ),
+                  ],
+                ),
+                if (isPF) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    children: kPaoFrancesPackOptions.map((opt) {
+                      return ChoiceChip(
+                        label: Text('$opt un./emb.'),
+                        selected: unitsPerPack == opt,
+                        onSelected: (_) => setS(() => unitsPerPack = opt),
+                      );
+                    }).toList(),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Pacotes:', style: TextStyle(fontWeight: FontWeight.w600)),
+                    AppThumbStepper(
+                      value: qty,
+                      min: 1,
+                      showQuickChips: true,
+                      onChanged: (v) => setS(() => qty = v),
+                    ),
+                  ],
+                ),
+                if (!isPerda && isPF) ...[
+                  const SizedBox(height: 10),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Bandejas no forno:', style: TextStyle(fontWeight: FontWeight.w600)),
+                      const Text('Bandejas (máx. 4):', style: TextStyle(fontWeight: FontWeight.w600)),
                       AppThumbStepper(
                         value: bandejas,
                         min: 0,
                         max: 4,
-                        label: 'Bandejas',
                         onChanged: (v) => setS(() => bandejas = v),
                       ),
                     ],
                   ),
                 ],
-                if (action == 'perda') ...[
-                  const SizedBox(height: 12),
+                const SizedBox(height: 12),
+                if (!isPerda)
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: kPromoLabels.entries.map((e) {
+                      return ChoiceChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(e.value, style: const TextStyle(fontSize: 12)),
+                        selected: promoType == e.key,
+                        onSelected: (_) => setS(() => promoType = e.key),
+                      );
+                    }).toList(),
+                  )
+                else
                   InputDecorator(
                     decoration: const InputDecoration(
                       labelText: 'Causa da Perda',
@@ -252,404 +687,51 @@ class _AndroidSmartScannerScreenState extends ConsumerState<AndroidSmartScannerS
                       ),
                     ),
                   ),
-                ],
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  height: 46,
-                  child: FilledButton.icon(
-                    onPressed: () async {
-                      final now = DateTime.now();
-                      final todayIso = formatIsoDate(now);
-                      if (action == 'fornada') {
-                        await ref.read(productionServiceProvider).logFornada(
-                              product: product,
-                              retailPacksQty: qty,
-                              bandejasQty: bandejas,
-                              entryDateIso: todayIso,
-                            );
-                      } else {
-                        final isExp = cause == kCauseVencida;
-                        await ref.read(productionServiceProvider).logPerda(
-                              product: product,
-                              originDateIso: isExp
-                                  ? formatIsoDate(now.subtract(const Duration(days: 1)))
-                                  : todayIso,
-                              loggedDateIso: todayIso,
-                              causeDateIso: todayIso,
-                              retailPacksQty: qty,
-                              cause: cause,
-                            );
-                      }
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              action == 'fornada'
-                                  ? 'Fornada registrada: +$qty pct de ${product.name}.'
-                                  : 'Perda registrada: -$qty pct de ${product.name} ($cause).',
-                            ),
-                            backgroundColor: action == 'fornada' ? AppColors.success : AppColors.warning,
-                          ),
-                        );
-                      }
-                    },
-                    icon: Icon(action == 'fornada' ? Icons.check : Icons.delete_outline),
-                    label: Text(action == 'fornada' ? 'Confirmar Fornada' : 'Confirmar Perda'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Ação rápida para Pão Industrial já cadastrado (DV + Quantidade + Merge automático de DV)
-  Future<void> _showIndustrialBatchSheet(IndustrialCatalogItem item) async {
-    int qty = 1;
-    DateTime dv = DateTime.now().add(const Duration(days: 7));
-    final fmt = DateFormat('dd/MM/yyyy');
-
-    if (!mounted) return;
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => Padding(
-          padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const AppStatusBadge(
-                label: 'PÃO INDUSTRIAL',
-                color: AppColors.info,
-                backgroundColor: AppColors.infoSoft,
-              ),
-              const SizedBox(height: 8),
-              Text(item.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-              Text(
-                '${item.brand} • EAN ${item.barcode}',
-                style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text('DV: ${fmt.format(dv)}',
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final picked = await showDatePicker(
-                        context: ctx,
-                        initialDate: dv,
-                        firstDate: DateTime.now().subtract(const Duration(days: 15)),
-                        lastDate: DateTime.now().add(const Duration(days: 365)),
-                        locale: const Locale('pt', 'BR'),
-                      );
-                      if (picked != null) setS(() => dv = picked);
-                    },
-                    icon: const Icon(Icons.calendar_today, size: 16),
-                    label: const Text('Escolher DV'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.only(top: 10),
-                    child: Text('Quantidade:', style: TextStyle(fontWeight: FontWeight.w600)),
-                  ),
-                  AppThumbStepper(
-                    value: qty,
-                    min: 1,
-                    label: item.name,
-                    showQuickChips: true,
-                    onChanged: (v) => setS(() => qty = v),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                height: 46,
-                child: FilledButton.icon(
-                  onPressed: () async {
-                    final service = ref.read(industrialBreadServiceProvider);
-                    final dvIso = formatIsoDate(dv);
-                    final dup = await service.findDuplicateActiveBatch(
-                      catalogId: item.id,
-                      name: item.name,
-                      brand: item.brand,
-                      expiryDateIso: dvIso,
-                    );
-                    bool merge = false;
-                    if (dup != null && ctx.mounted) {
-                      final choice = await showDialog<String>(
-                        context: ctx,
-                        builder: (dCtx) => AlertDialog(
-                          title: const Text('Mesma DV já cadastrada'),
-                          content: Text(
-                            'Já existe um lote de ${item.name} com DV ${fmt.format(dv)} (${dup.quantity} un).\nSomar +$qty un nele?',
-                          ),
-                          actions: [
-                            TextButton(onPressed: () => Navigator.pop(dCtx, 'cancel'), child: const Text('Cancelar')),
-                            OutlinedButton(onPressed: () => Navigator.pop(dCtx, 'separate'), child: const Text('Separado')),
-                            FilledButton(onPressed: () => Navigator.pop(dCtx, 'merge'), child: const Text('Somar')),
-                          ],
-                        ),
-                      );
-                      if (choice == null || choice == 'cancel') return;
-                      merge = choice == 'merge';
-                    }
-
-                    await service.saveBatch(
-                      catalogItem: item,
-                      barcode: item.barcode,
-                      name: item.name,
-                      brand: item.brand,
-                      quantity: qty,
-                      expiryDateIso: dvIso,
-                      mergeIntoExistingSameDv: merge,
-                    );
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Lote salvo: ${item.name} ($qty un • DV ${fmt.format(dv)}).'),
-                          backgroundColor: AppColors.success,
-                        ),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.check),
-                  label: const Text('Salvar Lote DV'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Fluxo inteligente quando o código ainda não está vinculado a nenhum item
-  Future<void> _showUnknownBarcodeSheet(String code) async {
-    if (!mounted) return;
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      useSafeArea: true,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const AppStatusBadge(
-              label: 'CÓDIGO NÃO CADASTRADO',
-              color: AppColors.warning,
-              backgroundColor: AppColors.warningSoft,
-            ),
-            const SizedBox(height: 10),
-            Text('Código lido: $code', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-            const SizedBox(height: 6),
-            const Text(
-              'O que deseja fazer com este código de barras?',
-              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              height: 46,
-              child: FilledButton.icon(
-                onPressed: () => Navigator.pop(ctx, 'link_industrial'),
-                icon: const Icon(Icons.link),
-                label: const Text('Vincular a Pão Industrial Existente'),
-              ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              height: 46,
-              child: OutlinedButton.icon(
-                onPressed: () => Navigator.pop(ctx, 'new_industrial'),
-                icon: const Icon(Icons.add_box_outlined),
-                label: const Text('Cadastrar Novo Pão Industrial'),
-              ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              height: 46,
-              child: OutlinedButton.icon(
-                onPressed: () => Navigator.pop(ctx, 'link_baked'),
-                icon: const Icon(Icons.local_fire_department_outlined),
-                label: const Text('Vincular a Produto Assado Existente'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (choice == 'link_industrial') {
-      await _linkToExistingIndustrial(code);
-    } else if (choice == 'new_industrial') {
-      await _createNewIndustrialWithBarcode(code);
-    } else if (choice == 'link_baked') {
-      await _linkToExistingBaked(code);
-    }
-  }
-
-  Future<void> _linkToExistingIndustrial(String code) async {
-    final catalog = ref.read(industrialCatalogStreamProvider).valueOrNull ?? [];
-    if (catalog.isEmpty) {
-      await _createNewIndustrialWithBarcode(code);
-      return;
-    }
-
-    final searchCtrl = TextEditingController();
-    IndustrialCatalogItem? picked;
-    if (!mounted) return;
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) {
-          final q = searchCtrl.text.trim().toLowerCase();
-          final list = catalog.where((c) => q.isEmpty || '${c.brand} ${c.name}'.toLowerCase().contains(q)).toList();
-          return SizedBox(
-            height: MediaQuery.of(ctx).size.height * 0.7,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Vincular EAN $code', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5)),
-                  const SizedBox(height: 10),
-                  AppSearchBar(
-                    controller: searchCtrl,
-                    hintText: 'Filtrar marca ou nome...',
-                    onChanged: (_) => setS(() {}),
-                  ),
-                  const SizedBox(height: 10),
-                  Expanded(
-                    child: ListView.separated(
-                      itemCount: list.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (_, i) {
-                        final item = list[i];
-                        return ListTile(
-                          title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                          subtitle: Text(item.brand),
-                          onTap: () {
-                            picked = item;
-                            Navigator.pop(ctx);
-                          },
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-
-    if (picked != null) {
-      await ref.read(industrialBreadServiceProvider).linkBarcodeToCatalogItem(picked!.id, code);
-      final updated = IndustrialCatalogItem(
-        id: picked!.id,
-        barcode: code,
-        name: picked!.name,
-        brand: picked!.brand,
-        isActive: true,
-        updatedAt: DateTime.now(),
-      );
-      await _showIndustrialBatchSheet(updated);
-    }
-  }
-
-  Future<void> _createNewIndustrialWithBarcode(String code) async {
-    final nameCtrl = TextEditingController();
-    final brandCtrl = TextEditingController();
-    final brands = ref.read(industrialBrandsProvider);
-    IndustrialCatalogItem? created;
-
-    if (!mounted) return;
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => Padding(
-          padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Novo Pão Industrial (EAN $code)',
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5)),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: brandCtrl,
-                  textCapitalization: TextCapitalization.characters,
-                  onChanged: (_) => setS(() {}),
-                  decoration: const InputDecoration(labelText: 'Marca *', border: OutlineInputBorder(), isDense: true),
-                ),
-                if (brands.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    children: brands
-                        .take(6)
-                        .map(
-                          (b) => ActionChip(
-                            visualDensity: VisualDensity.compact,
-                            label: Text(b, style: const TextStyle(fontSize: 11.5)),
-                            onPressed: () {
-                              brandCtrl.text = b;
-                              setS(() {});
-                            },
-                          ),
-                        )
-                        .toList(),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                TextField(
-                  controller: nameCtrl,
-                  onChanged: (_) => setS(() {}),
-                  decoration: const InputDecoration(labelText: 'Nome do Produto *', border: OutlineInputBorder(), isDense: true),
-                ),
                 const SizedBox(height: 14),
                 SizedBox(
                   width: double.infinity,
                   height: 46,
                   child: FilledButton(
-                    onPressed: (nameCtrl.text.trim().isNotEmpty && brandCtrl.text.trim().isNotEmpty)
-                        ? () async {
-                            created = await ref.read(industrialBreadServiceProvider).saveCatalogItem(
-                                  name: nameCtrl.text,
-                                  brand: brandCtrl.text,
-                                  barcode: code,
-                                );
-                            if (ctx.mounted) Navigator.pop(ctx);
-                          }
-                        : null,
-                    child: const Text('Cadastrar e Continuar'),
+                    onPressed: () async {
+                      final prodSvc = ref.read(productionServiceProvider);
+                      final todayIso = formatIsoDate(today);
+                      if (!isPerda) {
+                        await prodSvc.logFornada(
+                          product: product,
+                          retailPacksQty: qty,
+                          bandejasQty: isPF ? bandejas : 0,
+                          unitsPerPack: isPF ? unitsPerPack : null,
+                          entryDateIso: todayIso,
+                          promoType: promoType,
+                        );
+                      } else {
+                        final shelfDays = (product.shelfLifeHours / 24).round().clamp(1, 7);
+                        final origin = cause == kCauseVencida
+                            ? formatIsoDate(today.subtract(Duration(days: shelfDays)))
+                            : todayIso;
+                        await prodSvc.logPerda(
+                          product: product,
+                          originDateIso: origin,
+                          loggedDateIso: todayIso,
+                          causeDateIso: todayIso,
+                          retailPacksQty: qty,
+                          unitsPerPack: isPF ? unitsPerPack : null,
+                          cause: cause,
+                        );
+                      }
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(!isPerda
+                                ? 'Fornada: $qty pct de ${product.name}.'
+                                : 'Perda: -$qty pct de ${product.name}.'),
+                            backgroundColor: !isPerda ? AppColors.success : AppColors.warning,
+                          ),
+                        );
+                      }
+                    },
+                    child: Text(!isPerda ? 'Registrar Fornada' : 'Confirmar Perda'),
                   ),
                 ),
               ],
@@ -658,62 +740,372 @@ class _AndroidSmartScannerScreenState extends ConsumerState<AndroidSmartScannerS
         ),
       ),
     );
-
-    if (created != null) {
-      await _showIndustrialBatchSheet(created!);
-    }
   }
 
-  Future<void> _linkToExistingBaked(String code) async {
-    final products = (ref.read(productsStreamProvider).valueOrNull ?? []).where((p) => p.isActive).toList();
-    final searchCtrl = TextEditingController();
-    Product? picked;
+  /// Código desconhecido: Vincular a produto existente OU Criar novo (Industrial, Padaria Fp ou Consumível)
+  Future<void> _showUnknownBarcodeSheet({
+    required String barcode,
+    required List<Product> bakedProducts,
+    required List<IndustrialCatalogItem> industrialCatalog,
+    required List<Consumable> consumables,
+  }) async {
+    int mode = 0; // 0 = Vincular Existente, 1 = Criar Novo
+    String targetType = 'industrial'; // 'industrial' | 'baked' | 'consumable'
+    String? selectedIndId = industrialCatalog.isNotEmpty ? industrialCatalog.first.id : null;
+    String? selectedBakedId = bakedProducts.isNotEmpty ? bakedProducts.first.id : null;
+    String? selectedConsId = consumables.isNotEmpty ? consumables.first.id : null;
 
-    if (!mounted) return;
+    final brandCtrl = TextEditingController();
+    final nameCtrl = TextEditingController();
+    final scaleCtrl = TextEditingController();
+    final unitCtrl = TextEditingController(text: 'frasco');
+    String category = kProductCategories.first;
+    String consCategory = kConsumableCategories.last;
+
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) {
-          final q = searchCtrl.text.trim().toLowerCase();
-          final list = products
-              .where((p) => q.isEmpty || '${p.scaleCode} ${p.name} ${p.brand}'.toLowerCase().contains(q))
-              .toList();
-          return SizedBox(
-            height: MediaQuery.of(ctx).size.height * 0.7,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
+          final canLink = switch (targetType) {
+            'industrial' => selectedIndId != null,
+            'baked' => selectedBakedId != null,
+            _ => selectedConsId != null,
+          };
+          final canCreate = switch (targetType) {
+            'industrial' => brandCtrl.text.trim().isNotEmpty && nameCtrl.text.trim().isNotEmpty,
+            'baked' => scaleCtrl.text.trim().isNotEmpty &&
+                brandCtrl.text.trim().isNotEmpty &&
+                nameCtrl.text.trim().isNotEmpty,
+            _ => nameCtrl.text.trim().isNotEmpty,
+          };
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
+            child: SingleChildScrollView(
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Vincular EAN $code a Produto Assado',
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5)),
-                  const SizedBox(height: 10),
-                  AppSearchBar(
-                    controller: searchCtrl,
-                    hintText: 'Buscar código, nome ou marca...',
-                    onChanged: (_) => setS(() {}),
+                  const Text(
+                    'Código de Barras Não Cadastrado',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                  ),
+                  const SizedBox(height: 4),
+                  AppStatusBadge(
+                    label: 'EAN: $barcode',
+                    color: AppColors.info,
+                    backgroundColor: AppColors.infoSoft,
+                  ),
+                  const SizedBox(height: 12),
+                  SegmentedButton<int>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 0, label: Text('Vincular Existente')),
+                      ButtonSegment(value: 1, label: Text('Criar Novo')),
+                    ],
+                    selected: {mode},
+                    onSelectionChanged: (sel) => setS(() => mode = sel.first),
                   ),
                   const SizedBox(height: 10),
-                  Expanded(
-                    child: ListView.separated(
-                      itemCount: list.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (_, i) {
-                        final p = list[i];
-                        return ListTile(
-                          title: Text('${p.scaleCode} | ${p.name}',
-                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
-                          subtitle: Text(p.brand),
-                          onTap: () {
-                            picked = p;
-                            Navigator.pop(ctx);
-                          },
-                        );
-                      },
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      ChoiceChip(
+                        visualDensity: VisualDensity.compact,
+                        label: const Text('Industrial', style: TextStyle(fontSize: 12)),
+                        selected: targetType == 'industrial',
+                        onSelected: (_) => setS(() => targetType = 'industrial'),
+                      ),
+                      ChoiceChip(
+                        visualDensity: VisualDensity.compact,
+                        label: const Text('Padaria Fp', style: TextStyle(fontSize: 12)),
+                        selected: targetType == 'baked',
+                        onSelected: (_) => setS(() => targetType = 'baked'),
+                      ),
+                      ChoiceChip(
+                        visualDensity: VisualDensity.compact,
+                        label: const Text('Consumível', style: TextStyle(fontSize: 12)),
+                        selected: targetType == 'consumable',
+                        onSelected: (_) => setS(() => targetType = 'consumable'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (mode == 0) ...[
+                    if (targetType == 'industrial') ...[
+                      if (industrialCatalog.isEmpty)
+                        const Text(
+                          'Catálogo industrial vazio. Troque para "Criar Novo" acima.',
+                          style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                        )
+                      else
+                        InputDecorator(
+                          decoration: const InputDecoration(
+                            labelText: 'Selecionar Pão Industrial',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              value: selectedIndId,
+                              isExpanded: true,
+                              items: industrialCatalog
+                                  .map((c) => DropdownMenuItem(
+                                        value: c.id,
+                                        child: Text('${c.brand} • ${c.name}', overflow: TextOverflow.ellipsis),
+                                      ))
+                                  .toList(),
+                              onChanged: (v) => setS(() => selectedIndId = v),
+                            ),
+                          ),
+                        ),
+                    ] else if (targetType == 'baked') ...[
+                      InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'Selecionar Produto da Padaria',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            value: selectedBakedId,
+                            isExpanded: true,
+                            items: bakedProducts
+                                .map((p) => DropdownMenuItem(
+                                      value: p.id,
+                                      child: Text(
+                                        '${p.scaleCode} | ${p.name} (${p.brand})',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ))
+                                .toList(),
+                            onChanged: (v) => setS(() => selectedBakedId = v),
+                          ),
+                        ),
+                      ),
+                    ] else ...[
+                      InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'Selecionar Consumível',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            value: selectedConsId,
+                            isExpanded: true,
+                            items: consumables
+                                .map((c) => DropdownMenuItem(
+                                      value: c.id,
+                                      child: Text('${c.name} (${c.category})', overflow: TextOverflow.ellipsis),
+                                    ))
+                                .toList(),
+                            onChanged: (v) => setS(() => selectedConsId = v),
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: FilledButton.icon(
+                        onPressed: canLink
+                            ? () async {
+                                if (targetType == 'industrial') {
+                                  await ref
+                                      .read(industrialBreadServiceProvider)
+                                      .linkBarcodeToCatalogItem(selectedIndId!, barcode);
+                                  final linked = industrialCatalog.firstWhere((c) => c.id == selectedIndId);
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('EAN $barcode vinculado a ${linked.name}!'),
+                                        backgroundColor: AppColors.success,
+                                      ),
+                                    );
+                                  }
+                                } else if (targetType == 'baked') {
+                                  await ref
+                                      .read(inventoryAuditServiceProvider)
+                                      .linkBarcodeToBakedProduct(selectedBakedId!, barcode);
+                                  final linked = bakedProducts.firstWhere((p) => p.id == selectedBakedId);
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('EAN $barcode vinculado a ${linked.name}!'),
+                                        backgroundColor: AppColors.success,
+                                      ),
+                                    );
+                                  }
+                                } else {
+                                  await ref
+                                      .read(inventoryServiceProvider)
+                                      .linkBarcodeToConsumable(selectedConsId!, barcode);
+                                  final linked = consumables.firstWhere((c) => c.id == selectedConsId);
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('EAN $barcode vinculado a ${linked.name}!'),
+                                        backgroundColor: AppColors.success,
+                                      ),
+                                    );
+                                  }
+                                }
+                              }
+                            : null,
+                        icon: const Icon(Icons.link),
+                        label: const Text('Vincular Código de Barras'),
+                      ),
                     ),
-                  ),
+                  ] else ...[
+                    if (targetType == 'baked') ...[
+                      TextField(
+                        controller: scaleCtrl,
+                        keyboardType: TextInputType.number,
+                        onChanged: (_) => setS(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Código Balança *',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'Categoria',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            value: category,
+                            isExpanded: true,
+                            items: kProductCategories
+                                .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) setS(() => category = v);
+                            },
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    if (targetType == 'consumable') ...[
+                      InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'Categoria do Consumível',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            value: consCategory,
+                            isExpanded: true,
+                            items: kConsumableCategories
+                                .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) setS(() => consCategory = v);
+                            },
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: unitCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Unidade (frasco, galão, pacote...)',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ] else ...[
+                      TextField(
+                        controller: brandCtrl,
+                        textCapitalization: TextCapitalization.characters,
+                        onChanged: (_) => setS(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Marca * (ex: WICKBOLD, PULLMAN, ULTRA PÃO)',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    TextField(
+                      controller: nameCtrl,
+                      onChanged: (_) => setS(() {}),
+                      decoration: const InputDecoration(
+                        labelText: 'Nome do Item *',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: FilledButton.icon(
+                        onPressed: canCreate
+                            ? () async {
+                                if (targetType == 'industrial') {
+                                  final created =
+                                      await ref.read(industrialBreadServiceProvider).saveCatalogItem(
+                                            name: nameCtrl.text,
+                                            brand: brandCtrl.text,
+                                            barcode: barcode,
+                                          );
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  if (mounted) {
+                                    await _showMatchedIndustrialSheet(created);
+                                  }
+                                } else if (targetType == 'baked') {
+                                  await ref.read(inventoryAuditServiceProvider).saveProductUnified(
+                                        scaleCode: scaleCtrl.text,
+                                        name: nameCtrl.text,
+                                        brand: brandCtrl.text,
+                                        category: category,
+                                        barcode: barcode,
+                                      );
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('Produto "${nameCtrl.text.trim()}" criado com EAN $barcode!'),
+                                        backgroundColor: AppColors.success,
+                                      ),
+                                    );
+                                  }
+                                } else {
+                                  final created = await ref.read(inventoryServiceProvider).createConsumable(
+                                        name: nameCtrl.text,
+                                        category: consCategory,
+                                        priorityTier: 2,
+                                        sealedQty: 0,
+                                        unitLabel: unitCtrl.text,
+                                        barcode: barcode,
+                                      );
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  if (mounted) {
+                                    await _showMatchedConsumableSheet(created);
+                                  }
+                                }
+                              }
+                            : null,
+                        icon: const Icon(Icons.add),
+                        label: const Text('Criar e Salvar'),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -721,98 +1113,68 @@ class _AndroidSmartScannerScreenState extends ConsumerState<AndroidSmartScannerS
         },
       ),
     );
-
-    if (picked != null) {
-      final db = ref.read(appDatabaseProvider);
-      await (db.update(db.products)..where((t) => t.id.equals(picked!.id))).write(
-        ProductsCompanion(
-          barcode: Value(code),
-          updatedAt: Value(DateTime.now()),
-        ),
-      );
-      await ref.read(itemFileManagerProvider).exportDatabaseToFile();
-      await _showBakedProductActionSheet(picked!, code);
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = Platform.isAndroid || Platform.isIOS;
-
     return Scaffold(
       appBar: AppBar(
         backgroundColor: AppColors.diaRed,
         foregroundColor: Colors.white,
-        title: Text(widget.pickerOnly ? 'Escanear Código de Barras' : 'Scanner Inteligente'),
+        title: Text(widget.pickerOnly ? 'Ler Código de Barras' : 'Scanner Inteligente'),
         actions: [
-          if (isMobile) ...[
-            IconButton(
-              tooltip: 'Lanterna',
-              onPressed: () async {
-                await _controller.toggleTorch();
-                setState(() => _torchOn = !_torchOn);
-              },
-              icon: Icon(_torchOn ? Icons.flash_on : Icons.flash_off),
-            ),
-            IconButton(
-              tooltip: 'Trocar câmera',
-              onPressed: () => _controller.switchCamera(),
-              icon: const Icon(Icons.cameraswitch_outlined),
-            ),
-          ],
           IconButton(
-            tooltip: 'Digitar código',
-            onPressed: _promptManualCode,
-            icon: const Icon(Icons.keyboard_outlined),
+            tooltip: 'Lanterna',
+            onPressed: () {
+              _controller.toggleTorch();
+              setState(() => _torchOn = !_torchOn);
+            },
+            icon: Icon(_torchOn ? Icons.flash_on : Icons.flash_off),
+          ),
+          IconButton(
+            tooltip: 'Trocar câmera',
+            onPressed: _controller.switchCamera,
+            icon: const Icon(Icons.cameraswitch_outlined),
           ),
         ],
       ),
-      body: !isMobile
-          ? AppEmptyState(
-              icon: Icons.qr_code_scanner,
-              title: 'Câmera disponível apenas no Android',
-              subtitle: 'No Windows, use o módulo Leitor de Etiquetas ou digite o código manualmente.',
-              actionLabel: 'Digitar Código',
-              onAction: _promptManualCode,
-            )
-          : Stack(
-              children: [
-                MobileScanner(
-                  controller: _controller,
-                  onDetect: _onDetect,
-                ),
-                // Mira visual central
-                Center(
-                  child: Container(
-                    width: 270,
-                    height: 150,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: AppColors.diaRed, width: 3),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 24,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.72),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      widget.pickerOnly
-                          ? 'Aponte a câmera para o código de barras EAN-13'
-                          : 'Aponte para qualquer Pão Industrial ou Produto Assado\n(etiqueta de balança ou EAN-13)',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w500),
-                    ),
-                  ),
-                ),
-              ],
+      body: Stack(
+        children: [
+          MobileScanner(
+            controller: _controller,
+            onDetect: _onBarcodeDetected,
+          ),
+          Center(
+            child: Container(
+              width: 260,
+              height: 150,
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.white, width: 2.5),
+                borderRadius: BorderRadius.circular(14),
+              ),
             ),
+          ),
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 28,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.65),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                widget.pickerOnly
+                    ? 'Aponte para o código de barras EAN-13 para capturar.'
+                    : 'Aponte para EAN-13 (Industriais, Consumíveis ou Donuts) ou etiqueta de balança / Pós-Aberto.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white, fontSize: 12.5),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

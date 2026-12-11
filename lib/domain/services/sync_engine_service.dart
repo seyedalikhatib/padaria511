@@ -1,5 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
@@ -7,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../data/database/app_database.dart';
 import '../../data/database/database_provider.dart';
 import '../../data/files/item_file_manager.dart';
+import 'package:drift/drift.dart' show Value;
 
 typedef JsonMap = Map<String, dynamic>;
 
@@ -41,11 +45,26 @@ class SyncEngineService {
     return list.whereType().map((e) => Map<String, dynamic>.from(e)).toList();
   }
 
-  /// Serializa todas as 14 tabelas do SQLite (v4) em JSON pronto para sincronização
+  void _ensureDefault(JsonMap m, String key, dynamic fallback) {
+    if (!m.containsKey(key) || m[key] == null) {
+      m[key] = fallback;
+    }
+  }
+
+  String _productNaturalKey(String scaleCode, String name, String brand) =>
+      '${scaleCode.trim()}|${name.trim().toLowerCase()}|${brand.trim().toUpperCase()}';
+
+  String _consumableNaturalKey(String name, String category) =>
+      '${name.trim().toLowerCase()}|${category.trim().toLowerCase()}';
+
+  String _cleaningNaturalKey(String equipment, String frequency) =>
+      '${equipment.trim().toLowerCase()}|${frequency.trim().toLowerCase()}';
+
+  /// Serializa todas as 17 tabelas do SQLite (v8) em JSON pronto para sincronização
   Future<String> buildSyncJson() async {
     final payload = <String, dynamic>{
       'app': 'padaria_511',
-      'schemaVersion': 4,
+      'schemaVersion': 8,
       'exportedAt': DateTime.now().toUtc().toIso8601String(),
       'platform': Platform.operatingSystem,
       'tables': {
@@ -63,12 +82,16 @@ class SyncEngineService {
         'cleaningLogs': (await db.select(db.cleaningLogs).get()).map((e) => e.toJson()).toList(),
         'stockAlerts': (await db.select(db.stockAlerts).get()).map((e) => e.toJson()).toList(),
         'dailyContexts': (await db.select(db.dailyContexts).get()).map((e) => e.toJson()).toList(),
+        'industrialPerdaEntries':
+            (await db.select(db.industrialPerdaEntries).get()).map((e) => e.toJson()).toList(),
+        'inventoryAudits': (await db.select(db.inventoryAudits).get()).map((e) => e.toJson()).toList(),
+        'appSettings': (await db.select(db.appSettings).get()).map((e) => e.toJson()).toList(),
       },
     };
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
 
-  /// Mescla JSON recebido por UUID + updatedAt (sempre preserva o registro mais recente)
+  /// Mescla JSON recebido por UUID + chave natural + updatedAt (compatível com backups v3..v8)
   Future<SyncMergeResult> mergeSyncJson(String rawJson) async {
     final decoded = jsonDecode(rawJson);
     if (decoded is! Map<String, dynamic> || decoded['tables'] is! Map<String, dynamic>) {
@@ -79,23 +102,62 @@ class SyncEngineService {
     int applied = 0;
     int skipped = 0;
 
+    final productIdRemap = <String, String>{};
+    final consumableIdRemap = <String, String>{};
+    final cleaningTaskIdRemap = <String, String>{};
+
     await db.transaction(() async {
       // 1. Products
-      final existingProds = {for (final r in await db.select(db.products).get()) r.id: r.updatedAt};
+      final localProducts = await db.select(db.products).get();
+      final existingProdById = {for (final r in localProducts) r.id: r};
+      final existingProdByKey = {
+        for (final r in localProducts) _productNaturalKey(r.scaleCode, r.name, r.brand): r,
+      };
+
       for (final m in _readRows(tables, 'products')) {
-        final item = Product.fromJson(m);
-        final prev = existingProds[item.id];
-        if (prev == null || item.updatedAt.isAfter(prev)) {
-          await db.into(db.products).insertOnConflictUpdate(item);
+        _ensureDefault(m, 'isOutOfStock', false);
+        final incoming = Product.fromJson(m);
+        final key = _productNaturalKey(incoming.scaleCode, incoming.name, incoming.brand);
+        final existing = existingProdById[incoming.id] ?? existingProdByKey[key];
+
+        if (existing == null) {
+          await db.into(db.products).insertOnConflictUpdate(incoming);
+          existingProdById[incoming.id] = incoming;
+          existingProdByKey[key] = incoming;
           applied++;
         } else {
-          skipped++;
+          final remapped = existing.id != incoming.id;
+          if (remapped) productIdRemap[incoming.id] = existing.id;
+
+          if (incoming.updatedAt.isAfter(existing.updatedAt)) {
+            final toSave = incoming.copyWith(
+              id: existing.id,
+              qtyPadariaFechados: remapped
+                  ? math.max(existing.qtyPadariaFechados, incoming.qtyPadariaFechados)
+                  : incoming.qtyPadariaFechados,
+              qtyReservaBranco: remapped
+                  ? math.max(existing.qtyReservaBranco, incoming.qtyReservaBranco)
+                  : incoming.qtyReservaBranco,
+              qtyReservaVidro: remapped
+                  ? math.max(existing.qtyReservaVidro, incoming.qtyReservaVidro)
+                  : incoming.qtyReservaVidro,
+            );
+            await db.into(db.products).insertOnConflictUpdate(toSave);
+            existingProdById[existing.id] = toSave;
+            existingProdByKey[key] = toSave;
+            applied++;
+          } else {
+            skipped++;
+          }
         }
       }
 
-      // 2. CdReceipts
+      // 2. CdReceipts (v8: suporta expiryDate nullable)
       final existingCd = {for (final r in await db.select(db.cdReceipts).get()) r.id: r.updatedAt};
       for (final m in _readRows(tables, 'cdReceipts')) {
+        final pid = m['productId']?.toString();
+        if (pid != null && productIdRemap.containsKey(pid)) m['productId'] = productIdRemap[pid];
+        if (!m.containsKey('expiryDate')) m['expiryDate'] = null;
         final item = CdReceipt.fromJson(m);
         final prev = existingCd[item.id];
         if (prev == null || item.updatedAt.isAfter(prev)) {
@@ -109,6 +171,8 @@ class SyncEngineService {
       // 3. OpenPackages
       final existingOpen = {for (final r in await db.select(db.openPackages).get()) r.id: r.updatedAt};
       for (final m in _readRows(tables, 'openPackages')) {
+        final pid = m['productId']?.toString();
+        if (pid != null && productIdRemap.containsKey(pid)) m['productId'] = productIdRemap[pid];
         final item = OpenPackage.fromJson(m);
         final prev = existingOpen[item.id];
         if (prev == null || item.updatedAt.isAfter(prev)) {
@@ -119,22 +183,53 @@ class SyncEngineService {
         }
       }
 
-      // 4. Consumables
-      final existingCons = {for (final r in await db.select(db.consumables).get()) r.id: r.updatedAt};
+      // 4. Consumables (v8: suporta barcode nullable)
+      final localCons = await db.select(db.consumables).get();
+      final existingConsById = {for (final r in localCons) r.id: r};
+      final existingConsByKey = {
+        for (final r in localCons) _consumableNaturalKey(r.name, r.category): r,
+      };
+
       for (final m in _readRows(tables, 'consumables')) {
-        final item = Consumable.fromJson(m);
-        final prev = existingCons[item.id];
-        if (prev == null || item.updatedAt.isAfter(prev)) {
-          await db.into(db.consumables).insertOnConflictUpdate(item);
+        if (!m.containsKey('barcode')) m['barcode'] = null;
+        final incoming = Consumable.fromJson(m);
+        final key = _consumableNaturalKey(incoming.name, incoming.category);
+        final existing = existingConsById[incoming.id] ?? existingConsByKey[key];
+
+        if (existing == null) {
+          await db.into(db.consumables).insertOnConflictUpdate(incoming);
+          existingConsById[incoming.id] = incoming;
+          existingConsByKey[key] = incoming;
           applied++;
         } else {
-          skipped++;
+          final remapped = existing.id != incoming.id;
+          if (remapped) consumableIdRemap[incoming.id] = existing.id;
+
+          if (incoming.updatedAt.isAfter(existing.updatedAt)) {
+           final toSave = incoming.copyWith(
+              id: existing.id,
+              sealedQty: remapped ? math.max(existing.sealedQty, incoming.sealedQty) : incoming.sealedQty,
+              barcode: Value(
+                (incoming.barcode == null || incoming.barcode!.isEmpty)
+                    ? existing.barcode
+                    : incoming.barcode,
+              ),
+            );
+            await db.into(db.consumables).insertOnConflictUpdate(toSave);
+            existingConsById[existing.id] = toSave;
+            existingConsByKey[key] = toSave;
+            applied++;
+          } else {
+            skipped++;
+          }
         }
       }
 
       // 5. ConsumableOpenLogs
       final existingConsLogs = {for (final r in await db.select(db.consumableOpenLogs).get()) r.id: r.updatedAt};
       for (final m in _readRows(tables, 'consumableOpenLogs')) {
+        final cid = m['consumableId']?.toString();
+        if (cid != null && consumableIdRemap.containsKey(cid)) m['consumableId'] = consumableIdRemap[cid];
         final item = ConsumableOpenLog.fromJson(m);
         final prev = existingConsLogs[item.id];
         if (prev == null || item.updatedAt.isAfter(prev)) {
@@ -158,11 +253,14 @@ class SyncEngineService {
         }
       }
 
-      // 7. FornadaEntries (compatível com backups v3 sem isPromo/shiftTag)
+      // 7. FornadaEntries
       final existingForn = {for (final r in await db.select(db.fornadaEntries).get()) r.id: r.updatedAt};
       for (final m in _readRows(tables, 'fornadaEntries')) {
-        m.putIfAbsent('isPromo', () => false);
-        m.putIfAbsent('shiftTag', () => 'manha');
+        final pid = m['productId']?.toString();
+        if (pid != null && productIdRemap.containsKey(pid)) m['productId'] = productIdRemap[pid];
+        _ensureDefault(m, 'isPromo', false);
+        _ensureDefault(m, 'promoType', (m['isPromo'] == true) ? 'promocao_empresa' : 'normal');
+        _ensureDefault(m, 'shiftTag', 'manha');
         final item = FornadaEntry.fromJson(m);
         final prev = existingForn[item.id];
         if (prev == null || item.updatedAt.isAfter(prev)) {
@@ -176,6 +274,9 @@ class SyncEngineService {
       // 8. PerdaEntries
       final existingPerda = {for (final r in await db.select(db.perdaEntries).get()) r.id: r.updatedAt};
       for (final m in _readRows(tables, 'perdaEntries')) {
+        final pid = m['productId']?.toString();
+        if (pid != null && productIdRemap.containsKey(pid)) m['productId'] = productIdRemap[pid];
+        _ensureDefault(m, 'cause', 'Vencida');
         final item = PerdaEntry.fromJson(m);
         final prev = existingPerda[item.id];
         if (prev == null || item.updatedAt.isAfter(prev)) {
@@ -189,9 +290,9 @@ class SyncEngineService {
       // 9. IndustrialCatalog
       final existingIndCat = {for (final r in await db.select(db.industrialCatalog).get()) r.id: r.updatedAt};
       for (final m in _readRows(tables, 'industrialCatalog')) {
-        m.putIfAbsent('barcode', () => '');
-        m.putIfAbsent('brand', () => '');
-        m.putIfAbsent('isActive', () => true);
+        _ensureDefault(m, 'barcode', '');
+        _ensureDefault(m, 'brand', '');
+        _ensureDefault(m, 'isActive', true);
         final item = IndustrialCatalogItem.fromJson(m);
         final prev = existingIndCat[item.id];
         if (prev == null || item.updatedAt.isAfter(prev)) {
@@ -205,6 +306,9 @@ class SyncEngineService {
       // 10. IndustrialBreads
       final existingInd = {for (final r in await db.select(db.industrialBreads).get()) r.id: r.updatedAt};
       for (final m in _readRows(tables, 'industrialBreads')) {
+        _ensureDefault(m, 'barcode', '');
+        _ensureDefault(m, 'brand', '');
+        _ensureDefault(m, 'status', 'ativo');
         final item = IndustrialBread.fromJson(m);
         final prev = existingInd[item.id];
         if (prev == null || item.updatedAt.isAfter(prev)) {
@@ -216,21 +320,41 @@ class SyncEngineService {
       }
 
       // 11. CleaningTasks
-      final existingTasks = {for (final r in await db.select(db.cleaningTasks).get()) r.id: r.updatedAt};
+      final localTasks = await db.select(db.cleaningTasks).get();
+      final existingTaskById = {for (final r in localTasks) r.id: r};
+      final existingTaskByKey = {
+        for (final r in localTasks) _cleaningNaturalKey(r.equipment, r.frequency): r,
+      };
+
       for (final m in _readRows(tables, 'cleaningTasks')) {
-        final item = CleaningTask.fromJson(m);
-        final prev = existingTasks[item.id];
-        if (prev == null || item.updatedAt.isAfter(prev)) {
-          await db.into(db.cleaningTasks).insertOnConflictUpdate(item);
+        final incoming = CleaningTask.fromJson(m);
+        final key = _cleaningNaturalKey(incoming.equipment, incoming.frequency);
+        final existing = existingTaskById[incoming.id] ?? existingTaskByKey[key];
+
+        if (existing == null) {
+          await db.into(db.cleaningTasks).insertOnConflictUpdate(incoming);
+          existingTaskById[incoming.id] = incoming;
+          existingTaskByKey[key] = incoming;
           applied++;
         } else {
-          skipped++;
+          if (existing.id != incoming.id) cleaningTaskIdRemap[incoming.id] = existing.id;
+          if (incoming.updatedAt.isAfter(existing.updatedAt)) {
+            final toSave = incoming.copyWith(id: existing.id);
+            await db.into(db.cleaningTasks).insertOnConflictUpdate(toSave);
+            existingTaskById[existing.id] = toSave;
+            existingTaskByKey[key] = toSave;
+            applied++;
+          } else {
+            skipped++;
+          }
         }
       }
 
       // 12. CleaningLogs
       final existingCleanLogs = {for (final r in await db.select(db.cleaningLogs).get()) r.id: r.updatedAt};
       for (final m in _readRows(tables, 'cleaningLogs')) {
+        final tid = m['taskId']?.toString();
+        if (tid != null && cleaningTaskIdRemap.containsKey(tid)) m['taskId'] = cleaningTaskIdRemap[tid];
         final item = CleaningLog.fromJson(m);
         final prev = existingCleanLogs[item.id];
         if (prev == null || item.updatedAt.isAfter(prev)) {
@@ -244,6 +368,17 @@ class SyncEngineService {
       // 13. StockAlerts
       final existingAlerts = {for (final r in await db.select(db.stockAlerts).get()) r.id: r.updatedAt};
       for (final m in _readRows(tables, 'stockAlerts')) {
+        final itemType = m['itemType']?.toString();
+        final itemId = m['itemId']?.toString();
+        if (itemId != null) {
+          if (itemType == 'product' && productIdRemap.containsKey(itemId)) {
+            m['itemId'] = productIdRemap[itemId];
+          } else if (itemType == 'consumable' && consumableIdRemap.containsKey(itemId)) {
+            m['itemId'] = consumableIdRemap[itemId];
+          } else if (itemType == 'oil_wash' && cleaningTaskIdRemap.containsKey(itemId)) {
+            m['itemId'] = cleaningTaskIdRemap[itemId];
+          }
+        }
         final item = StockAlert.fromJson(m);
         final prev = existingAlerts[item.id];
         if (prev == null || item.updatedAt.isAfter(prev)) {
@@ -257,9 +392,9 @@ class SyncEngineService {
       // 14. DailyContexts
       final existingCtx = {for (final r in await db.select(db.dailyContexts).get()) r.id: r.updatedAt};
       for (final m in _readRows(tables, 'dailyContexts')) {
-        m.putIfAbsent('weather', () => 'normal');
-        m.putIfAbsent('eveningSupervisorDiscount', () => false);
-        m.putIfAbsent('isAnomaly', () => false);
+        _ensureDefault(m, 'weather', 'normal');
+        _ensureDefault(m, 'eveningSupervisorDiscount', false);
+        _ensureDefault(m, 'isAnomaly', false);
         final item = DailyContext.fromJson(m);
         final prev = existingCtx[item.id];
         if (prev == null || item.updatedAt.isAfter(prev)) {
@@ -269,10 +404,64 @@ class SyncEngineService {
           skipped++;
         }
       }
+
+      // 15. IndustrialPerdaEntries (v7)
+      final existingIndPerda = {
+        for (final r in await db.select(db.industrialPerdaEntries).get()) r.id: r.updatedAt,
+      };
+      for (final m in _readRows(tables, 'industrialPerdaEntries')) {
+        _ensureDefault(m, 'barcode', '');
+        _ensureDefault(m, 'brand', '');
+        _ensureDefault(m, 'cause', 'Vencido na prateleira');
+        final item = IndustrialPerdaEntry.fromJson(m);
+        final prev = existingIndPerda[item.id];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.industrialPerdaEntries).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
+
+      // 16. InventoryAudits (v7)
+      final existingAudits = {for (final r in await db.select(db.inventoryAudits).get()) r.id: r.updatedAt};
+      for (final m in _readRows(tables, 'inventoryAudits')) {
+        final itemType = m['itemType']?.toString();
+        final itemId = m['itemId']?.toString();
+        if (itemId != null) {
+          if (itemType == 'product' && productIdRemap.containsKey(itemId)) {
+            m['itemId'] = productIdRemap[itemId];
+          } else if (itemType == 'consumable' && consumableIdRemap.containsKey(itemId)) {
+            m['itemId'] = consumableIdRemap[itemId];
+          }
+        }
+        final item = InventoryAudit.fromJson(m);
+        final prev = existingAudits[item.id];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.inventoryAudits).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
+
+      // 17. AppSettings (v7)
+      final existingSettings = {for (final r in await db.select(db.appSettings).get()) r.key: r.updatedAt};
+      for (final m in _readRows(tables, 'appSettings')) {
+        final item = AppSetting.fromJson(m);
+        final prev = existingSettings[item.key];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.appSettings).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
     });
 
-    // Mantém itens_produtos.txt sincronizado após receber alterações
-    if (applied > 0) {
+    final deduped = await db.deduplicateCatalog();
+
+    if (applied > 0 || deduped > 0) {
       await fileManager.exportDatabaseToFile();
       ref.invalidate(catalogSummaryProvider);
     }
@@ -284,28 +473,56 @@ class SyncEngineService {
     );
   }
 
-  /// Exporta arquivo manual .json para transferência offline (Windows ↔ Android)
+  /// Exporta arquivo manual .json diretamente para a pasta Downloads (Android e Windows)
   Future<String> exportManualSyncFile() async {
-    final docs = await getApplicationDocumentsDirectory();
-    final syncDir = Directory(p.join(docs.path, 'padaria_511', 'sync_manual'));
-    if (!await syncDir.exists()) {
-      await syncDir.create(recursive: true);
+    final stamp = DateFormat('yyyy-MM-dd_HHmm').format(DateTime.now());
+    final fileName = 'padaria_511_sync_$stamp.json';
+    final content = await buildSyncJson();
+
+    if (Platform.isAndroid) {
+      final publicDownloads = Directory('/storage/emulated/0/Download');
+      try {
+        if (await publicDownloads.exists()) {
+          final directFile = File(p.join(publicDownloads.path, fileName));
+          await directFile.writeAsString(content);
+          return directFile.path;
+        }
+      } catch (_) {}
+
+      final savedUri = await FilePicker.saveFile(
+        dialogTitle: 'Salvar backup na pasta Downloads',
+        fileName: fileName,
+        bytes: Uint8List.fromList(utf8.encode(content)),
+      );
+      if (savedUri == null) {
+        throw StateError('Exportação cancelada.');
+      }
+      return 'Downloads/$fileName';
     }
 
-    final stamp = DateFormat('yyyy-MM-dd_HHmm').format(DateTime.now());
-    final outFile = File(p.join(syncDir.path, 'padaria_511_sync_$stamp.json'));
-    final content = await buildSyncJson();
+    final downloadsDir = await getDownloadsDirectory();
+    final targetDir = downloadsDir ??
+        Directory(p.join((await getApplicationDocumentsDirectory()).path, 'padaria_511', 'sync_manual'));
+    if (!await targetDir.exists()) {
+      await targetDir.create(recursive: true);
+    }
+
+    final outFile = File(p.join(targetDir.path, fileName));
     await outFile.writeAsString(content);
     return outFile.path;
   }
 
-  /// Importa e mescla um arquivo manual .json escolhido pelo usuário
   Future<SyncMergeResult> importManualSyncFile(String filePath) async {
     final file = File(filePath);
     if (!await file.exists()) {
       throw FileSystemException('Arquivo não encontrado.', filePath);
     }
     final raw = await file.readAsString();
+    return mergeSyncJson(raw);
+  }
+
+  Future<SyncMergeResult> importManualSyncBytes(Uint8List bytes) async {
+    final raw = utf8.decode(bytes);
     return mergeSyncJson(raw);
   }
 }

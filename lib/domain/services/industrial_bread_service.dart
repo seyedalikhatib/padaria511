@@ -1,15 +1,30 @@
+import 'dart:io';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:uuid/uuid.dart';
 import '../../data/database/app_database.dart';
 import '../../data/database/database_provider.dart';
+import 'notification_service.dart';
 
 const _uuid = Uuid();
 
 const String kIndustrialStatusAtivo = 'ativo';
 const String kIndustrialStatusReduzido = 'reduzido';
 const String kIndustrialStatusRetirado = 'retirado';
+
+const String kIndustrialCauseVencido = 'Vencido na prateleira';
+const List<String> kIndustrialPerdaCauses = [
+  kIndustrialCauseVencido,
+  'Avaria / Embalagem rasgada',
+  'Defeito de fabricação / Mofo',
+  'Outro',
+];
 
 final industrialBreadServiceProvider = Provider<IndustrialBreadService>((ref) {
   final db = ref.watch(appDatabaseProvider);
@@ -54,12 +69,277 @@ final industrialBreadsStreamProvider = StreamProvider<List<IndustrialBread>>((re
   return query.watch();
 });
 
+/// Registros de Perda exclusivos de Pães Industriais (mais recentes primeiro)
+final industrialPerdaStreamProvider = StreamProvider<List<IndustrialPerdaEntry>>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final query = db.select(db.industrialPerdaEntries)
+    ..orderBy([
+      (t) => OrderingTerm.desc(t.loggedDate),
+      (t) => OrderingTerm.desc(t.updatedAt),
+    ]);
+  return query.watch();
+});
+
 class IndustrialBreadService {
   final AppDatabase db;
 
   IndustrialBreadService(this.db);
 
   String _todayIso() => DateFormat('yyyy-MM-dd').format(DateTime.now());
+
+  DateTime _parseIso(String iso) {
+    final parts = iso.split('-');
+    return DateTime(int.parse(parts[0]), int.parse(parts[1]), int.parse(parts[2]));
+  }
+
+  /// Registra uma perda exclusiva da seção de Pães Industriais (separada da Padaria Fp)
+  Future<void> logIndustrialPerda({
+    IndustrialCatalogItem? catalogItem,
+    IndustrialBread? fromBatch,
+    String? name,
+    String? brand,
+    String? barcode,
+    required int quantity,
+    required String cause,
+    String? expiryDateIso,
+    String? loggedDateIso,
+    String? notes,
+  }) async {
+    if (quantity <= 0) return;
+    final now = DateTime.now();
+    final resolvedName = (name ?? fromBatch?.name ?? catalogItem?.name ?? '').trim();
+    if (resolvedName.isEmpty) return;
+
+    final resolvedBrand = (brand ?? fromBatch?.brand ?? catalogItem?.brand ?? '').trim().toUpperCase();
+    final resolvedBarcode = (barcode ?? fromBatch?.barcode ?? catalogItem?.barcode ?? '').trim();
+    final cleanNotes = (notes == null || notes.trim().isEmpty) ? null : notes.trim();
+
+    await db.into(db.industrialPerdaEntries).insert(
+          IndustrialPerdaEntriesCompanion.insert(
+            id: _uuid.v4(),
+            catalogId: Value(catalogItem?.id ?? fromBatch?.catalogId),
+            breadBatchId: Value(fromBatch?.id),
+            barcode: Value(resolvedBarcode),
+            name: resolvedName,
+            brand: Value(resolvedBrand),
+            quantity: quantity.clamp(1, 9999),
+            cause: Value(cause),
+            expiryDate: Value(expiryDateIso ?? fromBatch?.expiryDate),
+            loggedDate: loggedDateIso ?? _todayIso(),
+            notes: Value(cleanNotes),
+            updatedAt: Value(now),
+          ),
+        );
+  }
+
+  /// Exclui um registro de Perda Industrial
+  Future<void> deleteIndustrialPerda(String id) async {
+    await (db.delete(db.industrialPerdaEntries)..where((t) => t.id.equals(id))).go();
+  }
+
+  /// Filtra lotes ativos (não retirados) vencidos ou vencendo dentro de [maxDaysAhead] dias
+  List<IndustrialBread> filterNearExpiryBatches(
+    List<IndustrialBread> all, {
+    int maxDaysAhead = 5,
+  }) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final result = all.where((b) {
+      if (b.status == kIndustrialStatusRetirado || b.quantity <= 0) return false;
+      final days = _parseIso(b.expiryDate).difference(today).inDays;
+      return days <= maxDaysAhead;
+    }).toList()
+      ..sort((a, b) {
+        final dvCmp = a.expiryDate.compareTo(b.expiryDate);
+        if (dvCmp != 0) return dvCmp;
+        final brandCmp = a.brand.compareTo(b.brand);
+        if (brandCmp != 0) return brandCmp;
+        return a.name.compareTo(b.name);
+      });
+    return result;
+  }
+
+  /// Gera Relatório PDF de Pães Industriais Vencidos e Próximos do Vencimento (Windows & Android)
+  Future<String> exportNearExpiryPdfReport({int maxDaysAhead = 5}) async {
+    final all = await db.select(db.industrialBreads).get();
+    final batches = filterNearExpiryBatches(all, maxDaysAhead: maxDaysAhead);
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final brDate = DateFormat('dd/MM/yyyy');
+    final brDateTime = DateFormat('dd/MM/yyyy HH:mm');
+
+    int expiredCount = 0;
+    int urgentCount = 0;
+    int soonCount = 0;
+    int totalUnits = 0;
+
+    for (final b in batches) {
+      final days = _parseIso(b.expiryDate).difference(today).inDays;
+      totalUnits += b.quantity;
+      if (days < 0) {
+        expiredCount++;
+      } else if (days <= 2) {
+        urgentCount++;
+      } else {
+        soonCount++;
+      }
+    }
+
+    String urgencyLabel(int days) {
+      if (days < 0) return 'VENCIDO (${days.abs()}d atras)';
+      if (days == 0) return 'VENCE HOJE';
+      if (days <= 2) return 'URGENTE (${days}d)';
+      return 'PROXIMO (${days}d)';
+    }
+
+    String recommendedAction(IndustrialBread b, int days) {
+      if (days < 0) return 'RETIRAR IMEDIATAMENTE';
+      if (b.status == kIndustrialStatusReduzido) return 'Ja em Preco Reduzido';
+      if (days <= 2) return 'Aplicar Preco Reduzido';
+      return 'Monitorar prateleira';
+    }
+
+    final doc = pw.Document();
+
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(26),
+        header: (ctx) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text(
+                  'PADARIA 511 - PAES INDUSTRIAIS PROXIMOS DO VENCIMENTO',
+                  style: pw.TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColors.red800,
+                  ),
+                ),
+                pw.Text(
+                  'Emitido em ${brDateTime.format(now)}',
+                  style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700),
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 4),
+            pw.Text(
+              'Janela do relatorio: Vencidos e vencendo em ate $maxDaysAhead dias | '
+              'Total: ${batches.length} lote(s) ($totalUnits un.) | '
+              'Vencidos: $expiredCount | Urgentes (<=2d): $urgentCount \vert{} Proximos:$soonCount',
+              style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey800),
+            ),
+            pw.Divider(color: PdfColors.grey400),
+          ],
+        ),
+        build: (ctx) => [
+          if (batches.isEmpty)
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(vertical: 28),
+              child: pw.Text(
+                'Nenhum lote de pao industrial vencido ou proximo do vencimento (ate $maxDaysAhead dias).',
+                style: const pw.TextStyle(fontSize: 11),
+              ),
+            )
+          else
+            pw.TableHelper.fromTextArray(
+              headerStyle: pw.TextStyle(
+                fontSize: 8.8,
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.white,
+              ),
+              headerDecoration: const pw.BoxDecoration(color: PdfColors.red800),
+              cellStyle: const pw.TextStyle(fontSize: 8.5),
+              cellAlignment: pw.Alignment.centerLeft,
+              columnWidths: {
+                0: const pw.FixedColumnWidth(78),
+                1: const pw.FixedColumnWidth(62),
+                2: const pw.FlexColumnWidth(2.1),
+                3: const pw.FixedColumnWidth(74),
+                4: const pw.FixedColumnWidth(32),
+                5: const pw.FixedColumnWidth(58),
+                6: const pw.FlexColumnWidth(1.5),
+              },
+              headers: const ['Urgencia', 'Marca', 'Produto', 'EAN', 'Qtd', 'DV', 'Acao'],
+              data: batches.map((b) {
+                final exp = _parseIso(b.expiryDate);
+                final days = exp.difference(today).inDays;
+                return [
+                  urgencyLabel(days),
+                  b.brand.isEmpty ? '-' : b.brand,
+                  b.name,
+                  b.barcode.isEmpty ? '-' : b.barcode,
+                  '${b.quantity}',
+                  brDate.format(exp),
+                  recommendedAction(b, days),
+                ];
+              }).toList(),
+            ),
+          pw.SizedBox(height: 22),
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text(
+                'Loja 511 - Controle de Validade (DV)',
+                style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
+              ),
+              pw.Text(
+                'Conferencia: _____________________________',
+                style: const pw.TextStyle(fontSize: 9),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final bytes = await doc.save();
+    final fileName = 'industriais_vencimento_${DateFormat('yyyy-MM-dd_HHmm').format(now)}.pdf';
+
+    Directory targetDir;
+    if (Platform.isAndroid) {
+      final publicDownloads = Directory('/storage/emulated/0/Download');
+      if (await publicDownloads.exists()) {
+        targetDir = publicDownloads;
+      } else {
+        final docs = await getApplicationDocumentsDirectory();
+        targetDir = Directory(p.join(docs.path, 'padaria_511', 'relatorios_pdf'));
+      }
+    } else {
+      final downloads = await getDownloadsDirectory();
+      targetDir = downloads ??
+          Directory(p.join((await getApplicationDocumentsDirectory()).path, 'padaria_511', 'relatorios_pdf'));
+    }
+
+    if (!await targetDir.exists()) {
+      await targetDir.create(recursive: true);
+    }
+
+    String savedPath = fileName;
+    try {
+      final outFile = File(p.join(targetDir.path, fileName));
+      await outFile.writeAsBytes(bytes);
+      savedPath = outFile.path;
+    } catch (_) {
+      final docs = await getApplicationDocumentsDirectory();
+      final fallbackDir = Directory(p.join(docs.path, 'padaria_511', 'relatorios_pdf'));
+      if (!await fallbackDir.exists()) await fallbackDir.create(recursive: true);
+      final outFile = File(p.join(fallbackDir.path, fileName));
+      await outFile.writeAsBytes(bytes);
+      savedPath = outFile.path;
+    }
+
+    await Printing.layoutPdf(
+      name: fileName,
+      onLayout: (format) async => bytes,
+    );
+
+    return savedPath;
+  }
 
   /// Busca produto no catálogo industrial pelo código de barras (EAN)
   Future<IndustrialCatalogItem?> findCatalogByBarcode(String barcode) async {
@@ -71,7 +351,7 @@ class IndustrialBreadService {
     return rows.isEmpty ? null : rows.first;
   }
 
-  /// Cria ou edita um produto permanente no Catálogo Industrial (e propaga nome/marca/EAN aos lotes)
+  /// Cria ou edita um produto permanente no Catálogo Industrial
   Future<IndustrialCatalogItem> saveCatalogItem({
     String? existingId,
     required String name,
@@ -84,7 +364,6 @@ class IndustrialBreadService {
     final cleanBarcode = barcode.trim();
 
     if (existingId == null) {
-      // Evita duplicar se já existir mesmo EAN ou mesma Marca + Nome
       final all = await db.select(db.industrialCatalog).get();
       for (final c in all) {
         final sameEan = cleanBarcode.isNotEmpty && c.barcode.trim() == cleanBarcode;
@@ -127,7 +406,6 @@ class IndustrialBreadService {
             updatedAt: Value(now),
           ),
         );
-        // Propaga atualização de identidade para os lotes vinculados
         await (db.update(db.industrialBreads)..where((t) => t.catalogId.equals(existingId))).write(
           IndustrialBreadsCompanion(
             barcode: Value(cleanBarcode),
@@ -141,7 +419,6 @@ class IndustrialBreadService {
     }
   }
 
-  /// Vincula ou atualiza o código de barras (EAN) em um item existente do catálogo industrial
   Future<void> linkBarcodeToCatalogItem(String catalogId, String barcode) async {
     final clean = barcode.trim();
     if (clean.isEmpty) return;
@@ -162,7 +439,6 @@ class IndustrialBreadService {
     });
   }
 
-  /// Desativa (arquiva) um produto do catálogo sem apagar histórico de lotes
   Future<void> deleteCatalogItem(String id) async {
     await (db.update(db.industrialCatalog)..where((t) => t.id.equals(id))).write(
       IndustrialCatalogCompanion(
@@ -172,7 +448,6 @@ class IndustrialBreadService {
     );
   }
 
-  /// Verifica se já existe um lote ativo (não retirado) do mesmo produto com a mesma DV
   Future<IndustrialBread?> findDuplicateActiveBatch({
     String? catalogId,
     required String name,
@@ -200,7 +475,6 @@ class IndustrialBreadService {
     return null;
   }
 
-  /// Salva um lote de Pão Industrial (com garantia de vínculo ao Catálogo e suporte a mesclagem de DV duplicada)
   Future<void> saveBatch({
     String? existingBatchId,
     IndustrialCatalogItem? catalogItem,
@@ -215,7 +489,6 @@ class IndustrialBreadService {
     final now = DateTime.now();
     final safeQty = quantity.clamp(0, 9999);
 
-    // Garante que o produto exista no Catálogo permanente
     final cat = catalogItem ??
         await saveCatalogItem(
           name: name,
@@ -238,6 +511,7 @@ class IndustrialBreadService {
             updatedAt: Value(now),
           ),
         );
+        await NotificationService.instance.rescheduleAll(db);
         return;
       }
     }
@@ -259,6 +533,10 @@ class IndustrialBreadService {
             ),
           );
     } else {
+      final current =
+          await (db.select(db.industrialBreads)..where((t) => t.id.equals(existingBatchId))).getSingleOrNull();
+      final enteringReduced = status == kIndustrialStatusReduzido && current?.reducedAt == null;
+
       await (db.update(db.industrialBreads)..where((t) => t.id.equals(existingBatchId))).write(
         IndustrialBreadsCompanion(
           catalogId: Value(cat.id),
@@ -266,16 +544,18 @@ class IndustrialBreadService {
           name: Value(cat.name),
           brand: Value(cat.brand),
           quantity: Value(safeQty),
+          initialQty: enteringReduced ? Value(safeQty) : const Value.absent(),
           expiryDate: Value(expiryDateIso),
           status: Value(status),
-          reducedAt: status == kIndustrialStatusReduzido ? Value(_todayIso()) : const Value.absent(),
+          reducedAt: enteringReduced ? Value(_todayIso()) : const Value.absent(),
           updatedAt: Value(now),
         ),
       );
     }
+
+    await NotificationService.instance.rescheduleAll(db);
   }
 
-  /// Wrapper compatível com v1.0.0 (usado pelo Leitor de Etiquetas Windows)
   Future<void> saveBread({
     String? existingId,
     required String barcode,
@@ -297,7 +577,6 @@ class IndustrialBreadService {
     );
   }
 
-  /// Ajusta quantidade na prateleira (+/-)
   Future<void> adjustQuantity(IndustrialBread item, int delta) async {
     final nextQty = (item.quantity + delta).clamp(0, 9999);
     await (db.update(db.industrialBreads)..where((t) => t.id.equals(item.id))).write(
@@ -306,23 +585,24 @@ class IndustrialBreadService {
         updatedAt: Value(DateTime.now()),
       ),
     );
+    await NotificationService.instance.rescheduleAll(db);
   }
 
-  /// Atualiza status: 'ativo', 'reduzido' (salva reducedAt para Taxa de Resgate) ou 'retirado'
   Future<void> updateStatus(IndustrialBread item, String newStatus) async {
+    final enteringReduced = newStatus == kIndustrialStatusReduzido && item.reducedAt == null;
     await (db.update(db.industrialBreads)..where((t) => t.id.equals(item.id))).write(
       IndustrialBreadsCompanion(
         status: Value(newStatus),
-        reducedAt: newStatus == kIndustrialStatusReduzido
-            ? Value(item.reducedAt ?? _todayIso())
-            : const Value.absent(),
+        initialQty: enteringReduced ? Value(item.quantity) : const Value.absent(),
+        reducedAt: enteringReduced ? Value(_todayIso()) : const Value.absent(),
         updatedAt: Value(DateTime.now()),
       ),
     );
+    await NotificationService.instance.rescheduleAll(db);
   }
 
-  /// Exclui um lote de Pão Industrial
   Future<void> deleteBread(String id) async {
     await (db.delete(db.industrialBreads)..where((t) => t.id.equals(id))).go();
+    await NotificationService.instance.rescheduleAll(db);
   }
 }

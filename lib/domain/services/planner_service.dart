@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
@@ -8,6 +9,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../../core/calendar/sp_holidays_calendar.dart';
 import '../../data/database/app_database.dart';
+import 'daily_context_service.dart';
 import 'inventory_service.dart';
 import 'production_service.dart';
 
@@ -21,9 +23,32 @@ const List<String> kWeekdayFullNames = [
   'Domingo',
 ];
 
-/// Perfil técnico de assamento/preparo (com fallback automático por categoria/nome)
+/// Parâmetros da consulta do Planejador
+class PlannerQuery {
+  final String targetDateIso;
+  final String expectedWeather; // normal, chuva, tempestade
+  final bool expectEveningDiscount; // Sim/Não para itens de 24h
+
+  const PlannerQuery({
+    required this.targetDateIso,
+    this.expectedWeather = kWeatherNormal,
+    this.expectEveningDiscount = false,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlannerQuery &&
+      other.targetDateIso == targetDateIso &&
+      other.expectedWeather == expectedWeather &&
+      other.expectEveningDiscount == expectEveningDiscount;
+
+  @override
+  int get hashCode => Object.hash(targetDateIso, expectedWeather, expectEveningDiscount);
+}
+
+/// Perfil técnico de assamento de cada produto (usado na Ordem de Fornada 180°C -> 145°C -> 130°C)
 class BakingProfile {
-  final String groupCode; // 1, 2, 2b, 3, 4, 5, 6, thaw_only
+  final String groupCode;
   final String groupLabel;
   final bool usesOven;
   final int tempC;
@@ -32,6 +57,7 @@ class BakingProfile {
   final int bakeMinutes;
   final int coolingMinutes;
   final int packMinutes;
+  final int sortPriority; // Menor = assa primeiro (maior temperatura primeiro)
 
   const BakingProfile({
     required this.groupCode,
@@ -43,85 +69,75 @@ class BakingProfile {
     required this.bakeMinutes,
     required this.coolingMinutes,
     required this.packMinutes,
+    required this.sortPriority,
   });
-
-  int get totalCycleMinutes => thawMinutes + bakeMinutes + coolingMinutes + packMinutes;
 }
 
-/// Sugestão calculada de produção para um produto em uma data específica
 class BakingSuggestionItem {
   final Product product;
   final BakingProfile profile;
-  final int sampleWeeks;
-  final double avgFornada;
+  final int suggestedPacks;
+  final int suggestedBandejas;
   final double avgVenda;
   final double avgLossPct;
-  final int suggestedPacks;
-  final int suggestedBandejas; // apenas para Pães Franceses
+  final int sampleDays;
   final String adjustmentNote;
-  final int totalFreezerSealed;
-  final int activeOpenCount;
-  final double packagingAvailable;
+  final bool hasFreezerStock;
+  final double availablePackagingQty;
   final String packagingLabel;
 
   const BakingSuggestionItem({
     required this.product,
     required this.profile,
-    required this.sampleWeeks,
-    required this.avgFornada,
-    required this.avgVenda,
-    required this.avgLossPct,
     required this.suggestedPacks,
     required this.suggestedBandejas,
+    required this.avgVenda,
+    required this.avgLossPct,
+    required this.sampleDays,
     required this.adjustmentNote,
-    required this.totalFreezerSealed,
-    required this.activeOpenCount,
-    required this.packagingAvailable,
+    required this.hasFreezerStock,
+    required this.availablePackagingQty,
     required this.packagingLabel,
   });
 
-  bool get hasFreezerStock => totalFreezerSealed > 0 || activeOpenCount > 0;
-  double packagingNeededFor(int packs) => packs * product.packagingFraction;
-  bool hasPackagingFor(int packs) => packagingAvailable >= packagingNeededFor(packs);
+  bool hasPackagingFor(int packs) => availablePackagingQty >= (packs * product.packagingFraction);
 }
 
-/// Resultado completo do Planejador para uma data alvo (com status da 1ª semana e feriado SP)
-class PlannerDayResult {
+class PlannerPlanSnapshot {
   final DateTime targetDate;
   final CalendarSpecialDay? specialDay;
-  final bool isFirstWeekComplete;
-  final int daysElapsedSinceStart; // 0..7+
-  final int maxWeeksForTargetDay;
+  final int completedOperationalDays;
+  final bool isLearningComplete; // true após >= 7 dias concluídos
+  final double weatherMultiplierApplied;
+  final String weatherNote;
   final List<BakingSuggestionItem> suggestions;
 
-  const PlannerDayResult({
+  const PlannerPlanSnapshot({
     required this.targetDate,
-    this.specialDay,
-    required this.isFirstWeekComplete,
-    required this.daysElapsedSinceStart,
-    required this.maxWeeksForTargetDay,
+    required this.specialDay,
+    required this.completedOperationalDays,
+    required this.isLearningComplete,
+    required this.weatherMultiplierApplied,
+    required this.weatherNote,
     required this.suggestions,
   });
 }
 
-/// Item agendado dentro de um bloco do forno
-class PlannedProductLoad {
+class PlannedBatchItem {
   final Product product;
-  final BakingProfile profile;
   final int packs;
   final int bandejas;
 
-  const PlannedProductLoad({
+  const PlannedBatchItem({
     required this.product,
-    required this.profile,
     required this.packs,
     required this.bandejas,
   });
 }
 
-/// Bloco sequencial no Cronograma do Turno (180°C -> 145°C -> 130°C)
-class ShiftOvenBatch {
+class OvenBatchPlan {
   final int orderNumber;
+  final String groupCode;
   final String groupLabel;
   final int tempC;
   final int steamCount;
@@ -129,12 +145,16 @@ class ShiftOvenBatch {
   final int bakeMinutes;
   final int coolingMinutes;
   final int packMinutes;
-  final int startOffsetMin; // minutos a partir do início do turno
   final int bandejasUsed;
-  final List<PlannedProductLoad> items;
+  final int startOffsetMin;
+  final int bakeEndOffsetMin;
+  final int readyOffsetMin;
+  final int? thawStartOffsetMin;
+  final List<PlannedBatchItem> items;
 
-  const ShiftOvenBatch({
+  const OvenBatchPlan({
     required this.orderNumber,
+    required this.groupCode,
     required this.groupLabel,
     required this.tempC,
     required this.steamCount,
@@ -142,310 +162,354 @@ class ShiftOvenBatch {
     required this.bakeMinutes,
     required this.coolingMinutes,
     required this.packMinutes,
-    required this.startOffsetMin,
     required this.bandejasUsed,
+    required this.startOffsetMin,
+    required this.bakeEndOffsetMin,
+    required this.readyOffsetMin,
+    required this.thawStartOffsetMin,
     required this.items,
   });
-
-  int get bakeEndOffsetMin => startOffsetMin + bakeMinutes;
-  int get readyOffsetMin => bakeEndOffsetMin + coolingMinutes + packMinutes;
-  int? get thawStartOffsetMin => thawMinutes > 0 ? (startOffsetMin - thawMinutes) : null;
-  int get totalPacks => items.fold<int>(0, (s, e) => s + e.packs);
 }
 
-/// Resultado completo do Cronograma do Turno
 class ShiftSchedulePlan {
-  final List<ShiftOvenBatch> ovenBatches;
-  final List<PlannedProductLoad> thawOnlyItems; // Donuts e Bolos (sem forno)
   final bool needsClimatizadora;
-  final int totalOvenMinutes;
+  final List<OvenBatchPlan> ovenBatches;
+  final List<PlannedBatchItem> thawOnlyItems;
 
   const ShiftSchedulePlan({
+    required this.needsClimatizadora,
     required this.ovenBatches,
     required this.thawOnlyItems,
-    required this.needsClimatizadora,
-    required this.totalOvenMinutes,
   });
 }
 
 final plannerServiceProvider = Provider<PlannerService>((ref) => PlannerService());
 
-/// Provider reativo de sugestões de Fornada para uma data específica (YYYY-MM-DD):
-/// - Só libera sugestões automáticas após 1 semana completa (7 dias) de dados
-/// - Usa apenas dias passados completos do mesmo dia da semana (isolando feriados/eventos SP)
-/// - Aprendizado semanal progressivo com peso maior para semanas mais recentes
-final bakingSuggestionsProvider =
-    Provider.family<AsyncValue<PlannerDayResult>, String>((ref, targetDateIso) {
+/// Provider reativo do Planejador EWMA (regra de 1 semana + isolamento de feriados/clima/anomalias/promo)
+final plannerSnapshotProvider =
+    Provider.family<AsyncValue<PlannerPlanSnapshot>, PlannerQuery>((ref, query) {
   final productsAsync = ref.watch(productsStreamProvider);
+  final consumablesAsync = ref.watch(consumablesStreamProvider);
   final fornadasAsync = ref.watch(allFornadaStreamProvider);
   final perdasAsync = ref.watch(allPerdaStreamProvider);
-  final consumablesAsync = ref.watch(consumablesStreamProvider);
-  final openPkgsAsync = ref.watch(activeOpenPackagesStreamProvider);
-  final service = ref.read(plannerServiceProvider);
+  final contextsAsync = ref.watch(allDailyContextsStreamProvider);
 
   if (productsAsync.isLoading ||
+      consumablesAsync.isLoading ||
       fornadasAsync.isLoading ||
       perdasAsync.isLoading ||
-      consumablesAsync.isLoading ||
-      openPkgsAsync.isLoading) {
+      contextsAsync.isLoading) {
     return const AsyncValue.loading();
   }
 
-  final targetDate = parseIsoDate(targetDateIso);
+  final products = (productsAsync.valueOrNull ?? []).where((p) => p.isActive).toList();
+  final consumables = consumablesAsync.valueOrNull ?? [];
+  final allFornadas = fornadasAsync.valueOrNull ?? [];
+  final allPerdas = perdasAsync.valueOrNull ?? [];
+  final allContexts = contextsAsync.valueOrNull ?? [];
+
+  final service = ref.read(plannerServiceProvider);
+  final targetDate = parseIsoDate(query.targetDateIso);
   final targetWeekday = targetDate.weekday;
-  final targetSpecialDay = SpHolidaysCalendar.getSpecialDay(targetDate);
-  final isTargetHoliday = targetSpecialDay != null;
+  final specialDay = SpHolidaysCalendar.getSpecialDay(targetDate);
+  final isTargetSpecial = specialDay != null;
 
   final now = DateTime.now();
-  final today = DateTime(now.year, now.month, now.day);
-  final todayIso = formatIsoDate(today);
+  final todayIso = formatIsoDate(now);
+  final ctxMap = {for (final c in allContexts) c.dateIso: c};
 
-  final products = (productsAsync.valueOrNull ?? []).where((p) => p.isActive).toList();
-  final fornadas = fornadasAsync.valueOrNull ?? [];
-  final perdas = perdasAsync.valueOrNull ?? [];
-  final consumables = consumablesAsync.valueOrNull ?? [];
-  final openPkgs = openPkgsAsync.valueOrNull ?? [];
+  // 1. Dias concluídos (datas anteriores a hoje com alguma fornada)
+  final completedDates = <String>{};
+  for (final f in allFornadas) {
+    if (f.entryDate.compareTo(todayIso) < 0) {
+      completedDates.add(f.entryDate);
+    }
+  }
+  final isLearningComplete = completedDates.length >= 7;
 
-  // Verifica se a 1ª semana completa (7 dias) já foi concluída
-  DateTime? earliestCompletedDate;
-  for (final f in fornadas) {
-    if (f.entryDate.compareTo(todayIso) >= 0) continue; // ignora hoje (dia ainda em andamento)
-    final dt = parseIsoDate(f.entryDate);
-    if (earliestCompletedDate == null || dt.isBefore(earliestCompletedDate)) {
-      earliestCompletedDate = dt;
+  // 2. Agrupa Fornada normal (exclui promos/descontos) e Perda por produto|data
+  // Também mede velocidade de 2ª fornada matinal (sinal zero-tap de alta demanda)
+  final normalFornadaByKey = <String, int>{};
+  final normalBandejasByKey = <String, int>{};
+  final morningWavesByKey = <String, int>{};
+  final perdaByKey = <String, int>{};
+
+  // Totais diários para calcular multiplicador real de clima (Normal vs Chuva / Tempestade)
+  final totalVendaByWeather = <String, double>{kWeatherNormal: 0, kWeatherChuva: 0, kWeatherTempestade: 0};
+  final totalDaysByWeather = <String, Set<String>>{
+    kWeatherNormal: <String>{},
+    kWeatherChuva: <String>{},
+    kWeatherTempestade: <String>{},
+  };
+  final dailyFornadaAll = <String, int>{};
+  final dailyPerdaAll = <String, int>{};
+
+  for (final f in allFornadas) {
+    if (f.entryDate.compareTo(todayIso) >= 0) continue; // apenas dias concluídos
+    final ctx = ctxMap[f.entryDate];
+    if (ctx?.isAnomaly == true) continue; // isola dias quebrados/anômalos
+
+    dailyFornadaAll[f.entryDate] = (dailyFornadaAll[f.entryDate] ?? 0) + f.retailPacksQty;
+
+    // Ignora entradas marcadas com Desconto Loja / Promoção Empresa / Desconto Tarde na base normal
+    if (f.promoType != kPromoNormal || f.isPromo) continue;
+
+    final key = '${f.productId}|${f.entryDate}';
+    normalFornadaByKey[key] = (normalFornadaByKey[key] ?? 0) + f.retailPacksQty;
+    normalBandejasByKey[key] = (normalBandejasByKey[key] ?? 0) + f.bandejasQty;
+    if (f.shiftTag == kShiftManha) {
+      morningWavesByKey[key] = (morningWavesByKey[key] ?? 0) + 1;
     }
   }
 
-  final daysElapsed = earliestCompletedDate == null ? 0 : today.difference(earliestCompletedDate).inDays;
-  final isFirstWeekComplete = daysElapsed >= 7;
+  for (final l in allPerdas) {
+    if (l.originDate.compareTo(todayIso) >= 0) continue;
+    final ctx = ctxMap[l.originDate];
+    if (ctx?.isAnomaly == true) continue;
 
-  // Mapa de embalagens disponíveis por tipo
-  final packStock = <String, double>{};
-  for (final c in consumables) {
-    final lower = c.name.toLowerCase();
-    if (lower.contains('pão francês')) packStock['pao_frances'] = c.sealedQty;
-    if (lower.contains('salgados') || lower.contains('kraft')) packStock['salgados'] = c.sealedQty;
-    if (lower.contains('celofane')) packStock['celofane'] = c.sealedQty;
-    if (lower.contains('donuts')) packStock['donuts'] = c.sealedQty;
-    if (lower.contains('embalagem bolo')) packStock['bolo'] = c.sealedQty;
+    dailyPerdaAll[l.originDate] = (dailyPerdaAll[l.originDate] ?? 0) + l.retailPacksQty;
+
+    // Isola perdas de qualidade CD da previsão de demanda
+    if (l.cause == kCauseDefeito || l.cause == kCauseEquipamento) continue;
+    final key = '${l.productId}|${l.originDate}';
+    perdaByKey[key] = (perdaByKey[key] ?? 0) + l.retailPacksQty;
   }
 
-  final openCountByProd = <String, int>{};
-  for (final pkg in openPkgs) {
-    openCountByProd[pkg.productId] = (openCountByProd[pkg.productId] ?? 0) + 1;
+  for (final dateIso in dailyFornadaAll.keys) {
+    if (SpHolidaysCalendar.isSpecialDay(parseIsoDate(dateIso))) continue;
+    final w = ctxMap[dateIso]?.weather ?? kWeatherNormal;
+    final key = totalVendaByWeather.containsKey(w) ? w : kWeatherNormal;
+    final venda = ((dailyFornadaAll[dateIso] ?? 0) - (dailyPerdaAll[dateIso] ?? 0)).clamp(0, 999999);
+    totalVendaByWeather[key] = (totalVendaByWeather[key] ?? 0) + venda;
+    totalDaysByWeather[key]!.add(dateIso);
   }
 
-  // Agrupa histórico de dias passados completos (últimos 120 dias)
-  final cutoff = today.subtract(const Duration(days: 120));
-  final fornadaByProdDate = <String, Map<String, int>>{};
-  final bandejasByProdDate = <String, Map<String, int>>{};
-  final perdaByProdDate = <String, Map<String, int>>{};
+  // 3. Multiplicador de Clima (Chuva / Tempestade) baseado no histórico real da loja
+  double weatherMult = 1.0;
+  String weatherNote = 'Clima Normal (1,00×)';
+  if (query.expectedWeather != kWeatherNormal) {
+    final normalDays = totalDaysByWeather[kWeatherNormal]!.length;
+    final targetWDays = totalDaysByWeather[query.expectedWeather]!.length;
+    final label = kWeatherLabels[query.expectedWeather] ?? query.expectedWeather;
 
-  for (final f in fornadas) {
-    if (f.entryDate.compareTo(todayIso) >= 0) continue; // somente dias completos
-    final dt = parseIsoDate(f.entryDate);
-    if (dt.isBefore(cutoff)) continue;
-    fornadaByProdDate.putIfAbsent(f.productId, () => {});
-    fornadaByProdDate[f.productId]![f.entryDate] =
-        (fornadaByProdDate[f.productId]![f.entryDate] ?? 0) + f.retailPacksQty;
-
-    bandejasByProdDate.putIfAbsent(f.productId, () => {});
-    bandejasByProdDate[f.productId]![f.entryDate] =
-        (bandejasByProdDate[f.productId]![f.entryDate] ?? 0) + f.bandejasQty;
+    if (normalDays >= 3 && targetWDays >= 2) {
+      final normalAvg = (totalVendaByWeather[kWeatherNormal] ?? 0) / normalDays;
+      final wAvg = (totalVendaByWeather[query.expectedWeather] ?? 0) / targetWDays;
+      if (normalAvg > 0) {
+        weatherMult = (wAvg / normalAvg).clamp(0.55, 1.15);
+        final pctDelta = ((weatherMult - 1.0) * 100).round();
+        weatherNote = '$label: ${pctDelta >= 0 ? "+$pctDelta%" : "$pctDelta%"} (baseado em $targetWDays dia[s])';
+      }
+    } else {
+      // Fator conservador inicial enquanto ainda não há dias suficientes de chuva/tempestade
+      weatherMult = query.expectedWeather == kWeatherTempestade ? 0.80 : 0.90;
+      weatherNote = '$label: ajuste inicial ${(weatherMult * 100).round()}% (coletando histórico)';
+    }
   }
 
-  for (final p in perdas) {
-    if (p.originDate.compareTo(todayIso) >= 0) continue;
-    final dt = parseIsoDate(p.originDate);
-    if (dt.isBefore(cutoff)) continue;
-    perdaByProdDate.putIfAbsent(p.productId, () => {});
-    perdaByProdDate[p.productId]![p.originDate] =
-        (perdaByProdDate[p.productId]![p.originDate] ?? 0) + p.retailPacksQty;
+  // Mapa rápido de embalagens disponíveis
+  double packagingAvailable(String packagingType) {
+    final key = packagingType.toLowerCase();
+    for (final c in consumables) {
+      final n = c.name.toLowerCase();
+      if (key == 'pao_frances' && n.contains('pão francês')) return c.sealedQty;
+      if (key == 'salgados' && (n.contains('salgados') || n.contains('kraft'))) return c.sealedQty;
+      if (key == 'celofane' && n.contains('celofane')) return c.sealedQty;
+      if (key == 'donuts' && n.contains('donuts')) return c.sealedQty;
+      if (key == 'bolo' && n.contains('embalagem bolo')) return c.sealedQty;
+    }
+    return 0.0;
   }
 
-  final results = <BakingSuggestionItem>[];
-  int maxWeeksForTarget = 0;
-
+  // 4. Calcula sugestão EWMA por produto
+  final suggestions = <BakingSuggestionItem>[];
   for (final prod in products) {
-    final profile = service.resolveProfile(prod);
-    final prodDates = fornadaByProdDate[prod.id] ?? {};
+    final profile = service.profileFor(prod);
+    final hasStock = (prod.qtyPadariaFechados + prod.qtyReservaBranco + prod.qtyReservaVidro) > 0;
+    final availEmb = packagingAvailable(prod.packagingType);
+    final embLabel = kPackagingLabels[prod.packagingType] ?? prod.packagingType;
+    final is24h = prod.shelfLifeHours <= 24;
 
-    int sampleWeeks = 0;
-    double avgFornada = 0;
-    double avgVenda = 0;
-    double avgLossPct = 0;
-    int suggestedPacks = 0;
-    int suggestedBandejas = 0;
-    String adjustmentNote = isFirstWeekComplete
-        ? 'Aguardando 1º dia completo (${kWeekdayFullNames[targetWeekday - 1]})'
-        : 'Coletando 1ª semana ($daysElapsed/7d)';
+    if (!isLearningComplete) {
+      suggestions.add(
+        BakingSuggestionItem(
+          product: prod,
+          profile: profile,
+          suggestedPacks: 0,
+          suggestedBandejas: 0,
+          avgVenda: 0,
+          avgLossPct: 0,
+          sampleDays: 0,
+          adjustmentNote: 'Aprendendo (${completedDates.length}/7 dias)',
+          hasFreezerStock: hasStock,
+          availablePackagingQty: availEmb,
+          packagingLabel: embLabel,
+        ),
+      );
+      continue;
+    }
 
-    if (isFirstWeekComplete && prodDates.isNotEmpty) {
-      List<String> matchedDates;
-      bool usedHolidayHistory = false;
+    // Coleta histórico elegível para este produto
+    final matchedDates = <String>[];
+    for (final key in normalFornadaByKey.keys) {
+      if (!key.startsWith('${prod.id}|')) continue;
+      final dateIso = key.split('|')[1];
+      final dt = parseIsoDate(dateIso);
+      final ctx = ctxMap[dateIso];
+      final isSpecial = SpHolidaysCalendar.isSpecialDay(dt);
 
-      if (isTargetHoliday) {
-        // Para feriados/eventos: prioriza histórico de feriados/eventos anteriores; se não houver, usa domingos
-        final holidayDates =
-            prodDates.keys.where((iso) => SpHolidaysCalendar.isSpecialDay(parseIsoDate(iso))).toList();
-        if (holidayDates.isNotEmpty) {
-          matchedDates = holidayDates;
-          usedHolidayHistory = true;
-        } else {
-          matchedDates =
-              prodDates.keys.where((iso) => parseIsoDate(iso).weekday == DateTime.sunday).toList();
-        }
+      // Isola feriados de dias normais
+      if (isTargetSpecial) {
+        if (!isSpecial && dt.weekday != targetWeekday) continue;
       } else {
-        // Para dias normais: usa estritamente o mesmo dia da semana, excluindo feriados/eventos SP
-        matchedDates = prodDates.keys.where((iso) {
-          final dt = parseIsoDate(iso);
-          return dt.weekday == targetWeekday && !SpHolidaysCalendar.isSpecialDay(dt);
-        }).toList();
+        if (isSpecial) continue;
+        if (dt.weekday != targetWeekday) continue;
       }
 
-      // Ordena cronologicamente (do mais antigo ao mais recente) para ponderação progressiva
-      matchedDates.sort();
-      sampleWeeks = matchedDates.length;
-      if (sampleWeeks > maxWeeksForTarget) maxWeeksForTarget = sampleWeeks;
+      // Isola tempestades da base normal quando planejando dia normal/chuva
+      if (query.expectedWeather != kWeatherTempestade && ctx?.weather == kWeatherTempestade) {
+        continue;
+      }
 
-      if (sampleWeeks > 0) {
-        double weightSum = 0;
-        double weightedFornada = 0;
-        double weightedVenda = 0;
-        double weightedPerda = 0;
-        double weightedBandejas = 0;
-        int zeroLossCount = 0;
+      // Para itens de 24h, prioriza dias com a mesma condição de Desconto Noturno quando disponíveis
+      matchedDates.add(dateIso);
+    }
 
-        // Pesos crescentes (1, 2, 3...) -> semanas mais recentes influenciam mais o padrão
-        for (int idx = 0; idx < matchedDates.length; idx++) {
-          final d = matchedDates[idx];
-          final w = (idx + 1).toDouble();
-          final fQty = prodDates[d] ?? 0;
-          final lQty = perdaByProdDate[prod.id]?[d] ?? 0;
-          final vQty = (fQty - lQty).clamp(0, 999999);
-          final bQty = bandejasByProdDate[prod.id]?[d] ?? 0;
-
-          weightSum += w;
-          weightedFornada += fQty * w;
-          weightedPerda += lQty * w;
-          weightedVenda += vQty * w;
-          weightedBandejas += bQty * w;
-          if (fQty > 0 && lQty == 0) zeroLossCount++;
-        }
-
-        avgFornada = weightedFornada / weightSum;
-        avgVenda = weightedVenda / weightSum;
-        avgLossPct = weightedFornada > 0 ? (weightedPerda / weightedFornada) * 100.0 : 0.0;
-
-        final basisTag = isTargetHoliday
-            ? (usedHolidayHistory ? 'Hist. feriados ($sampleWeeks)' : 'Ref. domingos ($sampleWeeks)')
-            : '$sampleWeeks sem.';
-
-        if (avgLossPct == 0 && zeroLossCount == sampleWeeks) {
-          final bump = (avgFornada * 0.10).ceil().clamp(1, 3);
-          suggestedPacks = avgFornada.round() + bump;
-          adjustmentNote = 'Zero perda ($basisTag) • +$bump pct';
-        } else if (avgLossPct > 20.0) {
-          suggestedPacks = avgVenda.ceil().clamp(1, 999);
-          adjustmentNote = 'Perda alta ${avgLossPct.toStringAsFixed(0)}% ($basisTag) • reduzido';
-        } else if (avgLossPct > 10.0) {
-          suggestedPacks = (avgFornada * 0.90).round().clamp(1, 999);
-          adjustmentNote = 'Ajuste -10% ($basisTag)';
-        } else {
-          suggestedPacks = avgFornada.round().clamp(1, 999);
-          adjustmentNote = 'Padrão progressivo ($basisTag)';
-        }
-
-        if (prod.category == 'Pães Franceses') {
-          final avgB = weightedBandejas / weightSum;
-          suggestedBandejas = avgB > 0 ? avgB.round().clamp(1, 16) : (suggestedPacks / 6).ceil().clamp(1, 8);
-        }
+    // Se houver dias específicos com o mesmo status de Desconto Noturno (para 24h), filtra por eles
+    List<String> finalDates = matchedDates;
+    bool filteredByEveningDiscount = false;
+    if (is24h && matchedDates.isNotEmpty) {
+      final sameNightMode = matchedDates
+          .where((d) => (ctxMap[d]?.eveningSupervisorDiscount ?? false) == query.expectEveningDiscount)
+          .toList();
+      if (sameNightMode.isNotEmpty) {
+        finalDates = sameNightMode;
+        filteredByEveningDiscount = true;
       }
     }
 
-    final totalSealed = prod.qtyPadariaFechados + prod.qtyReservaBranco + prod.qtyReservaVidro;
-    final openCount = openCountByProd[prod.id] ?? 0;
-    final embAvail = packStock[prod.packagingType] ?? 0.0;
+    // Ordena do mais recente para o mais antigo para aplicar EWMA
+    finalDates.sort((a, b) => b.compareTo(a));
+    final recentDates = finalDates.take(8).toList();
 
-    results.add(
+    double weightedVenda = 0;
+    double weightedFornada = 0;
+    double weightedPerda = 0;
+    double weightedBandejas = 0;
+    double weightSum = 0;
+    bool hadMorningRestockSignal = false;
+
+    for (int i = 0; i < recentDates.length; i++) {
+      final d = recentDates[i];
+      final key = '${prod.id}|$d';
+      final baked = normalFornadaByKey[key] ?? 0;
+      final lost = perdaByKey[key] ?? 0;
+      final sold = (baked - lost).clamp(0, 99999);
+      final band = normalBandejasByKey[key] ?? 0;
+
+      // EWMA: semana mais recente tem peso 1.0, cada semana anterior decai 0.72x
+      final w = math.pow(0.72, i).toDouble();
+      weightedVenda += sold * w;
+      weightedFornada += baked * w;
+      weightedPerda += lost * w;
+      weightedBandejas += band * w;
+      weightSum += w;
+
+      if (i < 2 && (morningWavesByKey[key] ?? 0) >= 2 && lost == 0) {
+        hadMorningRestockSignal = true;
+      }
+    }
+
+    final avgVenda = weightSum > 0 ? weightedVenda / weightSum : 0.0;
+    final avgFornada = weightSum > 0 ? weightedFornada / weightSum : 0.0;
+    final avgLossPct = weightedFornada > 0 ? (weightedPerda / weightedFornada) * 100.0 : 0.0;
+
+    // Faixa saudável de perda (Princípio Newsvendor): 24h = 3-7%, 48h+ = 0-4%
+    final lowBand = is24h ? 3.0 : 0.0;
+    final highBand = is24h ? 10.0 : 6.0;
+
+    double suggestedRaw = avgVenda * weatherMult;
+    String note;
+
+    if (recentDates.isEmpty) {
+      suggestedRaw = 0;
+      note = 'Sem histórico neste dia';
+    } else if (avgLossPct < lowBand && hadMorningRestockSignal) {
+      suggestedRaw = (avgFornada * weatherMult) + 1.0;
+      note = 'EWMA ${recentDates.length}s • 2ª fornada rápida (+1)';
+    } else if (avgLossPct == 0 && avgFornada > 0) {
+      suggestedRaw = (avgFornada * weatherMult) + (is24h ? 0.5 : 0.0);
+      note = 'EWMA ${recentDates.length}s • Perda 0% (demanda firme)';
+    } else if (avgLossPct > highBand) {
+      suggestedRaw = avgVenda * weatherMult;
+      note = 'EWMA ${recentDates.length}s • Perda alta (${avgLossPct.toStringAsFixed(0)}%), ajustado p/ venda';
+    } else {
+      suggestedRaw = avgFornada * weatherMult;
+      note = 'EWMA ${recentDates.length}s • Faixa ideal (${is24h ? "3–7%" : "0–4%"})';
+    }
+
+    if (filteredByEveningDiscount && is24h && recentDates.isNotEmpty) {
+      note = '$note • ${query.expectEveningDiscount ? "c/ Desc. Noite" : "s/ Desc. Noite"}';
+    }
+
+    final suggestedPacks = suggestedRaw.round().clamp(0, 999);
+    int suggestedBandejas = 0;
+    if (prod.category == 'Pães Franceses' && suggestedPacks > 0) {
+      final avgBand = weightSum > 0 ? (weightedBandejas / weightSum) : 0.0;
+      suggestedBandejas = avgBand > 0 ? (avgBand * weatherMult).round().clamp(1, 16) : 1;
+    }
+
+    suggestions.add(
       BakingSuggestionItem(
         product: prod,
         profile: profile,
-        sampleWeeks: sampleWeeks,
-        avgFornada: avgFornada,
-        avgVenda: avgVenda,
-        avgLossPct: avgLossPct,
         suggestedPacks: suggestedPacks,
         suggestedBandejas: suggestedBandejas,
-        adjustmentNote: adjustmentNote,
-        totalFreezerSealed: totalSealed,
-        activeOpenCount: openCount,
-        packagingAvailable: embAvail,
-        packagingLabel: kPackagingLabels[prod.packagingType] ?? prod.packagingType,
+        avgVenda: avgVenda,
+        avgLossPct: avgLossPct,
+        sampleDays: recentDates.length,
+        adjustmentNote: note,
+        hasFreezerStock: hasStock,
+        availablePackagingQty: availEmb,
+        packagingLabel: embLabel,
       ),
     );
   }
 
-  results.sort((a, b) {
-    final aHas = a.suggestedPacks > 0 ? 0 : 1;
-    final bHas = b.suggestedPacks > 0 ? 0 : 1;
-    if (aHas != bHas) return aHas.compareTo(bHas);
-    final aCat = kProductCategories.indexOf(a.product.category);
-    final bCat = kProductCategories.indexOf(b.product.category);
-    if (aCat != bCat) return (aCat == -1 ? 99 : aCat).compareTo(bCat == -1 ? 99 : bCat);
-    return a.product.name.compareTo(b.product.name);
-  });
-
   return AsyncValue.data(
-    PlannerDayResult(
+    PlannerPlanSnapshot(
       targetDate: targetDate,
-      specialDay: targetSpecialDay,
-      isFirstWeekComplete: isFirstWeekComplete,
-      daysElapsedSinceStart: daysElapsed,
-      maxWeeksForTargetDay: maxWeeksForTarget,
-      suggestions: results,
+      specialDay: specialDay,
+      completedOperationalDays: completedDates.length,
+      isLearningComplete: isLearningComplete,
+      weatherMultiplierApplied: weatherMult,
+      weatherNote: weatherNote,
+      suggestions: suggestions,
     ),
   );
 });
 
 class PlannerService {
-  /// Resolve parâmetros de assamento respeitando a tabela técnica da Loja 511 (+5 min descanso)
-  BakingProfile resolveProfile(Product p) {
-    final cat = p.category;
-    final name = p.name.toLowerCase();
+  /// Determina o perfil térmico e de preparo de cada produto (180°C -> 145°C -> 130°C)
+  BakingProfile profileFor(Product p) {
+    final g = (p.bakingGroup ?? '').trim().toLowerCase();
+    final cat = p.category.toLowerCase();
 
-    if (cat == 'Pães Franceses') {
+    if (g == '1' || cat.contains('francês') || cat.contains('frances')) {
       return BakingProfile(
         groupCode: '1',
         groupLabel: 'Grupo 1 — Pães Franceses (180°C • 1 Vapor)',
         usesOven: true,
-        tempC: 180,
-        steamCount: 1,
+        tempC: p.bakeTempC > 0 ? p.bakeTempC : 180,
+        steamCount: p.steamCount > 0 ? p.steamCount : 1,
         thawMinutes: 0,
-        bakeMinutes: p.bakeMinutes > 0 ? p.bakeMinutes : 14,
+        bakeMinutes: p.bakeMinutes > 0 ? p.bakeMinutes : 15,
         coolingMinutes: p.coolingMinutes > 0 ? p.coolingMinutes : 15,
         packMinutes: p.packMinutes > 0 ? p.packMinutes : 3,
+        sortPriority: 10,
       );
     }
-
-    if (cat == 'Baguetes') {
-      final isPlain = name.contains('média') || name.contains('parmesão') || name.contains('gergelim');
-      return BakingProfile(
-        groupCode: isPlain ? '5' : '3',
-        groupLabel: isPlain
-            ? 'Grupo 5 — Baguetes Tradicionais (180°C • 1 Vapor)'
-            : 'Grupo 3 — Baguetes Recheadas (180°C • 1 Vapor)',
-        usesOven: true,
-        tempC: 180,
-        steamCount: 1,
-        thawMinutes: 0,
-        bakeMinutes: p.bakeMinutes > 0 ? p.bakeMinutes : (isPlain ? 8 : 9),
-        coolingMinutes: p.coolingMinutes > 0 ? p.coolingMinutes : 15,
-        packMinutes: p.packMinutes > 0 ? p.packMinutes : 1,
-      );
-    }
-
-    if (cat == 'Pães Italianos') {
+    if (g == '4' || cat.contains('italiano')) {
       return BakingProfile(
         groupCode: '4',
         groupLabel: 'Grupo 4 — Pães Italianos (180°C • 2 Vapores)',
@@ -453,57 +517,86 @@ class PlannerService {
         tempC: 180,
         steamCount: 2,
         thawMinutes: p.thawMinutes > 0 ? p.thawMinutes : 60,
-        bakeMinutes: p.bakeMinutes > 0 ? p.bakeMinutes : 7,
+        bakeMinutes: p.bakeMinutes > 0 ? p.bakeMinutes : 8,
         coolingMinutes: p.coolingMinutes > 0 ? p.coolingMinutes : 20,
-        packMinutes: p.packMinutes > 0 ? p.packMinutes : 1,
+        packMinutes: 2,
+        sortPriority: 20,
       );
     }
-
-    if (cat == 'Pão de Queijo' || cat == 'Recheados') {
+    if (g == '3') {
       return BakingProfile(
-        groupCode: '2',
-        groupLabel: 'Grupo 2 — Pão de Queijo & Recheados (145°C • Sem Vapor)',
+        groupCode: '3',
+        groupLabel: 'Grupo 3 — Baguetes Recheadas (180°C • 1 Vapor)',
         usesOven: true,
-        tempC: 145,
-        steamCount: 0,
+        tempC: 180,
+        steamCount: 1,
         thawMinutes: 0,
-        bakeMinutes: p.bakeMinutes > 0 ? p.bakeMinutes : 30,
-        coolingMinutes: p.coolingMinutes > 0 ? p.coolingMinutes : 15,
-        packMinutes: p.packMinutes > 0 ? p.packMinutes : 3,
+        bakeMinutes: p.bakeMinutes > 0 ? p.bakeMinutes : 10,
+        coolingMinutes: 15,
+        packMinutes: 2,
+        sortPriority: 30,
       );
     }
-
-    if (name.contains('broa')) {
+    if (g == '5' || cat.contains('baguete')) {
+      return BakingProfile(
+        groupCode: '5',
+        groupLabel: 'Grupo 5 — Baguetes Tradicionais (180°C • 1 Vapor)',
+        usesOven: true,
+        tempC: 180,
+        steamCount: 1,
+        thawMinutes: 0,
+        bakeMinutes: p.bakeMinutes > 0 ? p.bakeMinutes : 8,
+        coolingMinutes: 15,
+        packMinutes: 2,
+        sortPriority: 35,
+      );
+    }
+    if (g == '2b') {
       return BakingProfile(
         groupCode: '2b',
-        groupLabel: 'Grupo 2b — Mini Broa de Milho (145°C • Sem Vapor)',
+        groupLabel: 'Grupo 2b — Mini Broa de Milho (150°C)',
+        usesOven: true,
+        tempC: 150,
+        steamCount: 0,
+        thawMinutes: 0,
+        bakeMinutes: p.bakeMinutes > 0 ? p.bakeMinutes : 30,
+        coolingMinutes: 20,
+        packMinutes: 3,
+        sortPriority: 45,
+      );
+    }
+    if (g == '2' || cat.contains('queijo') || cat.contains('recheado')) {
+      return BakingProfile(
+        groupCode: '2',
+        groupLabel: 'Grupo 2 — Pão de Queijo & Recheados (145°C)',
         usesOven: true,
         tempC: 145,
         steamCount: 0,
         thawMinutes: 0,
         bakeMinutes: p.bakeMinutes > 0 ? p.bakeMinutes : 30,
-        coolingMinutes: p.coolingMinutes > 0 ? p.coolingMinutes : 20,
-        packMinutes: p.packMinutes > 0 ? p.packMinutes : 3,
+        coolingMinutes: 15,
+        packMinutes: 3,
+        sortPriority: 50,
       );
     }
-
-    if (cat == 'Croissants') {
+    if (g == '6' || cat.contains('croissant')) {
       return BakingProfile(
         groupCode: '6',
-        groupLabel: 'Grupo 6 — Croissants (130°C • Sem Vapor)',
+        groupLabel: 'Grupo 6 — Croissants (130°C • Descongelar 40m)',
         usesOven: true,
         tempC: 130,
         steamCount: 0,
         thawMinutes: p.thawMinutes > 0 ? p.thawMinutes : 40,
         bakeMinutes: p.bakeMinutes > 0 ? p.bakeMinutes : 10,
-        coolingMinutes: p.coolingMinutes > 0 ? p.coolingMinutes : 15,
-        packMinutes: p.packMinutes > 0 ? p.packMinutes : 1,
+        coolingMinutes: 15,
+        packMinutes: 2,
+        sortPriority: 60,
       );
     }
 
     return const BakingProfile(
-      groupCode: 'thaw_only',
-      groupLabel: 'Sem Forno — Descongelamento & Embalagem',
+      groupCode: 'sem_forno',
+      groupLabel: 'Sem Forno (Descongelar & Embalar)',
       usesOven: false,
       tempC: 0,
       steamCount: 0,
@@ -511,294 +604,228 @@ class PlannerService {
       bakeMinutes: 0,
       coolingMinutes: 0,
       packMinutes: 2,
+      sortPriority: 99,
     );
   }
 
-  /// Monta o Cronograma do Turno em ordem decrescente de temperatura (180°C -> 145°C -> 130°C)
+  /// Monta o cronograma térmico do turno (180°C -> 145°C -> 130°C) respeitando limite de 4 bandejas
   ShiftSchedulePlan buildShiftSchedule({
     required List<BakingSuggestionItem> suggestions,
     required Map<String, int> packOverrides,
     required Map<String, int> bandejaOverrides,
   }) {
-    final activeOvenLoads = <PlannedProductLoad>[];
-    final thawOnlyLoads = <PlannedProductLoad>[];
+    final byGroup = <String, List<PlannedBatchItem>>{};
+    final profileByGroup = <String, BakingProfile>{};
+    final thawOnly = <PlannedBatchItem>[];
     bool needsClimatizadora = false;
 
     for (final s in suggestions) {
       final packs = packOverrides[s.product.id] ?? s.suggestedPacks;
       if (packs <= 0) continue;
 
-      final isPaoFrances = s.product.category == 'Pães Franceses';
-      final bandejas = isPaoFrances
+      final isPF = s.product.category == 'Pães Franceses';
+      final bandejas = isPF
           ? (bandejaOverrides[s.product.id] ?? (s.suggestedBandejas > 0 ? s.suggestedBandejas : 1))
           : 1;
 
-      if (isPaoFrances) needsClimatizadora = true;
+      if (isPF) needsClimatizadora = true;
 
-      final load = PlannedProductLoad(
-        product: s.product,
-        profile: s.profile,
-        packs: packs,
-        bandejas: bandejas,
-      );
-
-      if (s.profile.usesOven) {
-        activeOvenLoads.add(load);
+      final item = PlannedBatchItem(product: s.product, packs: packs, bandejas: bandejas);
+      if (!s.profile.usesOven) {
+        thawOnly.add(item);
       } else {
-        thawOnlyLoads.add(load);
+        byGroup.putIfAbsent(s.profile.groupCode, () => []).add(item);
+        profileByGroup[s.profile.groupCode] = s.profile;
       }
     }
 
-    const groupSequence = ['1', '3', '5', '4', '2', '2b', '6'];
-    final batches = <ShiftOvenBatch>[];
+    final sortedGroups = byGroup.keys.toList()
+      ..sort((a, b) => profileByGroup[a]!.sortPriority.compareTo(profileByGroup[b]!.sortPriority));
+
+    final ovenBatches = <OvenBatchPlan>[];
     int cursorMin = 0;
-    int lastTempC = 180;
-    int orderCounter = 1;
+    int order = 1;
+    int? prevTemp;
 
-    for (final gCode in groupSequence) {
-      final groupItems = activeOvenLoads.where((l) => l.profile.groupCode == gCode).toList();
-      if (groupItems.isEmpty) continue;
+    for (final gCode in sortedGroups) {
+      final prof = profileByGroup[gCode]!;
+      final items = byGroup[gCode]!;
 
-      final refProfile = groupItems.first.profile;
-
-      if (batches.isNotEmpty && refProfile.tempC < lastTempC) {
-        cursorMin += 10;
+      // Tempo de estabilização térmica quando cai a temperatura do forno
+      if (prevTemp != null && prof.tempC < prevTemp) {
+        cursorMin += 5;
       }
+      prevTemp = prof.tempC;
 
-      if (gCode == '1') {
-        final expanded = <PlannedProductLoad>[];
-        for (final item in groupItems) {
-          int remBandejas = item.bandejas;
-          int remPacks = item.packs;
-          while (remBandejas > 0) {
-            final takeB = remBandejas > 4 ? 4 : remBandejas;
-            final takeP = remBandejas == takeB ? remPacks : ((remPacks * takeB) / remBandejas).round();
-            expanded.add(
-              PlannedProductLoad(
-                product: item.product,
-                profile: item.profile,
-                packs: takeP,
-                bandejas: takeB,
-              ),
-            );
-            remBandejas -= takeB;
-            remPacks -= takeP;
-          }
-        }
+      // Quebra em fornadas de no máximo 4 bandejas
+      final totalBandejas = items.fold<int>(0, (s, e) => s + e.bandejas).clamp(1, 40);
+      final chunks = (totalBandejas / 4).ceil();
 
-        List<PlannedProductLoad> current = [];
-        int usedB = 0;
-        for (final chunk in expanded) {
-          if (usedB + chunk.bandejas > 4 && current.isNotEmpty) {
-            batches.add(_makeBatch(orderCounter++, refProfile, cursorMin, usedB, current));
-            cursorMin += refProfile.bakeMinutes + 2;
-            current = [];
-            usedB = 0;
-          }
-          current.add(chunk);
-          usedB += chunk.bandejas;
-        }
-        if (current.isNotEmpty) {
-          batches.add(_makeBatch(orderCounter++, refProfile, cursorMin, usedB, current));
-          cursorMin += refProfile.bakeMinutes + 2;
-        }
-      } else {
-        for (int i = 0; i < groupItems.length; i += 4) {
-          final slice = groupItems.sublist(i, (i + 4).clamp(0, groupItems.length));
-          final usedB = slice.length.clamp(1, 4);
-          batches.add(_makeBatch(orderCounter++, refProfile, cursorMin, usedB, slice));
-          cursorMin += refProfile.bakeMinutes + 2;
-        }
+      for (int c = 0; c < chunks; c++) {
+        final chunkBandejas = c == chunks - 1 ? (totalBandejas - (c * 4)).clamp(1, 4) : 4;
+        final startMin = cursorMin;
+        final bakeEnd = startMin + prof.bakeMinutes;
+        final readyMin = bakeEnd + prof.coolingMinutes + 5 + prof.packMinutes;
+        final thawStart = prof.thawMinutes > 0 ? (startMin - prof.thawMinutes) : null;
+
+        ovenBatches.add(
+          OvenBatchPlan(
+            orderNumber: order++,
+            groupCode: gCode,
+            groupLabel: chunks > 1 ? '${prof.groupLabel} (Parte ${c + 1}/$chunks)' : prof.groupLabel,
+            tempC: prof.tempC,
+            steamCount: prof.steamCount,
+            thawMinutes: prof.thawMinutes,
+            bakeMinutes: prof.bakeMinutes,
+            coolingMinutes: prof.coolingMinutes,
+            packMinutes: prof.packMinutes,
+            bandejasUsed: chunkBandejas,
+            startOffsetMin: startMin,
+            bakeEndOffsetMin: bakeEnd,
+            readyOffsetMin: readyMin,
+            thawStartOffsetMin: thawStart,
+            items: c == 0 ? items : const [],
+          ),
+        );
+
+        cursorMin = bakeEnd + 3; // 3 min de troca de bandejas no forno
       }
-
-      lastTempC = refProfile.tempC;
     }
 
     return ShiftSchedulePlan(
-      ovenBatches: batches,
-      thawOnlyItems: thawOnlyLoads,
       needsClimatizadora: needsClimatizadora,
-      totalOvenMinutes: cursorMin,
-    );
-  }
-
-  ShiftOvenBatch _makeBatch(
-    int orderNumber,
-    BakingProfile profile,
-    int startOffsetMin,
-    int bandejasUsed,
-    List<PlannedProductLoad> items,
-  ) {
-    return ShiftOvenBatch(
-      orderNumber: orderNumber,
-      groupLabel: profile.groupLabel,
-      tempC: profile.tempC,
-      steamCount: profile.steamCount,
-      thawMinutes: profile.thawMinutes,
-      bakeMinutes: profile.bakeMinutes,
-      coolingMinutes: profile.coolingMinutes,
-      packMinutes: profile.packMinutes,
-      startOffsetMin: startOffsetMin,
-      bandejasUsed: bandejasUsed,
-      items: items,
+      ovenBatches: ovenBatches,
+      thawOnlyItems: thawOnly,
     );
   }
 
   String formatClock(int startHour, int startMinute, int offsetMinutes) {
-    final total = (startHour * 60 + startMinute + offsetMinutes) % (24 * 60);
-    final normalized = total < 0 ? total + 24 * 60 : total;
-    final h = (normalized ~/ 60).toString().padLeft(2, '0');
-    final m = (normalized % 60).toString().padLeft(2, '0');
+    final total = (startHour * 60) + startMinute + offsetMinutes;
+    final wrapped = ((total % 1440) + 1440) % 1440;
+    final h = (wrapped ~/ 60).toString().padLeft(2, '0');
+    final m = (wrapped % 60).toString().padLeft(2, '0');
     return '$h:$m';
   }
 
-  /// Exporta o Cronograma do Turno em PDF (pt-BR) e abre prévia de impressão
+  String _pdfSafe(String s) {
+    return s
+        .replaceAll('—', '-')
+        .replaceAll('→', '->')
+        .replaceAll('•', '|')
+        .replaceAll('°', 'o');
+  }
+
+  /// Gera folha imprimível do Cronograma de Fornada (PDF)
   Future<String> exportShiftSheetPdf({
     required DateTime targetDate,
-    CalendarSpecialDay? specialDay,
     required int startHour,
     required int startMinute,
     required ShiftSchedulePlan plan,
+    String? weatherNote,
+    String? holidayName,
   }) async {
-    final now = DateTime.now();
-    final weekdayName = kWeekdayFullNames[(targetDate.weekday - 1).clamp(0, 6)];
-    final dateBr = DateFormat('dd/MM/yyyy').format(targetDate);
-    final startClock = formatClock(startHour, startMinute, 0);
-
     final doc = pw.Document();
+    final dateTxt = DateFormat('dd/MM/yyyy').format(targetDate);
+    final weekdayName = kWeekdayFullNames[targetDate.weekday - 1];
+    final startClock = formatClock(startHour, startMinute, 0);
 
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(26),
-        header: (ctx) => pw.Column(
+        margin: const pw.EdgeInsets.all(24),
+        header: (_) => pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
             pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
               children: [
                 pw.Text(
-                  'PADARIA 511 - CRONOGRAMA DO TURNO (ORDEM DE FORNADA)',
-                  style: pw.TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: pw.FontWeight.bold,
-                    color: PdfColors.red800,
-                  ),
+                  'PADARIA 511 - ORDEM DE FORNADA ($weekdayName $dateTxt)',
+                  style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: PdfColors.red800),
                 ),
-                pw.Text(
-                  '$dateBr ($weekdayName) | Inicio: $startClock',
-                  style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
-                ),
+                pw.Text('Inicio: $startClock', style: const pw.TextStyle(fontSize: 9.5)),
               ],
             ),
-            if (specialDay != null) ...[
-              pw.SizedBox(height: 3),
-              pw.Text(
-                'DATA ESPECIAL SP: ${specialDay.name} (${specialDay.typeLabel}) - Fluxo diferenciado de clientes',
-                style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: PdfColors.deepOrange800),
+            if (holidayName != null || weatherNote != null)
+              pw.Padding(
+                padding: const pw.EdgeInsets.only(top: 3),
+                child: pw.Text(
+                  _pdfSafe([
+                    if (holidayName != null) 'Feriado/Evento SP: $holidayName',
+                    if (weatherNote != null) weatherNote,
+                  ].join(' | ')),
+                  style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700),
+                ),
               ),
-            ],
-            pw.SizedBox(height: 4),
-            pw.Text(
-              'Sequencia termica: 180C -> 145C -> 130C | Limite forno: 4 bandejas | Regra +5 min descanso aplicada',
-              style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700),
-            ),
             pw.Divider(color: PdfColors.grey400),
           ],
         ),
-        build: (ctx) => [
+        build: (_) => [
           if (plan.needsClimatizadora)
             pw.Container(
-              width: double.infinity,
-              padding: const pw.EdgeInsets.all(8),
               margin: const pw.EdgeInsets.only(bottom: 10),
+              padding: const pw.EdgeInsets.all(8),
               decoration: pw.BoxDecoration(
                 color: PdfColors.amber50,
-                border: pw.Border.all(color: PdfColors.amber800),
+                border: pw.Border.all(color: PdfColors.amber700),
               ),
               child: pw.Text(
-                'LEMBRETE CLIMATIZADORA: Pao Frances deve entrar na climatizadora na noite anterior (minimo 3h antes do inicio as $startClock).',
-                style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColors.amber900),
+                'CLIMATIZADORA (Pao Frances): preparar bandejas na noite anterior (20h) ou no minimo 3h antes das $startClock.',
+                style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
               ),
             ),
-          if (plan.ovenBatches.isEmpty)
-            pw.Text('Nenhuma fornada selecionada para o forno.', style: const pw.TextStyle(fontSize: 10))
-          else
-            pw.TableHelper.fromTextArray(
-              headerStyle: pw.TextStyle(
-                fontSize: 9,
-                fontWeight: pw.FontWeight.bold,
-                color: PdfColors.white,
-              ),
-              headerDecoration: const pw.BoxDecoration(color: PdfColors.red800),
-              cellStyle: const pw.TextStyle(fontSize: 8.5),
-              columnWidths: {
-                0: const pw.FixedColumnWidth(28),
-                1: const pw.FixedColumnWidth(72),
-                2: const pw.FixedColumnWidth(62),
-                3: const pw.FlexColumnWidth(3.0),
-                4: const pw.FixedColumnWidth(68),
-                5: const pw.FixedColumnWidth(58),
-              },
-              headers: const ['#', 'Forno', 'Temp/Vapor', 'Produtos e Quantidades', 'Descongelar', 'Vitrine'],
-              data: plan.ovenBatches.map((b) {
-                final bakeRange =
-                    '${formatClock(startHour, startMinute, b.startOffsetMin)}-${formatClock(startHour, startMinute, b.bakeEndOffsetMin)}';
-                final readyAt = formatClock(startHour, startMinute, b.readyOffsetMin);
-                final thawAt = b.thawStartOffsetMin != null
-                    ? formatClock(startHour, startMinute, b.thawStartOffsetMin!)
-                    : '-';
-                final steamTxt = b.steamCount > 0 ? '${b.steamCount}V' : 'S/V';
-                final itemsTxt = b.items
-                    .map((i) =>
-                        '${i.product.scaleCode} ${i.product.name} (${i.packs} pct${i.product.category == "Pães Franceses" ? " / ${i.bandejas}b" : ""})')
-                    .join('\n');
-                return [
-                  '${b.orderNumber}',
-                  bakeRange,
-                  '${b.tempC}C / $steamTxt',
-                  itemsTxt,
-                  thawAt,
-                  readyAt,
-                ];
-              }).toList(),
-            ),
+          pw.TableHelper.fromTextArray(
+            headerStyle: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+            headerDecoration: const pw.BoxDecoration(color: PdfColors.red800),
+            cellStyle: const pw.TextStyle(fontSize: 8.5),
+            headers: const ['#', 'Forno', 'Descong.', 'Temp / Vapor', 'Grupo & Itens', 'Vitrine'],
+            data: plan.ovenBatches.map((b) {
+              final start = formatClock(startHour, startMinute, b.startOffsetMin);
+              final end = formatClock(startHour, startMinute, b.bakeEndOffsetMin);
+              final ready = formatClock(startHour, startMinute, b.readyOffsetMin);
+              final thaw = b.thawStartOffsetMin != null
+                  ? formatClock(startHour, startMinute, b.thawStartOffsetMin!)
+                  : '-';
+              final itemsTxt = b.items
+                  .map((it) => '${it.product.scaleCode} ${it.product.name} (${it.packs} pct)')
+                  .join('\n');
+              return [
+                '${b.orderNumber}',
+                '$start-$end',
+                thaw,
+                '${b.tempC}C / ${b.steamCount}V',
+                _pdfSafe('${b.groupLabel}${itemsTxt.isNotEmpty ? "\n$itemsTxt" : ""}'),
+                ready,
+              ];
+            }).toList(),
+          ),
           if (plan.thawOnlyItems.isNotEmpty) ...[
-            pw.SizedBox(height: 14),
+            pw.SizedBox(height: 12),
             pw.Text(
-              'ITENS SEM FORNO (DESCONGELAMENTO & VITRINE)',
-              style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColors.red800),
+              'ITENS SEM FORNO (Descongelamento & Embalagem Paralelo):',
+              style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold),
             ),
-            pw.SizedBox(height: 6),
+            pw.SizedBox(height: 4),
             ...plan.thawOnlyItems.map(
-              (item) => pw.Text(
-                '- ${item.product.scaleCode} ${item.product.name} (${item.product.brand}): ${item.packs} pct',
-                style: const pw.TextStyle(fontSize: 9),
+              (it) => pw.Text(
+                '- ${it.product.scaleCode} ${it.product.name} (${it.product.brand}): ${it.packs} pct',
+                style: const pw.TextStyle(fontSize: 8.5),
               ),
             ),
           ],
-          pw.SizedBox(height: 18),
-          pw.Text(
-            'Gerado em ${DateFormat('dd/MM/yyyy HH:mm').format(now)} pelo Padaria 511 (Windows).',
-            style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
-          ),
         ],
       ),
     );
 
     final bytes = await doc.save();
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = Directory(p.join(docs.path, 'padaria_511', 'relatorios_pdf'));
+    if (!await dir.exists()) await dir.create(recursive: true);
 
-    final dir = await getApplicationDocumentsDirectory();
-    final pdfDir = Directory(p.join(dir.path, 'padaria_511', 'relatorios_pdf'));
-    if (!await pdfDir.exists()) {
-      await pdfDir.create(recursive: true);
-    }
-
-    final fileName = 'cronograma_turno_${formatIsoDate(targetDate)}.pdf';
-    final outFile = File(p.join(pdfDir.path, fileName));
+    final fileName = 'ordem_fornada_${formatIsoDate(targetDate)}.pdf';
+    final outFile = File(p.join(dir.path, fileName));
     await outFile.writeAsBytes(bytes);
-
-    await Printing.layoutPdf(name: fileName, onLayout: (format) async => bytes);
+    await Printing.layoutPdf(name: fileName, onLayout: (_) async => bytes);
     return outFile.path;
   }
 }

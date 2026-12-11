@@ -1,11 +1,17 @@
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../data/database/app_database.dart';
 import '../../data/database/database_provider.dart';
 import '../../data/files/item_file_manager.dart';
 
 const _uuid = Uuid();
+
+typedef ProductList = List<Product>;
+typedef OpenPackageList = List<OpenPackage>;
+typedef CdReceiptList = List<CdReceipt>;
+typedef ConsumableList = List<Consumable>;
 
 const List<String> kProductCategories = [
   'Pães Franceses',
@@ -33,6 +39,22 @@ const Map<String, String> kPackagingLabels = {
   'bolo': 'Bolo (Bandeja + Tampa)',
 };
 
+/// Ordena lotes fechados ativos por PVPS / FEFO (DV mais próxima primeiro; sem DV vai por último)
+List<CdReceipt> sortActiveReceiptsFefo(List<CdReceipt> receipts) {
+  final active = receipts.where((r) => r.remainingSealedQty > 0).toList();
+  active.sort((a, b) {
+    final aHasDv = a.expiryDate != null && a.expiryDate!.trim().isNotEmpty;
+    final bHasDv = b.expiryDate != null && b.expiryDate!.trim().isNotEmpty;
+    if (aHasDv != bHasDv) return aHasDv ? -1 : 1;
+    if (aHasDv && bHasDv) {
+      final dvCmp = a.expiryDate!.compareTo(b.expiryDate!);
+      if (dvCmp != 0) return dvCmp;
+    }
+    return a.receivedDate.compareTo(b.receivedDate);
+  });
+  return active;
+}
+
 final inventoryServiceProvider = Provider<InventoryService>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final fileManager = ref.watch(itemFileManagerProvider);
@@ -40,7 +62,7 @@ final inventoryServiceProvider = Provider<InventoryService>((ref) {
 });
 
 /// Lista reativa de produtos com "Pães Franceses" fixado no topo
-final productsStreamProvider = StreamProvider<List<Product>>((ref) {
+final productsStreamProvider = StreamProvider<ProductList>((ref) {
   final db = ref.watch(appDatabaseProvider);
   return db.select(db.products).watch().map((list) {
     final sorted = [...list];
@@ -59,7 +81,7 @@ final productsStreamProvider = StreamProvider<List<Product>>((ref) {
 });
 
 /// Lista reativa de pacotes abertos ativos (ordenados pelo vencimento mais próximo)
-final activeOpenPackagesStreamProvider = StreamProvider<List<OpenPackage>>((ref) {
+final activeOpenPackagesStreamProvider = StreamProvider<OpenPackageList>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final query = db.select(db.openPackages)
     ..where((t) => t.isFinished.equals(false))
@@ -67,30 +89,37 @@ final activeOpenPackagesStreamProvider = StreamProvider<List<OpenPackage>>((ref)
   return query.watch();
 });
 
-/// Todos os pacotes abertos (ativos + finalizados) para rastreio de defeito de fabricação
-final allOpenPackagesStreamProvider = StreamProvider<List<OpenPackage>>((ref) {
+/// Lista completa de pacotes abertos (ativos e finalizados — usada em rastreio de Perda)
+final allOpenPackagesStreamProvider = StreamProvider<OpenPackageList>((ref) {
   final db = ref.watch(appDatabaseProvider);
-  final query = db.select(db.openPackages)
-    ..orderBy([
-      (t) => OrderingTerm.asc(t.isFinished),
-      (t) => OrderingTerm.desc(t.openedAt),
-    ]);
+  final query = db.select(db.openPackages)..orderBy([(t) => OrderingTerm.desc(t.openedAt)]);
   return query.watch();
 });
 
-/// Recebimentos do CD (ordenados por FIFO: mais antigo primeiro)
-final cdReceiptsStreamProvider = StreamProvider<List<CdReceipt>>((ref) {
+/// Lista reativa de lotes fechados recebidos/armazenados nos freezers (ordenados por DV / PVPS)
+final cdReceiptsStreamProvider = StreamProvider<CdReceiptList>((ref) {
   final db = ref.watch(appDatabaseProvider);
-  final query = db.select(db.cdReceipts)
-    ..orderBy([
-      (t) => OrderingTerm.asc(t.receivedDate),
-      (t) => OrderingTerm.asc(t.updatedAt),
-    ]);
-  return query.watch();
+  return db.select(db.cdReceipts).watch().map((list) {
+    final sorted = [...list];
+    sorted.sort((a, b) {
+      final aActive = a.remainingSealedQty > 0;
+      final bActive = b.remainingSealedQty > 0;
+      if (aActive != bActive) return aActive ? -1 : 1;
+      final aHasDv = a.expiryDate != null && a.expiryDate!.trim().isNotEmpty;
+      final bHasDv = b.expiryDate != null && b.expiryDate!.trim().isNotEmpty;
+      if (aHasDv != bHasDv) return aHasDv ? -1 : 1;
+      if (aHasDv && bHasDv) {
+        final dvCmp = a.expiryDate!.compareTo(b.expiryDate!);
+        if (dvCmp != 0) return dvCmp;
+      }
+      return b.receivedDate.compareTo(a.receivedDate);
+    });
+    return sorted;
+  });
 });
 
 /// Lista reativa de consumíveis (Embalagens, Preparo, Higienização, Sanitização)
-final consumablesStreamProvider = StreamProvider<List<Consumable>>((ref) {
+final consumablesStreamProvider = StreamProvider<ConsumableList>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final query = db.select(db.consumables)
     ..orderBy([
@@ -107,6 +136,33 @@ class InventoryService {
   final Ref ref;
 
   InventoryService(this.db, this.fileManager, this.ref);
+
+  DateTime? _parseIsoDateOrNull(String? iso) {
+    if (iso == null || iso.trim().isEmpty) return null;
+    try {
+      final parts = iso.trim().split('-');
+      if (parts.length != 3) return null;
+      return DateTime(int.parse(parts[0]), int.parse(parts[1]), int.parse(parts[2]), 23, 59, 59);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Calcula validade Pós-Aberto padrão DIA inclusiva: openedAt + (days - 1) dias
+  /// (ex: 15 dias -> +14 dias: 10/12 -> 24/12) e limita pela DV do pacote fechado se for anterior.
+  DateTime computePostOpenExpiry({
+    required DateTime openedAt,
+    required int postOpenValidityDays,
+    String? sealedExpiryDateIso,
+  }) {
+    final inclusiveDelta = (postOpenValidityDays - 1).clamp(1, 365);
+    final standardExpiry = openedAt.add(Duration(days: inclusiveDelta));
+    final sealedLimit = _parseIsoDateOrNull(sealedExpiryDateIso);
+    if (sealedLimit != null && sealedLimit.isBefore(standardExpiry)) {
+      return sealedLimit;
+    }
+    return standardExpiry;
+  }
 
   /// Ajusta quantidade de pacotes fechados em qualquer um dos 3 freezers
   Future<void> adjustFreezerQty(
@@ -129,40 +185,6 @@ class InventoryService {
     );
   }
 
-  /// Registra recebimento de pacotes fechados do CD e soma automaticamente no freezer escolhido
-  Future<void> receiveFromCd({
-    required Product product,
-    required String receivedDateIso,
-    required String destinationFreezer, // 'padaria', 'branco', 'vidro'
-    required int sealedPacksQty,
-    String? batchNote,
-  }) async {
-    if (sealedPacksQty <= 0) return;
-    final now = DateTime.now();
-
-    await db.transaction(() async {
-      await db.into(db.cdReceipts).insert(
-            CdReceiptsCompanion.insert(
-              id: _uuid.v4(),
-              productId: product.id,
-              receivedDate: receivedDateIso,
-              destinationFreezer: Value(destinationFreezer),
-              sealedPacksQty: sealedPacksQty,
-              remainingSealedQty: sealedPacksQty,
-              batchNote: Value((batchNote == null || batchNote.trim().isEmpty) ? null : batchNote.trim()),
-              updatedAt: Value(now),
-            ),
-          );
-
-      await adjustFreezerQty(
-        product,
-        deltaPadaria: destinationFreezer == 'padaria' ? sealedPacksQty : 0,
-        deltaBranco: destinationFreezer == 'branco' ? sealedPacksQty : 0,
-        deltaVidro: destinationFreezer == 'vidro' ? sealedPacksQty : 0,
-      );
-    });
-  }
-
   /// Transfere pacotes fechados da Área de Reserva (Branco ou Vidro) para o Freezer da Padaria
   Future<void> transferToPadaria(
     Product product, {
@@ -181,15 +203,38 @@ class InventoryService {
     }
   }
 
-  /// Abre 1 pacote fechado no Freezer da Padaria -> registra Pós Aberto + vínculo de rastreio CD
+  /// Abre 1 pacote fechado no Freezer da Padaria -> registra Pós Aberto com regra inclusiva DIA +(days-1)
+  /// e teto automático na DV do lote fechado (PVPS / FEFO).
   Future<bool> openPackage(
     Product product, {
     String? cdReceiptId,
     String? cdReceivedDateIso,
+    String? sealedExpiryDateIso,
   }) async {
     if (product.qtyPadariaFechados <= 0) return false;
     final now = DateTime.now();
-    final expires = now.add(Duration(days: product.postOpenValidityDays));
+
+    CdReceipt? linkedReceipt;
+    if (cdReceiptId != null && cdReceiptId.isNotEmpty) {
+      linkedReceipt =
+          await (db.select(db.cdReceipts)..where((t) => t.id.equals(cdReceiptId))).getSingleOrNull();
+    } else {
+      final prodReceipts = await (db.select(db.cdReceipts)
+            ..where((t) => t.productId.equals(product.id) & t.remainingSealedQty.isBiggerThanValue(0)))
+          .get();
+      final fefo = sortActiveReceiptsFefo(prodReceipts);
+      if (fefo.isNotEmpty) linkedReceipt = fefo.first;
+    }
+
+    final effectiveReceiptId = cdReceiptId ?? linkedReceipt?.id;
+    final effectiveCdDate = cdReceivedDateIso ?? linkedReceipt?.receivedDate;
+    final effectiveSealedDv = sealedExpiryDateIso ?? linkedReceipt?.expiryDate;
+
+    final expires = computePostOpenExpiry(
+      openedAt: now,
+      postOpenValidityDays: product.postOpenValidityDays,
+      sealedExpiryDateIso: effectiveSealedDv,
+    );
 
     await db.transaction(() async {
       await (db.update(db.products)..where((t) => t.id.equals(product.id))).write(
@@ -198,49 +243,87 @@ class InventoryService {
           updatedAt: Value(now),
         ),
       );
-
-      String? resolvedCdDate = cdReceivedDateIso;
-      if (cdReceiptId != null) {
-        final receipt = await (db.select(db.cdReceipts)..where((t) => t.id.equals(cdReceiptId))).getSingleOrNull();
-        if (receipt != null) {
-          resolvedCdDate ??= receipt.receivedDate;
-          await (db.update(db.cdReceipts)..where((t) => t.id.equals(receipt.id))).write(
-            CdReceiptsCompanion(
-              remainingSealedQty: Value((receipt.remainingSealedQty - 1).clamp(0, 99999)),
-              updatedAt: Value(now),
-            ),
-          );
-        }
-      }
-
       await db.into(db.openPackages).insert(
             OpenPackagesCompanion.insert(
               id: _uuid.v4(),
               productId: product.id,
               openedAt: now,
               expiresAt: expires,
-              cdReceiptId: Value(cdReceiptId),
-              cdReceivedDate: Value(resolvedCdDate),
+              cdReceiptId: Value(effectiveReceiptId),
+              cdReceivedDate: Value(effectiveCdDate),
               updatedAt: Value(now),
             ),
           );
+      if (linkedReceipt != null && linkedReceipt.remainingSealedQty > 0) {
+        final target = linkedReceipt;
+        await (db.update(db.cdReceipts)..where((t) => t.id.equals(target.id))).write(
+          CdReceiptsCompanion(
+            remainingSealedQty: Value((target.remainingSealedQty - 1).clamp(0, 9999)),
+            updatedAt: Value(now),
+          ),
+        );
+      }
     });
     return true;
   }
 
-  /// Atualiza ou vincula a data de recebimento do CD em um pacote já aberto
-  Future<void> updateOpenPackageCdDate(
-    String openPackageId, {
-    String? cdReceiptId,
-    String? cdReceivedDateIso,
+  /// Fallback inteligente: quando Freezer Padaria = 0 mas Reserva (Branco ou Vidro) tem estoque,
+  /// transfere 1 pacote da Reserva e abre imediatamente (em 1 único toque).
+  Future<bool> transferFromReservaAndOpen(
+    Product product, {
+    required String fromFreezer, // 'branco' ou 'vidro'
+    CdReceipt? receipt,
   }) async {
-    await (db.update(db.openPackages)..where((t) => t.id.equals(openPackageId))).write(
-      OpenPackagesCompanion(
-        cdReceiptId: Value(cdReceiptId),
-        cdReceivedDate: Value(cdReceivedDateIso),
-        updatedAt: Value(DateTime.now()),
-      ),
+    final available = fromFreezer == 'branco' ? product.qtyReservaBranco : product.qtyReservaVidro;
+    if (available <= 0) return false;
+
+    final now = DateTime.now();
+    CdReceipt? linkedReceipt = receipt;
+    if (linkedReceipt == null) {
+      final prodReceipts = await (db.select(db.cdReceipts)
+            ..where((t) => t.productId.equals(product.id) & t.remainingSealedQty.isBiggerThanValue(0)))
+          .get();
+      final fefo = sortActiveReceiptsFefo(prodReceipts);
+      final fromSameFreezer = fefo.where((r) => r.destinationFreezer == fromFreezer).toList();
+      linkedReceipt = fromSameFreezer.isNotEmpty ? fromSameFreezer.first : (fefo.isNotEmpty ? fefo.first : null);
+    }
+
+    final expires = computePostOpenExpiry(
+      openedAt: now,
+      postOpenValidityDays: product.postOpenValidityDays,
+      sealedExpiryDateIso: linkedReceipt?.expiryDate,
     );
+
+    await db.transaction(() async {
+      await (db.update(db.products)..where((t) => t.id.equals(product.id))).write(
+        ProductsCompanion(
+          qtyReservaBranco: Value(fromFreezer == 'branco' ? product.qtyReservaBranco - 1 : product.qtyReservaBranco),
+          qtyReservaVidro: Value(fromFreezer == 'vidro' ? product.qtyReservaVidro - 1 : product.qtyReservaVidro),
+          updatedAt: Value(now),
+        ),
+      );
+      await db.into(db.openPackages).insert(
+            OpenPackagesCompanion.insert(
+              id: _uuid.v4(),
+              productId: product.id,
+              openedAt: now,
+              expiresAt: expires,
+              cdReceiptId: Value(linkedReceipt?.id),
+              cdReceivedDate: Value(linkedReceipt?.receivedDate),
+              updatedAt: Value(now),
+            ),
+          );
+      if (linkedReceipt != null && linkedReceipt.remainingSealedQty > 0) {
+        final target = linkedReceipt;
+        await (db.update(db.cdReceipts)..where((t) => t.id.equals(target.id))).write(
+          CdReceiptsCompanion(
+            remainingSealedQty: Value((target.remainingSealedQty - 1).clamp(0, 9999)),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+    });
+    return true;
   }
 
   /// Finaliza (zera) um pacote aberto no Freezer da Padaria
@@ -253,6 +336,117 @@ class InventoryService {
         updatedAt: Value(now),
       ),
     );
+  }
+
+  /// Registra recebimento do CD com data de validade (DV) do fabricante e soma no freezer de destino
+  Future<void> receiveFromCd({
+    required Product product,
+    required String receivedDateIso,
+    required String destinationFreezer, // 'padaria', 'branco', 'vidro'
+    required int sealedPacksQty,
+    String? expiryDateIso,
+    String? batchNote,
+  }) async {
+    if (sealedPacksQty <= 0) return;
+    final now = DateTime.now();
+    final cleanExpiry = (expiryDateIso == null || expiryDateIso.trim().isEmpty) ? null : expiryDateIso.trim();
+    final cleanNote = (batchNote == null || batchNote.trim().isEmpty) ? null : batchNote.trim();
+
+    await db.transaction(() async {
+      await db.into(db.cdReceipts).insert(
+            CdReceiptsCompanion.insert(
+              id: _uuid.v4(),
+              productId: product.id,
+              receivedDate: receivedDateIso,
+              expiryDate: Value(cleanExpiry),
+              destinationFreezer: Value(destinationFreezer),
+              sealedPacksQty: sealedPacksQty,
+              remainingSealedQty: sealedPacksQty,
+              batchNote: Value(cleanNote),
+              updatedAt: Value(now),
+            ),
+          );
+
+      await (db.update(db.products)..where((t) => t.id.equals(product.id))).write(
+        ProductsCompanion(
+          qtyPadariaFechados: Value(
+            destinationFreezer == 'padaria' ? product.qtyPadariaFechados + sealedPacksQty : product.qtyPadariaFechados,
+          ),
+          qtyReservaBranco: Value(
+            destinationFreezer == 'branco' ? product.qtyReservaBranco + sealedPacksQty : product.qtyReservaBranco,
+          ),
+          qtyReservaVidro: Value(
+            destinationFreezer == 'vidro' ? product.qtyReservaVidro + sealedPacksQty : product.qtyReservaVidro,
+          ),
+          isOutOfStock: const Value(false),
+          updatedAt: Value(now),
+        ),
+      );
+    });
+  }
+
+  /// Cadastra ou edita DV de um lote fechado já existente na Reserva (ideal para auditoria de sábado)
+  /// sem alterar o contador atual dos freezers (a menos que [addToFreezerCount] seja true).
+  Future<void> saveSealedLot({
+    String? existingId,
+    required Product product,
+    required String destinationFreezer, // 'padaria', 'branco', 'vidro'
+    required int remainingSealedQty,
+    String? receivedDateIso,
+    String? expiryDateIso,
+    String? batchNote,
+    bool addToFreezerCount = false,
+  }) async {
+    final now = DateTime.now();
+    final safeQty = remainingSealedQty.clamp(0, 9999);
+    final cleanExpiry = (expiryDateIso == null || expiryDateIso.trim().isEmpty) ? null : expiryDateIso.trim();
+    final cleanNote = (batchNote == null || batchNote.trim().isEmpty) ? null : batchNote.trim();
+    final effectiveReceived =
+        (receivedDateIso == null || receivedDateIso.trim().isEmpty) ? DateFormat('yyyy-MM-dd').format(now) : receivedDateIso.trim();
+
+    if (existingId == null) {
+      if (addToFreezerCount && safeQty > 0) {
+        await receiveFromCd(
+          product: product,
+          receivedDateIso: effectiveReceived,
+          destinationFreezer: destinationFreezer,
+          sealedPacksQty: safeQty,
+          expiryDateIso: cleanExpiry,
+          batchNote: cleanNote,
+        );
+        return;
+      }
+
+      await db.into(db.cdReceipts).insert(
+            CdReceiptsCompanion.insert(
+              id: _uuid.v4(),
+              productId: product.id,
+              receivedDate: effectiveReceived,
+              expiryDate: Value(cleanExpiry),
+              destinationFreezer: Value(destinationFreezer),
+              sealedPacksQty: safeQty,
+              remainingSealedQty: safeQty,
+              batchNote: Value(cleanNote),
+              updatedAt: Value(now),
+            ),
+          );
+    } else {
+      await (db.update(db.cdReceipts)..where((t) => t.id.equals(existingId))).write(
+        CdReceiptsCompanion(
+          destinationFreezer: Value(destinationFreezer),
+          remainingSealedQty: Value(safeQty),
+          expiryDate: Value(cleanExpiry),
+          receivedDate: Value(effectiveReceived),
+          batchNote: Value(cleanNote),
+          updatedAt: Value(now),
+        ),
+      );
+    }
+  }
+
+  /// Remove um lote fechado de DV da lista de rastreio (não altera o contador dos freezers)
+  Future<void> deleteCdReceipt(String receiptId) async {
+    await (db.delete(db.cdReceipts)..where((t) => t.id.equals(receiptId))).go();
   }
 
   /// Cria ou edita produto (Fonte Única da Verdade) e sincroniza itens_produtos.txt
@@ -342,6 +536,7 @@ class InventoryService {
     required String contentAmount,
     String? notes,
     bool decrementSealed = true,
+    DateTime? openedAt,
   }) async {
     final now = DateTime.now();
     await db.transaction(() async {
@@ -349,8 +544,8 @@ class InventoryService {
             ConsumableOpenLogsCompanion.insert(
               id: _uuid.v4(),
               consumableId: item.id,
-              openedAt: now,
-              contentAmount: contentAmount.trim(),
+              openedAt: openedAt ?? now,
+              contentAmount: contentAmount.trim().isEmpty ? '1 ${item.unitLabel}' : contentAmount.trim(),
               notes: Value((notes == null || notes.trim().isEmpty) ? null : notes.trim()),
               updatedAt: Value(now),
             ),
@@ -367,8 +562,8 @@ class InventoryService {
     await fileManager.exportDatabaseToFile();
   }
 
-  /// Cria novo consumível e sincroniza itens_produtos.txt
-  Future<void> createConsumable({
+  /// Cria novo consumível (com barcode opcional) e sincroniza itens_produtos.txt
+  Future<Consumable> createConsumable({
     required String name,
     required String category,
     required int priorityTier,
@@ -376,21 +571,74 @@ class InventoryService {
     required String unitLabel,
     String? postOpenCode,
     int? postOpenValidityDays,
+    String? barcode,
   }) async {
+    final id = _uuid.v4();
+    final now = DateTime.now();
+    final cleanBarcode = (barcode == null || barcode.trim().isEmpty) ? null : barcode.trim();
+    final cleanPostOpen = (postOpenCode == null || postOpenCode.trim().isEmpty) ? null : postOpenCode.trim();
+
     await db.into(db.consumables).insert(
           ConsumablesCompanion.insert(
-            id: _uuid.v4(),
+            id: id,
             name: name.trim(),
             category: category,
             priorityTier: Value(priorityTier),
             sealedQty: Value(sealedQty),
             unitLabel: Value(unitLabel.trim().isEmpty ? 'unid' : unitLabel.trim()),
-            postOpenCode: Value((postOpenCode == null || postOpenCode.trim().isEmpty) ? null : postOpenCode.trim()),
+            postOpenCode: Value(cleanPostOpen),
             postOpenValidityDays: Value(postOpenValidityDays),
-            updatedAt: Value(DateTime.now()),
+            barcode: Value(cleanBarcode),
+            updatedAt: Value(now),
           ),
         );
     await fileManager.exportDatabaseToFile();
     ref.invalidate(catalogSummaryProvider);
+    return (await (db.select(db.consumables)..where((t) => t.id.equals(id))).getSingle());
+  }
+
+  /// Atualiza dados de um consumível existente (incluindo código de barras)
+  Future<void> updateConsumable({
+    required String id,
+    required String name,
+    required String category,
+    required int priorityTier,
+    required double sealedQty,
+    required String unitLabel,
+    String? postOpenCode,
+    int? postOpenValidityDays,
+    String? barcode,
+  }) async {
+    final cleanBarcode = (barcode == null || barcode.trim().isEmpty) ? null : barcode.trim();
+    final cleanPostOpen = (postOpenCode == null || postOpenCode.trim().isEmpty) ? null : postOpenCode.trim();
+
+    await (db.update(db.consumables)..where((t) => t.id.equals(id))).write(
+      ConsumablesCompanion(
+        name: Value(name.trim()),
+        category: Value(category),
+        priorityTier: Value(priorityTier),
+        sealedQty: Value(sealedQty.clamp(0.0, 99999.0)),
+        unitLabel: Value(unitLabel.trim().isEmpty ? 'unid' : unitLabel.trim()),
+        postOpenCode: Value(cleanPostOpen),
+        postOpenValidityDays: Value(postOpenValidityDays),
+        barcode: Value(cleanBarcode),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+    await fileManager.exportDatabaseToFile();
+    ref.invalidate(catalogSummaryProvider);
+  }
+
+  /// Vincula permanentemente um EAN-13 a um consumível existente
+  Future<void> linkBarcodeToConsumable(String consumableId, String barcode) async {
+    final clean = barcode.trim();
+    if (clean.isEmpty) return;
+    await (db.update(db.consumables)..where((t) => t.id.equals(consumableId))).write(
+      ConsumablesCompanion(
+        barcode: Value(clean),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+    await fileManager.exportDatabaseToFile();
   }
 }

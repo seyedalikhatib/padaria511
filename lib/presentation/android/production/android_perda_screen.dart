@@ -6,6 +6,7 @@ import '../../../data/database/app_database.dart';
 import '../../../domain/services/inventory_service.dart';
 import '../../../domain/services/production_service.dart';
 import '../../shared/confirm_delete_dialog.dart';
+import '../../shared/ui_kit.dart';
 
 class AndroidPerdaScreen extends ConsumerStatefulWidget {
   const AndroidPerdaScreen({super.key});
@@ -17,8 +18,10 @@ class AndroidPerdaScreen extends ConsumerStatefulWidget {
 class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-  DateTime _loggedDate = DateTime.now();
-  bool _showAllCatalog = false;
+  DateTime _selectedDate = DateTime.now();
+  String _batchMode = 'vencendo'; // 'vencendo' (Vencendo hoje) | 'do_dia' (Fornadas do dia)
+  bool _showAllOverride = false;
+  String _categoryFilter = 'Todas';
   final _searchCtrl = TextEditingController();
 
   @override
@@ -34,46 +37,118 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
     super.dispose();
   }
 
-  Future<void> _pickLoggedDate() async {
+  void _shiftDate(int deltaDays) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final next = DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day)
+        .add(Duration(days: deltaDays));
+    if (next.isAfter(today)) return;
+    setState(() => _selectedDate = next);
+  }
+
+  Future<void> _pickDate() async {
     final now = DateTime.now();
     final picked = await showDatePicker(
       context: context,
-      initialDate: _loggedDate,
-      firstDate: now.subtract(const Duration(days: 7)),
+      initialDate: _selectedDate,
+      firstDate: now.subtract(const Duration(days: 30)),
       lastDate: now,
       locale: const Locale('pt', 'BR'),
     );
-    if (picked != null && mounted) setState(() => _loggedDate = picked);
+    if (picked != null && mounted) setState(() => _selectedDate = picked);
+  }
+
+  /// Calcula os lotes elegíveis para a data selecionada no topo:
+  /// - 'vencendo': fornadas que vencem exatamente na data selecionada (conforme shelfLifeHours: 24h->-1d, 48h->-2d, 72h->-3d, 96h->-4d)
+  /// - 'do_dia': fornadas assadas na própria data selecionada (queimada, queda, defeito, etc.)
+  List<EligiblePerdaBatch> _buildEligibleBatches({
+    required List<Product> products,
+    required List<FornadaEntry> allFornadas,
+    required List<PerdaEntry> allPerdas,
+    required DateTime selectedDate,
+    required String mode,
+  }) {
+    final prodMap = {for (final p in products) p.id: p};
+    final targetDay = DateTime(selectedDate.year, selectedDate.month, selectedDate.day);
+    final selectedIso = formatIsoDate(targetDay);
+
+    final fornadaByKey = <String, int>{};
+    for (final f in allFornadas) {
+      final prod = prodMap[f.productId];
+      if (prod == null || !prod.isActive) continue;
+
+      if (mode == 'do_dia') {
+        if (f.entryDate != selectedIso) continue;
+      } else {
+        final shelfDays = (prod.shelfLifeHours / 24).round().clamp(1, 7);
+        final expectedOriginIso = formatIsoDate(targetDay.subtract(Duration(days: shelfDays)));
+        if (f.entryDate != expectedOriginIso) continue;
+      }
+
+      final key = '${f.productId}|${f.entryDate}';
+      fornadaByKey[key] = (fornadaByKey[key] ?? 0) + f.retailPacksQty;
+    }
+
+    final perdaByKey = <String, int>{};
+    for (final p in allPerdas) {
+      final key = '${p.productId}|${p.originDate}';
+      perdaByKey[key] = (perdaByKey[key] ?? 0) + p.retailPacksQty;
+    }
+
+    final batches = <EligiblePerdaBatch>[];
+    for (final entry in fornadaByKey.entries) {
+      final parts = entry.key.split('|');
+      final prod = prodMap[parts[0]];
+      if (prod == null) continue;
+      final originDate = parts[1];
+      final baked = entry.value;
+      final lost = perdaByKey[entry.key] ?? 0;
+      batches.add(
+        EligiblePerdaBatch(
+          product: prod,
+          originDate: originDate,
+          fornadaPacks: baked,
+          alreadyLostPacks: lost,
+        ),
+      );
+    }
+
+    batches.sort((a, b) {
+      final aHasRem = a.remainingPacks > 0;
+      final bHasRem = b.remainingPacks > 0;
+      if (aHasRem != bHasRem) return aHasRem ? -1 : 1;
+      final aCat = kProductCategories.indexOf(a.product.category);
+      final bCat = kProductCategories.indexOf(b.product.category);
+      if (aCat != bCat) return (aCat == -1 ? 99 : aCat).compareTo(bCat == -1 ? 99 : bCat);
+      return a.product.name.compareTo(b.product.name);
+    });
+    return batches;
   }
 
   Future<void> _showLogPerdaSheet({
     required Product product,
     required String defaultOriginDateIso,
-    required List<OpenPackage> productOpenPackages,
     int? maxCap,
+    required List<OpenPackage> productOpenPackages,
   }) async {
+    final isPF = isPaoFrancesProduct(product);
+    final selectedIso = formatIsoDate(_selectedDate);
+    String cause = _batchMode == 'vencendo' ? kCauseVencida : 'Queimada / Passou do ponto';
     int qty = 1;
-    String cause = kCauseVencida;
-    DateTime originDate = parseIsoDate(defaultOriginDateIso);
-    DateTime causeDate = _loggedDate;
+    int unitsPerPack = isPF ? 3 : product.unitsPerPack;
+    String? selectedOpenPkgId = productOpenPackages.isNotEmpty ? productOpenPackages.first.id : null;
     final notesCtrl = TextEditingController();
-    final activeOpens = productOpenPackages.where((o) => !o.isFinished).toList();
-    String? selectedOpenPkgId = activeOpens.isNotEmpty
-        ? activeOpens.first.id
-        : (productOpenPackages.isNotEmpty ? productOpenPackages.first.id : null);
-    final fmt = DateFormat('dd/MM/yyyy');
+    final brFmt = DateFormat('dd/MM/yyyy');
 
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          final isExp = cause == kCauseVencida;
+        builder: (ctx, setS) {
+          final effectiveOrigin = cause == kCauseVencida ? defaultOriginDateIso : selectedIso;
+          final needsNote = cause == 'Outro' && notesCtrl.text.trim().isEmpty;
           final isDefect = cause == kCauseDefeito;
-          final effectiveIso = formatIsoDate(isExp ? originDate : causeDate);
-          final capApplies = maxCap != null && effectiveIso == defaultOriginDateIso;
-          final exceeds = capApplies && qty > maxCap;
 
           return Padding(
             padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
@@ -86,13 +161,16 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
                     '${product.scaleCode} | ${product.name}',
                     style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
                   ),
+                  Text(
+                    '${product.brand} • Registro: ${brFmt.format(_selectedDate)} • Origem: ${brFmt.format(parseIsoDate(effectiveOrigin))}',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
                   const SizedBox(height: 12),
                   InputDecorator(
                     decoration: const InputDecoration(
                       labelText: 'Causa da Perda',
                       border: OutlineInputBorder(),
                       isDense: true,
-                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                     ),
                     child: DropdownButtonHideUnderline(
                       child: DropdownButton<String>(
@@ -100,52 +178,10 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
                         isExpanded: true,
                         items: kPerdaCauses.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
                         onChanged: (v) {
-                          if (v == null) return;
-                          setSheetState(() {
-                            cause = v;
-                            if (cause == kCauseVencida) {
-                              originDate = parseIsoDate(defaultOriginDateIso);
-                            } else {
-                              causeDate = _loggedDate;
-                            }
-                          });
+                          if (v != null) setS(() => cause = v);
                         },
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          isExp
-                              ? 'Fornada origem: ${fmt.format(originDate)}'
-                              : 'Dia da causa: ${fmt.format(causeDate)}',
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                        ),
-                      ),
-                      OutlinedButton(
-                        onPressed: () async {
-                          final picked = await showDatePicker(
-                            context: ctx,
-                            initialDate: isExp ? originDate : causeDate,
-                            firstDate: _loggedDate.subtract(const Duration(days: 7)),
-                            lastDate: _loggedDate,
-                            locale: const Locale('pt', 'BR'),
-                          );
-                          if (picked != null) {
-                            setSheetState(() {
-                              if (isExp) {
-                                originDate = picked;
-                              } else {
-                                causeDate = picked;
-                              }
-                            });
-                          }
-                        },
-                        child: const Text('Alterar'),
-                      ),
-                    ],
                   ),
                   if (isDefect && productOpenPackages.isNotEmpty) ...[
                     const SizedBox(height: 10),
@@ -154,68 +190,66 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
                         labelText: 'Pacote Aberto (Rastreio CD)',
                         border: OutlineInputBorder(),
                         isDense: true,
-                        contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       ),
                       child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String?>(
+                        child: DropdownButton<String>(
                           value: selectedOpenPkgId,
                           isExpanded: true,
-                          items: [
-                            ...productOpenPackages.map(
-                              (pkg) => DropdownMenuItem<String?>(
-                                value: pkg.id,
-                                child: Text(
-                                  'Aberto ${fmt.format(pkg.openedAt)} • ${pkg.cdReceivedDate ?? "CD s/ data"}',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12.5),
-                                ),
-                              ),
-                            ),
-                            const DropdownMenuItem<String?>(value: null, child: Text('Sem vínculo')),
-                          ],
-                          onChanged: (v) => setSheetState(() => selectedOpenPkgId = v),
+                          items: productOpenPackages
+                              .map((pkg) => DropdownMenuItem(
+                                    value: pkg.id,
+                                    child: Text(
+                                      'Aberto ${brFmt.format(pkg.openedAt)}'
+                                      '${pkg.cdReceivedDate != null ? " • CD ${pkg.cdReceivedDate}" : ""}',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ))
+                              .toList(),
+                          onChanged: (v) => setS(() => selectedOpenPkgId = v),
                         ),
                       ),
+                    ),
+                  ],
+                  if (isPF) ...[
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      children: kPaoFrancesPackOptions.map((opt) {
+                        return ChoiceChip(
+                          label: Text('$opt un./emb.'),
+                          selected: unitsPerPack == opt,
+                          onSelected: (_) => setS(() => unitsPerPack = opt),
+                        );
+                      }).toList(),
                     ),
                   ],
                   const SizedBox(height: 12),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        capApplies ? 'Pacotes (máx. $maxCap)' : 'Pacotes descartados',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Text(
+                          maxCap != null && cause == kCauseVencida
+                              ? 'Pacotes (máx. $maxCap):'
+                              : 'Pacotes perdidos:',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
                       ),
-                      Row(
-                        children: [
-                          IconButton.outlined(
-                            onPressed: qty > 1 ? () => setSheetState(() => qty--) : null,
-                            icon: const Icon(Icons.remove),
-                          ),
-                          SizedBox(
-                            width: 48,
-                            child: Text(
-                              '$qty',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-                            ),
-                          ),
-                          IconButton.outlined(
-                            onPressed: () => setSheetState(() => qty++),
-                            icon: const Icon(Icons.add),
-                          ),
-                        ],
+                      AppThumbStepper(
+                        value: qty,
+                        min: 1,
+                        max: (maxCap != null && maxCap > 0 && cause == kCauseVencida) ? maxCap : 999,
+                        label: product.name,
+                        onChanged: (v) => setS(() => qty = v),
                       ),
                     ],
                   ),
-                  if (exceeds)
-                    Text(
-                      'Excede o restante da fornada ($maxCap pct).',
-                      style: const TextStyle(color: AppColors.danger, fontSize: 12),
-                    ),
                   const SizedBox(height: 10),
                   TextField(
                     controller: notesCtrl,
+                    onChanged: (_) => setS(() {}),
                     decoration: InputDecoration(
                       labelText: cause == 'Outro' ? 'Descreva o motivo *' : 'Observação (opcional)',
                       border: const OutlineInputBorder(),
@@ -227,16 +261,16 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
                     width: double.infinity,
                     height: 46,
                     child: FilledButton.icon(
-                      onPressed: (!exceeds)
+                      onPressed: !needsNote
                           ? () async {
-                              if (cause == 'Outro' && notesCtrl.text.trim().isEmpty) return;
                               await ref.read(productionServiceProvider).logPerda(
                                     product: product,
-                                    originDateIso: formatIsoDate(originDate),
-                                    loggedDateIso: formatIsoDate(_loggedDate),
-                                    causeDateIso: formatIsoDate(isExp ? _loggedDate : causeDate),
+                                    originDateIso: effectiveOrigin,
+                                    loggedDateIso: selectedIso,
+                                    causeDateIso: selectedIso,
                                     openPackageId: isDefect ? selectedOpenPkgId : null,
                                     retailPacksQty: qty,
+                                    unitsPerPack: isPF ? unitsPerPack : null,
                                     cause: cause,
                                     notes: notesCtrl.text,
                                   );
@@ -244,7 +278,7 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
                               if (mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
-                                    content: Text('Perda: -$qty pct de ${product.name} ($cause).'),
+                                    content: Text('Perda registrada: -$qty pct de ${product.name} ($cause).'),
                                     backgroundColor: AppColors.warning,
                                   ),
                                 );
@@ -266,84 +300,63 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
 
   @override
   Widget build(BuildContext context) {
-    final loggedIso = formatIsoDate(_loggedDate);
-    final shortFmt = DateFormat('dd/MM');
-    final products = ref.watch(productsStreamProvider).valueOrNull ?? [];
+    final dateIso = formatIsoDate(_selectedDate);
+    final todayIso = formatIsoDate(DateTime.now());
+    final brShort = DateFormat('dd/MM');
+
+    final productsAsync = ref.watch(productsStreamProvider);
     final allFornadas = ref.watch(allFornadaStreamProvider).valueOrNull ?? [];
     final allPerdas = ref.watch(allPerdaStreamProvider).valueOrNull ?? [];
+    final dayPerdasAsync = ref.watch(perdaByLoggedDateProvider(dateIso));
     final allOpenPkgs = ref.watch(allOpenPackagesStreamProvider).valueOrNull ?? [];
-    final todayPerdas = ref.watch(perdaByLoggedDateProvider(loggedIso)).valueOrNull ?? [];
 
-    final prodMap = {for (final p in products) p.id: p};
-    final openByProd = <String, List<OpenPackage>>{};
-    for (final pkg in allOpenPkgs) {
-      openByProd.putIfAbsent(pkg.productId, () => []).add(pkg);
-    }
-
-    final query = _searchCtrl.text.trim().toLowerCase();
-    final cutoff = _loggedDate.subtract(const Duration(days: 4));
-    final groupedFornadas = <String, int>{};
-    for (final f in allFornadas) {
-      final fDt = parseIsoDate(f.entryDate);
-      if (fDt.isAfter(_loggedDate) || fDt.isBefore(cutoff)) continue;
-      final k = '${f.productId}|${f.entryDate}';
-      groupedFornadas[k] = (groupedFornadas[k] ?? 0) + f.retailPacksQty;
-    }
-    final lostByKey = <String, int>{};
-    for (final p in allPerdas) {
-      final k = '${p.productId}|${p.originDate}';
-      lostByKey[k] = (lostByKey[k] ?? 0) + p.retailPacksQty;
-    }
-
-    final eligible = <EligiblePerdaBatch>[];
-    for (final e in groupedFornadas.entries) {
-      final parts = e.key.split('|');
-      final prod = prodMap[parts[0]];
-      if (prod == null) continue;
-      if (query.isNotEmpty && !'${prod.scaleCode} ${prod.name} ${prod.brand}'.toLowerCase().contains(query)) {
-        continue;
-      }
-      eligible.add(
-        EligiblePerdaBatch(
-          product: prod,
-          originDate: parts[1],
-          fornadaPacks: e.value,
-          alreadyLostPacks: lostByKey[e.key] ?? 0,
-        ),
-      );
-    }
-    eligible.sort((a, b) => b.originDate.compareTo(a.originDate));
-
-    final catalog = products
-        .where((p) =>
-            p.isActive &&
-            (query.isEmpty || '${p.scaleCode} ${p.name} ${p.brand}'.toLowerCase().contains(query)))
-        .toList();
+    final dayPerdas = dayPerdasAsync.valueOrNull ?? [];
+    final dayTotalLost = dayPerdas.fold<int>(0, (s, e) => s + e.retailPacksQty);
 
     return Column(
       children: [
+        // Barra de Data com stepper rápido < > + Data + Todos
         Container(
           color: AppColors.surface,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
           child: Row(
             children: [
-              const Icon(Icons.delete_outline, size: 17, color: AppColors.danger),
-              const SizedBox(width: 8),
-              Text(
-                DateFormat('dd/MM/yyyy', 'pt_BR').format(_loggedDate),
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+              IconButton(
+                tooltip: 'Dia anterior',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _shiftDate(-1),
+                icon: const Icon(Icons.chevron_left),
               ),
-              const SizedBox(width: 8),
-              OutlinedButton(
-                onPressed: _pickLoggedDate,
-                style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
-                child: const Text('Data'),
+              InkWell(
+                onTap: _pickDate,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.delete_outline, size: 16, color: AppColors.diaRed),
+                      const SizedBox(width: 4),
+                      Text(
+                        DateFormat('dd/MM/yyyy (EEE)', 'pt_BR').format(_selectedDate),
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Próximo dia',
+                visualDensity: VisualDensity.compact,
+                onPressed: dateIso == todayIso ? null : () => _shiftDate(1),
+                icon: const Icon(Icons.chevron_right),
               ),
               const Spacer(),
               FilterChip(
-                label: const Text('Todos', style: TextStyle(fontSize: 12)),
-                selected: _showAllCatalog,
-                onSelected: (v) => setState(() => _showAllCatalog = v),
+                visualDensity: VisualDensity.compact,
+                label: const Text('Todos', style: TextStyle(fontSize: 11.5)),
+                selected: _showAllOverride,
+                onSelected: (v) => setState(() => _showAllOverride = v),
               ),
             ],
           ),
@@ -356,7 +369,7 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
             indicatorColor: AppColors.diaRed,
             tabs: [
               const Tab(text: 'Lançar Perda'),
-              Tab(text: 'Registradas (${todayPerdas.length})'),
+              Tab(text: 'Registradas (${dayPerdas.length})'),
             ],
           ),
         ),
@@ -364,135 +377,295 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
           child: TabBarView(
             controller: _tabController,
             children: [
-              Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-                    child: TextField(
-                      controller: _searchCtrl,
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        hintText: 'Filtrar produto...',
-                        prefixIcon: Icon(Icons.search, size: 20),
-                        border: OutlineInputBorder(),
-                        isDense: true,
+              // ABA 1: Lançar Perda (Vencendo hoje vs Fornadas do dia, ou Todos)
+              productsAsync.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (e, _) => Center(child: Text('Erro: $e')),
+                data: (products) {
+                  final q = _searchCtrl.text.trim().toLowerCase();
+
+                  return Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                        child: AppSearchBar(
+                          controller: _searchCtrl,
+                          hintText: 'Buscar código, nome ou marca...',
+                          onChanged: (_) => setState(() {}),
+                        ),
                       ),
-                    ),
-                  ),
-                  Expanded(
-                    child: _showAllCatalog
-                        ? ListView.separated(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            itemCount: catalog.length,
-                            separatorBuilder: (context, index) => const Divider(height: 1),
-                            itemBuilder: (context, index) {
-                              final prod = catalog[index];
-                              return ListTile(
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                title: Text('${prod.scaleCode} | ${prod.name}',
-                                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                                subtitle: Text(prod.brand, style: const TextStyle(fontSize: 12)),
-                                trailing: OutlinedButton(
-                                  onPressed: () => _showLogPerdaSheet(
-                                    product: prod,
-                                    defaultOriginDateIso:
-                                        formatIsoDate(_loggedDate.subtract(const Duration(days: 1))),
-                                    productOpenPackages: openByProd[prod.id] ?? [],
-                                  ),
-                                  child: const Text('Perda'),
-                                ),
-                              );
-                            },
-                          )
-                        : eligible.isEmpty
-                            ? const Center(
-                                child: Text(
-                                  'Nenhuma fornada recente.\nAtive "Todos" para modo livre.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(color: AppColors.textSecondary),
-                                ),
-                              )
-                            : ListView.separated(
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
-                                itemCount: eligible.length,
-                                separatorBuilder: (context, index) => const Divider(height: 1),
-                                itemBuilder: (context, index) {
-                                  final item = eligible[index];
-                                  return ListTile(
-                                    dense: true,
-                                    contentPadding: EdgeInsets.zero,
-                                    title: Text(
-                                      '${shortFmt.format(parseIsoDate(item.originDate))} • ${item.product.name}',
-                                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                                    ),
-                                    subtitle: Text(
-                                      'Fornada: ${item.fornadaPacks} • Rest.: ${item.remainingPacks} pct',
+                      if (!_showAllOverride)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: ChoiceChip(
+                                  label: Center(
+                                    child: Text(
+                                      'Vencendo em ${brShort.format(_selectedDate)}',
                                       style: const TextStyle(fontSize: 12),
                                     ),
-                                    trailing: FilledButton(
-                                      onPressed: item.remainingPacks > 0
-                                          ? () => _showLogPerdaSheet(
-                                                product: item.product,
-                                                defaultOriginDateIso: item.originDate,
-                                                productOpenPackages: openByProd[item.product.id] ?? [],
-                                                maxCap: item.remainingPacks,
-                                              )
-                                          : null,
-                                      child: const Text('Perda'),
-                                    ),
-                                  );
-                                },
+                                  ),
+                                  selected: _batchMode == 'vencendo',
+                                  onSelected: (_) => setState(() => _batchMode = 'vencendo'),
+                                ),
                               ),
-                  ),
-                ],
-              ),
-              todayPerdas.isEmpty
-                  ? const Center(
-                      child: Text('Nenhuma perda nesta data.', style: TextStyle(color: AppColors.textSecondary)),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.all(12),
-                      itemCount: todayPerdas.length,
-                      separatorBuilder: (context, index) => const Divider(height: 1),
-                      itemBuilder: (context, index) {
-                        final entry = todayPerdas[index];
-                        final prod = prodMap[entry.productId];
-                        return ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          title: Text('${prod?.scaleCode ?? ""} ${prod?.name ?? "Produto"}',
-                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                          subtitle: Text('${entry.cause} • ${shortFmt.format(parseIsoDate(entry.originDate))}'),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text('-${entry.retailPacksQty} pct',
-                                  style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.w700)),
-                              IconButton(
-                                visualDensity: VisualDensity.compact,
-                                onPressed: () async {
-                                  final ok = await confirmDeleteDialog(
-                                    context,
-                                    title: 'Remover Perda?',
-                                    message:
-                                        'Deseja remover o registro de perda (-${entry.retailPacksQty} pct de ${prod?.name ?? "Produto"})?',
-                                  );
-                                  if (ok) {
-                                    await ref.read(productionServiceProvider).deletePerdaEntry(entry.id);
-                                  }
-                                },
-                                icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: ChoiceChip(
+                                  label: Center(
+                                    child: Text(
+                                      'Fornadas de ${brShort.format(_selectedDate)}',
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                  ),
+                                  selected: _batchMode == 'do_dia',
+                                  onSelected: (_) => setState(() => _batchMode = 'do_dia'),
+                                ),
                               ),
                             ],
                           ),
-                        );
-                      },
-                    ),
+                        ),
+                      SizedBox(
+                        height: 38,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          children: ['Todas', ...kProductCategories].map((c) {
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                visualDensity: VisualDensity.compact,
+                                label: Text(c, style: const TextStyle(fontSize: 11.5)),
+                                selected: _categoryFilter == c,
+                                onSelected: (_) => setState(() => _categoryFilter = c),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                      const Divider(height: 10),
+                      Expanded(
+                        child: _showAllOverride
+                            ? _buildAllProductsList(products, allOpenPkgs, q)
+                            : _buildEligibleBatchesList(
+                                products: products,
+                                allFornadas: allFornadas,
+                                allPerdas: allPerdas,
+                                allOpenPkgs: allOpenPkgs,
+                                query: q,
+                              ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+
+              // ABA 2: Registradas — mostra ESTRITAMENTE as perdas registradas na data selecionada no topo
+              dayPerdasAsync.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (e, _) => Center(child: Text('Erro: $e')),
+                data: (entries) {
+                  final products = productsAsync.valueOrNull ?? [];
+                  final prodMap = {for (final p in products) p.id: p};
+
+                  if (entries.isEmpty) {
+                    return AppEmptyState(
+                      icon: Icons.check_circle_outline,
+                      title: 'Nenhuma perda em ${DateFormat('dd/MM/yyyy').format(_selectedDate)}',
+                      subtitle: 'Use as setas < > no topo para consultar ou lançar em outros dias.',
+                    );
+                  }
+
+                  return Column(
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        color: AppColors.dangerSoft,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        child: Text(
+                          'Perdas de ${DateFormat('dd/MM/yyyy').format(_selectedDate)}: -$dayTotalLost pct (${entries.length} registro(s))',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12.5,
+                            color: AppColors.danger,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: ListView.separated(
+                          padding: const EdgeInsets.all(12),
+                          itemCount: entries.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 6),
+                          itemBuilder: (_, i) {
+                            final e = entries[i];
+                            final prod = prodMap[e.productId];
+                            final isPF = isPaoFrancesProduct(prod);
+                            final uppTxt = (isPF && e.unitsPerPack != null) ? ' • ${e.unitsPerPack} un./emb.' : '';
+                            return Card(
+                              child: ListTile(
+                                dense: true,
+                                title: Text(
+                                  '${prod?.scaleCode ?? ""} | ${prod?.name ?? "Produto"}',
+                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                                ),
+                                subtitle: Text(
+                                  '${e.cause} • Origem ${brShort.format(parseIsoDate(e.originDate))}$uppTxt'
+                                  '${e.notes != null ? "\nObs.: ${e.notes}" : ""}',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      '-${e.retailPacksQty} pct',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.danger,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () async {
+                                        final ok = await confirmDeleteDialog(
+                                          context,
+                                          title: 'Remover Perda?',
+                                          message: 'Remover -${e.retailPacksQty} pct de ${prod?.name ?? "Produto"}?',
+                                        );
+                                        if (ok) {
+                                          await ref.read(productionServiceProvider).deletePerdaEntry(e.id);
+                                        }
+                                      },
+                                      icon: const Icon(Icons.delete_outline, size: 19, color: AppColors.danger),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildEligibleBatchesList({
+    required List<Product> products,
+    required List<FornadaEntry> allFornadas,
+    required List<PerdaEntry> allPerdas,
+    required List<OpenPackage> allOpenPkgs,
+    required String query,
+  }) {
+    final brShort = DateFormat('dd/MM');
+    final batches = _buildEligibleBatches(
+      products: products,
+      allFornadas: allFornadas,
+      allPerdas: allPerdas,
+      selectedDate: _selectedDate,
+      mode: _batchMode,
+    ).where((b) {
+      if (_categoryFilter != 'Todas' && b.product.category != _categoryFilter) return false;
+      if (query.isNotEmpty &&
+          !'${b.product.scaleCode} ${b.product.name} ${b.product.brand}'.toLowerCase().contains(query)) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    if (batches.isEmpty) {
+      return AppEmptyState(
+        icon: Icons.check_circle_outline,
+        title: _batchMode == 'vencendo'
+            ? 'Nenhum lote vencendo em ${brShort.format(_selectedDate)}'
+            : 'Nenhuma fornada lançada em ${brShort.format(_selectedDate)}',
+        subtitle: 'Troque o filtro acima ou ative "Todos" para lançar qualquer produto.',
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      itemCount: batches.length,
+      separatorBuilder: (_, _) => const Divider(height: 1),
+      itemBuilder: (_, i) {
+        final b = batches[i];
+        final prodOpens = allOpenPkgs.where((o) => o.productId == b.product.id).take(6).toList();
+        return ListTile(
+          dense: true,
+          contentPadding: const EdgeInsets.symmetric(vertical: 2),
+          title: Text(
+            '${brShort.format(parseIsoDate(b.originDate))} • ${b.product.name}',
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+          ),
+          subtitle: Text(
+            '${b.product.brand} • Fornada: ${b.fornadaPacks} • Rest.: ${b.remainingPacks} pct',
+            style: const TextStyle(fontSize: 12),
+          ),
+          trailing: FilledButton(
+            onPressed: b.remainingPacks > 0 || _batchMode == 'do_dia'
+                ? () => _showLogPerdaSheet(
+                      product: b.product,
+                      defaultOriginDateIso: b.originDate,
+                      maxCap: b.remainingPacks > 0 ? b.remainingPacks : null,
+                      productOpenPackages: prodOpens,
+                    )
+                : null,
+            child: const Text('Perda'),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildAllProductsList(
+    List<Product> products,
+    List<OpenPackage> allOpenPkgs,
+    String query,
+  ) {
+    final filtered = products.where((p) {
+      if (!p.isActive) return false;
+      if (_categoryFilter != 'Todas' && p.category != _categoryFilter) return false;
+      if (query.isNotEmpty && !'${p.scaleCode} ${p.name} ${p.brand}'.toLowerCase().contains(query)) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    return ListView.separated(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      itemCount: filtered.length,
+      separatorBuilder: (_, _) => const Divider(height: 1),
+      itemBuilder: (_, i) {
+        final prod = filtered[i];
+        final shelfDays = (prod.shelfLifeHours / 24).round().clamp(1, 7);
+        final defaultOrigin = formatIsoDate(_selectedDate.subtract(Duration(days: shelfDays)));
+        final prodOpens = allOpenPkgs.where((o) => o.productId == prod.id).take(6).toList();
+
+        return ListTile(
+          dense: true,
+          contentPadding: const EdgeInsets.symmetric(vertical: 2),
+          title: Text(
+            '${prod.scaleCode} | ${prod.name}',
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+          ),
+          subtitle: Text(prod.brand, style: const TextStyle(fontSize: 12)),
+          trailing: FilledButton(
+            onPressed: () => _showLogPerdaSheet(
+              product: prod,
+              defaultOriginDateIso: defaultOrigin,
+              productOpenPackages: prodOpens,
+            ),
+            child: const Text('Perda'),
+          ),
+        );
+      },
     );
   }
 }

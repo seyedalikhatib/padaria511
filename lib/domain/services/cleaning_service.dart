@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 import '../../data/database/app_database.dart';
 import '../../data/database/database_provider.dart';
 import '../../data/files/item_file_manager.dart';
+import 'notification_service.dart';
 import 'production_service.dart';
 
 const _uuid = Uuid();
@@ -76,7 +77,6 @@ class CleaningService {
     }
 
     if (task.frequency == 'semanal') {
-      // Semana corrente (segunda a domingo) contendo selectedDate
       final startOfWeek = DateTime(selectedDate.year, selectedDate.month, selectedDate.day)
           .subtract(Duration(days: selectedDate.weekday - 1));
       final endOfWeek = startOfWeek.add(const Duration(days: 6));
@@ -88,7 +88,6 @@ class CleaningService {
     }
 
     if (task.frequency == 'quinzenal') {
-      // Últimos 15 dias até selectedDate
       final windowStart = DateTime(selectedDate.year, selectedDate.month, selectedDate.day)
           .subtract(const Duration(days: 14));
       final windowEnd = DateTime(selectedDate.year, selectedDate.month, selectedDate.day);
@@ -99,7 +98,6 @@ class CleaningService {
       return null;
     }
 
-    // mensal: mesmo mês/ano de selectedDate
     final monthPrefix = DateFormat('yyyy-MM').format(selectedDate);
     for (final log in taskLogs) {
       if (log.scheduledDate.startsWith(monthPrefix)) return log;
@@ -108,11 +106,10 @@ class CleaningService {
   }
 
   /// Registra (ou substitui na mesma data) o status de uma tarefa POP-14
-  /// Para o Recipiente de Óleo, permite dar baixa opcional de 1 Embalagem de Bolo se substituída
   Future<void> logTaskStatus({
     required CleaningTask task,
     required String scheduledDateIso,
-    required String status, // concluido, atrasado, folga
+    required String status,
     String? delayNote,
     bool deductBoloPackaging = false,
   }) async {
@@ -120,7 +117,6 @@ class CleaningService {
     final cleanNote = (delayNote == null || delayNote.trim().isEmpty) ? null : delayNote.trim();
 
     await db.transaction(() async {
-      // Remove eventual log duplicado da mesma tarefa na mesma data
       await (db.delete(db.cleaningLogs)
             ..where((t) => t.taskId.equals(task.id) & t.scheduledDate.equals(scheduledDateIso)))
           .go();
@@ -156,11 +152,14 @@ class CleaningService {
     if (deductBoloPackaging && status == kCleaningStatusDone) {
       await fileManager.exportDatabaseToFile();
     }
+
+    await NotificationService.instance.rescheduleAll(db);
   }
 
   /// Desfaz / remove um registro de limpeza
   Future<void> deleteLog(String logId) async {
     await (db.delete(db.cleaningLogs)..where((t) => t.id.equals(logId))).go();
+    await NotificationService.instance.rescheduleAll(db);
   }
 
   /// Gera PDF de Auditoria POP-14 (pt-BR), salva em Documents/padaria_511/relatorios_pdf e abre prévia

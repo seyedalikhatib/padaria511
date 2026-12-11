@@ -1,8 +1,18 @@
 import 'package:drift/drift.dart';
-import 'package:uuid/uuid.dart';
 import 'app_database.dart';
 
-const _uuid = Uuid();
+String _slug(String input) {
+  const from = 'áàâãäéèêëíìîïóòôõöúùûüçÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ';
+  const to = 'aaaaaeeeeiiiiooooouuuucaaaaaeeeeiiiiooooouuuuc';
+  var s = input.trim();
+  for (int i = 0; i < from.length; i++) {
+    s = s.replaceAll(from[i], to[i]);
+  }
+  return s
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+      .replaceAll(RegExp(r'^_+|_+$'), '');
+}
 
 class InitialSeedData {
   static List<ProductsCompanion> get products => [
@@ -568,7 +578,7 @@ class InitialSeedData {
       ];
 
   static List<ConsumablesCompanion> get consumables => [
-        // Embalagens & Preparo (Prioridade 1: 14/10/5/3/1 dias)
+        // Embalagens & Preparo
         _cons('Embalagem Pão Francês (Saco Microperfurado)', 'Embalagens', 1, 'unid'),
         _cons('Embalagem Salgados / Pão de Queijo (Kraft Visor)', 'Embalagens', 1, 'unid'),
         _cons('Folha de Celofane (Baguetes 0.5 / Italiano 1.0)', 'Embalagens', 1, 'folha'),
@@ -584,13 +594,13 @@ class InitialSeedData {
         ),
         _cons('Estilete / Lâmina (Cutter)', 'Preparo', 2, 'unid'),
 
-        // Higienização (Prioridade 2: 14/7/3 dias)
+        // Higienização
         _cons('Luva Descartável', 'Higienização', 2, 'caixa'),
         _cons('Touca Descartável', 'Higienização', 2, 'pacote'),
         _cons('Saco Plástico', 'Higienização', 2, 'rolo'),
         _cons('Guardanapo / Papel Toalha', 'Higienização', 2, 'pacote'),
 
-        // Sanitização & Químicos RB/DIA (Prioridade 2: 14/7/3 dias)
+        // Sanitização & Químicos RB/DIA
         _cons('Klyo Limpa Vidros (100ml + 900ml água)', 'Sanitização', 2, 'galão'),
         _cons('Chef Cleaner — Forno e Formas (Puro)', 'Sanitização', 2, 'galão'),
         _cons('Klyo Renova Inox (Puro)', 'Sanitização', 2, 'galão'),
@@ -712,8 +722,9 @@ class InitialSeedData {
     int packMinutes = 1,
     bool isActive = true,
   }) {
+    final stableId = 'prod_${scaleCode.trim()}_${_slug(brand)}';
     return ProductsCompanion.insert(
-      id: _uuid.v4(),
+      id: stableId,
       scaleCode: scaleCode,
       name: name,
       brand: brand,
@@ -745,8 +756,9 @@ class InitialSeedData {
     String? postOpenCode,
     int? postOpenValidityDays,
   }) {
+    final stableId = 'cons_${_slug(category)}_${_slug(name)}';
     return ConsumablesCompanion.insert(
-      id: _uuid.v4(),
+      id: stableId,
       name: name,
       category: category,
       priorityTier: Value(priorityTier),
@@ -763,8 +775,9 @@ class InitialSeedData {
     String toolsAndChemicals,
     String procedureText,
   ) {
+    final stableId = 'clean_${_slug(frequency)}_${_slug(equipment)}';
     return CleaningTasksCompanion.insert(
-      id: _uuid.v4(),
+      id: stableId,
       equipment: equipment,
       frequency: frequency,
       triggerTime: triggerTime,

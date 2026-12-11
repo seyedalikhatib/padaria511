@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../domain/services/notification_service.dart';
 import '../files/item_file_manager.dart';
 import 'app_database.dart';
 
@@ -15,10 +16,12 @@ final itemFileManagerProvider = Provider<ItemFileManager>((ref) {
   return ItemFileManager(db);
 });
 
-/// Inicializa o banco + arquivo itens_produtos.txt na abertura do app
+/// Inicializa o banco, deduplica catálogo, sincroniza itens_produtos.txt e agenda notificações locais (Android)
 final appBootstrapProvider = FutureProvider<String>((ref) async {
+  final db = ref.read(appDatabaseProvider);
   final manager = ref.read(itemFileManagerProvider);
   await manager.initializeAndSync();
+  await NotificationService.instance.initAndReschedule(db);
   final file = await manager.getItemFile();
   return file.path;
 });

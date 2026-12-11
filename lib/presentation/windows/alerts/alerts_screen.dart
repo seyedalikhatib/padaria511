@@ -4,8 +4,10 @@ import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../domain/services/alerts_service.dart';
+import '../../../domain/services/industrial_bread_service.dart';
 import '../../../domain/services/inventory_service.dart';
 import '../../shared/confirm_delete_dialog.dart';
+import '../../shared/ui_kit.dart';
 
 class AlertsScreen extends ConsumerStatefulWidget {
   final ValueChanged<int>? onNavigate;
@@ -18,19 +20,99 @@ class AlertsScreen extends ConsumerStatefulWidget {
 
 class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-  String _typeFilter = 'todos';
-  String _pipelineFilter = 'todos';
+  String _invFilter = 'todos'; // todos, product, consumable
+  String _valFilter = 'todos'; // todos, industrial, post_open, oil_wash
+  String _pipelineFilter = 'todos'; // todos, aviso, pedido
+  bool _exportingPdf = false;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
   }
 
   @override
   void dispose() {
     _tabController.dispose();
     super.dispose();
+  }
+
+  (Color, Color) _sevColors(AlertSeverity s) => switch (s) {
+        AlertSeverity.critico => (AppColors.danger, AppColors.dangerSoft),
+        AlertSeverity.urgente => (AppColors.warning, AppColors.warningSoft),
+        AlertSeverity.atencao => (const Color(0xFF9A3412), AppColors.warningSoft),
+        AlertSeverity.aviso => (AppColors.info, AppColors.infoSoft),
+      };
+
+  Future<void> _exportIndustrialReport() async {
+    if (_exportingPdf) return;
+    setState(() => _exportingPdf = true);
+    try {
+      final path = await ref.read(industrialBreadServiceProvider).exportNearExpiryPdfReport(maxDaysAhead: 5);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Relatório PDF gerado: $path'), backgroundColor: AppColors.success),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao gerar PDF: $e'), backgroundColor: AppColors.danger),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exportingPdf = false);
+    }
+  }
+
+  Widget _stateOptionTile({
+    required String value,
+    required String groupValue,
+    required String title,
+    required String subtitle,
+    required Color color,
+    required ValueChanged<String> onSelect,
+  }) {
+    final selected = value == groupValue;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: InkWell(
+        onTap: () => onSelect(value),
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: selected ? color.withValues(alpha: 0.08) : AppColors.background,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: selected ? color : AppColors.border,
+              width: selected ? 1.6 : 1,
+            ),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                selected ? Icons.radio_button_checked : Icons.radio_button_off,
+                color: selected ? color : AppColors.textSecondary,
+                size: 20,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: selected ? color : AppColors.textPrimary)),
+                    const SizedBox(height: 2),
+                    Text(subtitle, style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _showAlertStateDialog(DetectedAlert alert) async {
@@ -104,9 +186,6 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
                           labelText: isRecebido
                               ? 'Observação do recebimento (opcional)'
                               : 'Observação / Quantidade pedida (opcional)',
-                          hintText: isRecebido
-                              ? 'Ex: Entrega automática do CD hoje de manhã'
-                              : 'Ex: Falei com o gerente — pediu 5 caixas',
                           border: const OutlineInputBorder(),
                         ),
                       ),
@@ -118,7 +197,6 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
                         onChanged: (_) => setDialogState(() {}),
                         decoration: const InputDecoration(
                           labelText: 'Justificativa obrigatória para forçar resolução *',
-                          hintText: 'Ex: Produto suspenso temporariamente, erro de contagem corrigido...',
                           border: OutlineInputBorder(),
                         ),
                       ),
@@ -132,9 +210,8 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
                 onPressed: canSave
                     ? () async {
                         final note = noteCtrl.text.trim();
-                        final fullMessage = note.isEmpty
-                            ? '${alert.title} — ${alert.detail}'
-                            : '${alert.title} — $note';
+                        final fullMessage =
+                            note.isEmpty ? '${alert.title} — ${alert.detail}' : '${alert.title} — $note';
 
                         await ref.read(alertsServiceProvider).upsertPipelineAlert(
                               itemId: alert.itemId,
@@ -533,13 +610,31 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
 
   @override
   Widget build(BuildContext context) {
-    final liveAsync = ref.watch(liveAlertsProvider);
+    final invAlerts = ref.watch(inventoryAlertsProvider);
+    final expAlerts = ref.watch(expirationAlertsProvider);
+    final routineAlerts = ref.watch(routineAlertsProvider);
+    final valAlerts = [...expAlerts, ...routineAlerts];
     final pipelineAsync = ref.watch(stockAlertsStreamProvider);
+    final industrialMap = {
+      for (final b in ref.watch(industrialBreadsStreamProvider).valueOrNull ?? <IndustrialBread>[]) b.id: b,
+    };
 
     final allSaved = pipelineAsync.valueOrNull ?? [];
-    final liveCount = liveAsync.valueOrNull?.length ?? 0;
-    final openPipelineCount = allSaved.where((a) => a.status != kAlertStatusResolvido).length;
-    final resolvedCount = allSaved.where((a) => a.status == kAlertStatusResolvido).length;
+    final openPipeline = allSaved.where((a) => a.status != kAlertStatusResolvido).toList();
+    final resolved = allSaved.where((a) => a.status == kAlertStatusResolvido).toList();
+    final dtFmt = DateFormat('dd/MM/yyyy HH:mm');
+
+    final filteredInv = _invFilter == 'todos'
+        ? invAlerts
+        : invAlerts.where((a) => a.itemType == _invFilter).toList();
+
+    final filteredVal = _valFilter == 'todos'
+        ? valAlerts
+        : valAlerts.where((a) => a.itemType == _valFilter).toList();
+
+    final filteredPipe = _pipelineFilter == 'todos'
+        ? openPipeline
+        : openPipeline.where((a) => a.status == _pipelineFilter).toList();
 
     return Column(
       children: [
@@ -557,9 +652,8 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
               SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Consumíveis: 1º alerta em 14d (4 estágios: 14–10d • 9–5d • 4–2d • ≤1d)  •  '
-                  'Produtos Padaria: 1º alerta em 10d (4 estágios: 10–7d • 6–4d • 3–2d • ≤1d)  •  '
-                  'Recebido = Resolvido automático.',
+                  'Fluxos separados: Estoque (Consumíveis 14d / Produtos 10d -> Pipeline de Pedidos)  •  '
+                  'Validades (Pães Industriais DV e Pós-Aberto -> Reduzir / Retirar / Finalizar).',
                   style: TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
                 ),
               ),
@@ -579,18 +673,10 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
             unselectedLabelColor: AppColors.textSecondary,
             indicatorColor: AppColors.diaRed,
             tabs: [
-              Tab(
-                icon: const Icon(Icons.notifications_active_outlined),
-                text: 'Alertas Ativos ($liveCount)',
-              ),
-              Tab(
-                icon: const Icon(Icons.local_shipping_outlined),
-                text: 'Pipeline de Pedidos ($openPipelineCount)',
-              ),
-              Tab(
-                icon: const Icon(Icons.task_alt_outlined),
-                text: 'Resolvidos ($resolvedCount)',
-              ),
+              Tab(text: 'Estoque (${invAlerts.length})'),
+              Tab(text: 'Validades (${valAlerts.length})'),
+              Tab(text: 'Pipeline de Pedidos (${openPipeline.length})'),
+              Tab(text: 'Resolvidos (${resolved.length})'),
             ],
           ),
         ),
@@ -599,556 +685,461 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
           child: TabBarView(
             controller: _tabController,
             children: [
-              _buildLiveAlertsTab(liveAsync, allSaved),
-              _buildPipelineTab(pipelineAsync),
-              _buildResolvedTab(pipelineAsync),
+              // ABA 1: ESTOQUE (Produtos + Consumíveis -> Pipeline de Pedidos)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            ChoiceChip(
+                              label: Text('Todos (${invAlerts.length})'),
+                              selected: _invFilter == 'todos',
+                              onSelected: (_) => setState(() => _invFilter = 'todos'),
+                            ),
+                            ChoiceChip(
+                              label: const Text('Produtos Padaria'),
+                              selected: _invFilter == 'product',
+                              onSelected: (_) => setState(() => _invFilter = 'product'),
+                            ),
+                            ChoiceChip(
+                              label: const Text('Consumíveis & Embalagens'),
+                              selected: _invFilter == 'consumable',
+                              onSelected: (_) => setState(() => _invFilter = 'consumable'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      OutlinedButton.icon(
+                        onPressed: _showManualOrderDialog,
+                        icon: const Icon(Icons.add_shopping_cart, size: 17),
+                        label: const Text('Pedido Manual'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: filteredInv.isEmpty
+                        ? const AppEmptyState(
+                            icon: Icons.inventory_2_outlined,
+                            title: 'Estoque sob controle',
+                            subtitle: 'Nenhum produto ou consumível em nível de alerta neste filtro.',
+                          )
+                        : ListView.separated(
+                            itemCount: filteredInv.length,
+                            separatorBuilder: (_, _) => const SizedBox(height: 8),
+                            itemBuilder: (_, i) {
+                              final a = filteredInv[i];
+                              final (fg, bg) = _sevColors(a.severity);
+                              return Card(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 4,
+                                              children: [
+                                                AppStatusBadge(label: a.severity.stageLabel, color: fg, backgroundColor: bg),
+                                                AppStatusBadge(
+                                                  label: a.itemType == 'product' ? 'Produto Padaria' : 'Consumível',
+                                                  color: AppColors.textSecondary,
+                                                  backgroundColor: AppColors.background,
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 8),
+                                            Text(a.title,
+                                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                                            const SizedBox(height: 2),
+                                            Text(a.detail,
+                                                style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      FilledButton.icon(
+                                        onPressed: () => _showAlertStateDialog(a),
+                                        icon: const Icon(Icons.assignment_turned_in_outlined, size: 17),
+                                        label: const Text('Definir Estado'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+
+              // ABA 2: VALIDADES (Pães Industriais DV + Pós-Aberto + Lavagem Óleo)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            ChoiceChip(
+                              label: Text('Todas (${valAlerts.length})'),
+                              selected: _valFilter == 'todos',
+                              onSelected: (_) => setState(() => _valFilter = 'todos'),
+                            ),
+                            ChoiceChip(
+                              label: const Text('Pães Industriais (DV)'),
+                              selected: _valFilter == 'industrial',
+                              onSelected: (_) => setState(() => _valFilter = 'industrial'),
+                            ),
+                            ChoiceChip(
+                              label: const Text('Pós-Aberto (Freezer)'),
+                              selected: _valFilter == 'post_open',
+                              onSelected: (_) => setState(() => _valFilter = 'post_open'),
+                            ),
+                            ChoiceChip(
+                              label: const Text('Rotina POP-14'),
+                              selected: _valFilter == 'oil_wash',
+                              onSelected: (_) => setState(() => _valFilter = 'oil_wash'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      FilledButton.icon(
+                        onPressed: _exportingPdf ? null : _exportIndustrialReport,
+                        icon: _exportingPdf
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Icon(Icons.picture_as_pdf_outlined, size: 17),
+                        label: const Text('Relatório PDF — Industriais'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: filteredVal.isEmpty
+                        ? const AppEmptyState(
+                            icon: Icons.event_available_outlined,
+                            title: 'Nenhuma validade crítica neste filtro',
+                            subtitle: 'Sem Pães Industriais vencendo, Pós-Aberto vencendo ou pendências de óleo.',
+                          )
+                        : ListView.separated(
+                            itemCount: filteredVal.length,
+                            separatorBuilder: (_, _) => const SizedBox(height: 8),
+                            itemBuilder: (_, i) {
+                              final a = filteredVal[i];
+                              final (fg, bg) = _sevColors(a.severity);
+                              final bread = a.itemType == 'industrial' ? industrialMap[a.itemId] : null;
+                              final typeLabel = switch (a.itemType) {
+                                'industrial' => 'Pão Industrial (DV)',
+                                'post_open' => 'Pós-Aberto',
+                                _ => 'Rotina POP-14',
+                              };
+
+                              return Card(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 4,
+                                              children: [
+                                                AppStatusBadge(label: a.severity.stageLabel, color: fg, backgroundColor: bg),
+                                                AppStatusBadge(
+                                                  label: typeLabel,
+                                                  color: AppColors.textSecondary,
+                                                  backgroundColor: AppColors.background,
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 8),
+                                            Text(a.title,
+                                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                                            const SizedBox(height: 2),
+                                            Text(a.detail,
+                                                style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      if (bread != null) ...[
+                                        if (bread.status == kIndustrialStatusAtivo) ...[
+                                          OutlinedButton(
+                                            onPressed: () => ref
+                                                .read(industrialBreadServiceProvider)
+                                                .updateStatus(bread, kIndustrialStatusReduzido),
+                                            child: const Text('Preço Reduzido'),
+                                          ),
+                                          const SizedBox(width: 8),
+                                        ],
+                                        FilledButton(
+                                          onPressed: () => ref
+                                              .read(industrialBreadServiceProvider)
+                                              .updateStatus(bread, kIndustrialStatusRetirado),
+                                          child: const Text('Retirar'),
+                                        ),
+                                      ] else if (a.itemType == 'post_open')
+                                        OutlinedButton.icon(
+                                          onPressed: () async {
+                                            final ok = await confirmDeleteDialog(
+                                              context,
+                                              title: 'Finalizar Pacote Aberto?',
+                                              message: 'Marcar "${a.title}" como finalizado/descartado?',
+                                            );
+                                            if (ok) {
+                                              await ref.read(inventoryServiceProvider).finishOpenPackage(a.itemId);
+                                            }
+                                          },
+                                          icon: const Icon(Icons.check_circle_outline, size: 17),
+                                          label: const Text('Finalizar Pacote'),
+                                        )
+                                      else if (widget.onNavigate != null)
+                                        OutlinedButton.icon(
+                                          onPressed: () => widget.onNavigate!(6),
+                                          icon: const Icon(Icons.cleaning_services_outlined, size: 17),
+                                          label: const Text('Abrir Limpeza'),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+
+              // ABA 3: PIPELINE DE PEDIDOS (Somente Estoque)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            ChoiceChip(
+                              label: Text('Todos (${openPipeline.length})'),
+                              selected: _pipelineFilter == 'todos',
+                              onSelected: (_) => setState(() => _pipelineFilter = 'todos'),
+                            ),
+                            ChoiceChip(
+                              label: const Text('Aviso'),
+                              selected: _pipelineFilter == kAlertStatusAviso,
+                              onSelected: (_) => setState(() => _pipelineFilter = kAlertStatusAviso),
+                            ),
+                            ChoiceChip(
+                              label: const Text('Pedido'),
+                              selected: _pipelineFilter == kAlertStatusPedido,
+                              onSelected: (_) => setState(() => _pipelineFilter = kAlertStatusPedido),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      FilledButton.icon(
+                        onPressed: _showManualOrderDialog,
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('Novo Pedido Manual'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: filteredPipe.isEmpty
+                        ? const AppEmptyState(
+                            icon: Icons.local_shipping_outlined,
+                            title: 'Pipeline de pedidos vazio',
+                            subtitle: 'Envie alertas de estoque ou crie um pedido manual acima.',
+                          )
+                        : ListView.separated(
+                            itemCount: filteredPipe.length,
+                            separatorBuilder: (_, _) => const SizedBox(height: 8),
+                            itemBuilder: (_, i) {
+                              final item = filteredPipe[i];
+                              final isPedido = item.status == kAlertStatusPedido;
+                              return Card(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Wrap(
+                                              spacing: 6,
+                                              children: [
+                                                AppStatusBadge(
+                                                  label: isPedido ? 'PEDIDO' : 'AVISO',
+                                                  color: isPedido ? AppColors.info : AppColors.warning,
+                                                  backgroundColor:
+                                                      isPedido ? AppColors.infoSoft : AppColors.warningSoft,
+                                                ),
+                                                Text(
+                                                  dtFmt.format(item.updatedAt),
+                                                  style: const TextStyle(
+                                                    fontSize: 12,
+                                                    color: AppColors.textSecondary,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 6),
+                                            Text(item.message,
+                                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      FilledButton.icon(
+                                        style: FilledButton.styleFrom(backgroundColor: AppColors.success),
+                                        onPressed: () =>
+                                            ref.read(alertsServiceProvider).markReceivedAndResolve(item.id),
+                                        icon: const Icon(Icons.check, size: 17),
+                                        label: const Text('Recebido'),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      OutlinedButton(
+                                        onPressed: () => _showForceResolveDialog(item),
+                                        child: const Text('Forçar'),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      IconButton(
+                                        tooltip: 'Editar item',
+                                        onPressed: () => _showEditPipelineEntryDialog(item),
+                                        icon: const Icon(Icons.edit_outlined, color: AppColors.info),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Excluir',
+                                        onPressed: () async {
+                                          final ok = await confirmDeleteDialog(
+                                            context,
+                                            title: 'Excluir do Pipeline?',
+                                            message: 'Remover "${item.message}" do Pipeline?',
+                                          );
+                                          if (ok) {
+                                            await ref.read(alertsServiceProvider).deleteAlert(item.id);
+                                          }
+                                        },
+                                        icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+
+              // ABA 4: RESOLVIDOS
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        'Histórico de Pedidos Resolvidos (${resolved.length})',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const Spacer(),
+                      if (resolved.isNotEmpty)
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final ok = await confirmDeleteDialog(
+                              context,
+                              title: 'Limpar Resolvidos?',
+                              message: 'Apagar todos os ${resolved.length} registros resolvidos?',
+                            );
+                            if (ok) {
+                              await ref.read(alertsServiceProvider).clearResolved();
+                            }
+                          },
+                          icon: const Icon(Icons.delete_sweep_outlined, size: 17, color: AppColors.danger),
+                          label: const Text('Limpar Resolvidos', style: TextStyle(color: AppColors.danger)),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: resolved.isEmpty
+                        ? const AppEmptyState(
+                            icon: Icons.check_circle_outline,
+                            title: 'Nenhum pedido resolvido',
+                          )
+                        : ListView.separated(
+                            itemCount: resolved.length,
+                            separatorBuilder: (_, _) => const SizedBox(height: 8),
+                            itemBuilder: (_, i) {
+                              final item = resolved[i];
+                              return Card(
+                                child: ListTile(
+                                  leading: const Icon(Icons.check_circle, color: AppColors.success),
+                                  title: Text(item.message,
+                                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                                  subtitle: Text(
+                                    'Motivo: ${item.resolutionReason ?? "Resolvido"} • ${dtFmt.format(item.resolvedAt ?? item.updatedAt)}',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        tooltip: 'Editar ou Reabrir',
+                                        onPressed: () => _showEditPipelineEntryDialog(item),
+                                        icon: const Icon(Icons.edit_outlined, color: AppColors.info),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Excluir',
+                                        onPressed: () async {
+                                          final ok = await confirmDeleteDialog(
+                                            context,
+                                            title: 'Excluir registro?',
+                                            message: 'Remover "${item.message}" dos Resolvidos?',
+                                          );
+                                          if (ok) {
+                                            await ref.read(alertsServiceProvider).deleteAlert(item.id);
+                                          }
+                                        },
+                                        icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildLiveAlertsTab(AsyncValue<List<DetectedAlert>> liveAsync, List<StockAlert> savedAlerts) {
-    return liveAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Erro ao calcular alertas: $e')),
-      data: (alerts) {
-        final openByItemId = <String, StockAlert>{};
-        for (final a in savedAlerts) {
-          if (a.status != kAlertStatusResolvido) {
-            openByItemId.putIfAbsent(a.itemId, () => a);
-          }
-        }
-
-        final filtered = _typeFilter == 'todos'
-            ? alerts
-            : alerts.where((a) => a.itemType == _typeFilter).toList();
-
-        return Column(
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  _typeChip('Todos (${alerts.length})', 'todos'),
-                  _typeChip('Produtos', 'product'),
-                  _typeChip('Consumíveis', 'consumable'),
-                  _typeChip('Pós Aberto', 'post_open'),
-                  _typeChip('Pães Industriais', 'industrial'),
-                  _typeChip('Recipiente Óleo', 'oil_wash'),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: filtered.isEmpty
-                  ? Center(
-                      child: Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(28),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.verified_outlined, size: 42, color: AppColors.success),
-                              const SizedBox(height: 10),
-                              Text('Tudo sob controle!', style: Theme.of(context).textTheme.titleLarge),
-                              const SizedBox(height: 4),
-                              const Text(
-                                'Nenhum alerta crítico ou pendente para este filtro no momento.',
-                                style: TextStyle(color: AppColors.textSecondary),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    )
-                  : ListView.separated(
-                      itemCount: filtered.length,
-                      separatorBuilder: (context, index) => const SizedBox(height: 8),
-                      itemBuilder: (context, index) {
-                        final alert = filtered[index];
-                        final openEntry = openByItemId[alert.itemId];
-
-                        final (Color color, Color bg, IconData icon) = switch (alert.severity) {
-                          AlertSeverity.critico => (AppColors.danger, AppColors.dangerSoft, Icons.error_outline),
-                          AlertSeverity.urgente => (
-                              AppColors.warning,
-                              AppColors.warningSoft,
-                              Icons.warning_amber_rounded,
-                            ),
-                          AlertSeverity.atencao => (
-                              const Color(0xFF9A3412),
-                              const Color(0xFFFFEDD5),
-                              Icons.schedule_outlined,
-                            ),
-                          AlertSeverity.aviso => (AppColors.info, AppColors.infoSoft, Icons.info_outline),
-                        };
-
-                        return Card(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 40,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    color: bg,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Icon(icon, color: color, size: 22),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                            decoration: BoxDecoration(
-                                              color: bg,
-                                              borderRadius: BorderRadius.circular(4),
-                                            ),
-                                            child: Text(
-                                              '${alert.severity.stageLabel} • P${alert.priorityTier}',
-                                              style: TextStyle(
-                                                fontSize: 10.5,
-                                                fontWeight: FontWeight.w800,
-                                                color: color,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Text(
-                                              alert.title,
-                                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        alert.detail,
-                                        style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                if (alert.canSendToOrderPipeline)
-                                  openEntry != null
-                                      ? OutlinedButton.icon(
-                                          onPressed: () => _showEditPipelineEntryDialog(openEntry),
-                                          icon: const Icon(Icons.edit_outlined, size: 16, color: AppColors.info),
-                                          label: Text(
-                                            'No Pipeline (${kAlertStatusLabels[openEntry.status] ?? openEntry.status})',
-                                          ),
-                                        )
-                                      : FilledButton.icon(
-                                          onPressed: () => _showAlertStateDialog(alert),
-                                          icon: const Icon(Icons.playlist_add, size: 18),
-                                          label: const Text('Definir Estado / Pedido'),
-                                        )
-                                else if (alert.itemType == 'oil_wash' && widget.onNavigate != null)
-                                  FilledButton.icon(
-                                    onPressed: () => widget.onNavigate!(6),
-                                    icon: const Icon(Icons.cleaning_services_outlined, size: 17),
-                                    label: const Text('Ir p/ Limpeza'),
-                                  )
-                                else if (alert.itemType == 'industrial' && widget.onNavigate != null)
-                                  FilledButton.icon(
-                                    onPressed: () => widget.onNavigate!(5),
-                                    icon: const Icon(Icons.bakery_dining_outlined, size: 17),
-                                    label: const Text('Ir p/ Industriais'),
-                                  )
-                                else if (alert.itemType == 'post_open' && widget.onNavigate != null)
-                                  OutlinedButton.icon(
-                                    onPressed: () => widget.onNavigate!(4),
-                                    icon: const Icon(Icons.inventory_2_outlined, size: 17),
-                                    label: const Text('Ver Inventário'),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildPipelineTab(AsyncValue<List<StockAlert>> pipelineAsync) {
-    final dtFmt = DateFormat('dd/MM HH:mm');
-
-    return pipelineAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Erro ao carregar pipeline: $e')),
-      data: (items) {
-        final openItems = items.where((a) => a.status != kAlertStatusResolvido).toList();
-        final filtered = _pipelineFilter == 'todos'
-            ? openItems
-            : openItems.where((a) => a.status == _pipelineFilter).toList();
-
-        return Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      _pipeChip('Todos Abertos (${openItems.length})', 'todos'),
-                      _pipeChip('Aviso', kAlertStatusAviso),
-                      _pipeChip('Pedido', kAlertStatusPedido),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FilledButton.icon(
-                  onPressed: _showManualOrderDialog,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Novo Pedido Manual'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: filtered.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'Nenhum pedido em aberto no Pipeline.\nClique em "Definir Estado / Pedido" em Alertas Ativos ou em "Novo Pedido Manual".',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: AppColors.textSecondary),
-                      ),
-                    )
-                  : ListView.separated(
-                      itemCount: filtered.length,
-                      separatorBuilder: (context, index) => const SizedBox(height: 8),
-                      itemBuilder: (context, index) {
-                        final item = filtered[index];
-                        final isAviso = item.status == kAlertStatusAviso;
-                        final statusColor = isAviso ? AppColors.warning : AppColors.info;
-                        final statusBg = isAviso ? AppColors.warningSoft : AppColors.infoSoft;
-
-                        return Card(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 86,
-                                  padding: const EdgeInsets.symmetric(vertical: 6),
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: statusBg,
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(color: statusColor),
-                                  ),
-                                  child: Text(
-                                    (kAlertStatusLabels[item.status] ?? item.status).toUpperCase(),
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w800,
-                                      color: statusColor,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.message,
-                                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        'Atualizado em ${dtFmt.format(item.updatedAt)}'
-                                        '${item.daysRemainingEst != null ? " • Est. ${item.daysRemainingEst!.toStringAsFixed(1).replaceAll('.', ',')}d" : ""}',
-                                        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                if (isAviso)
-                                  OutlinedButton(
-                                    onPressed: () => ref.read(alertsServiceProvider).updatePipelineEntry(
-                                          alertId: item.id,
-                                          selectedState: kAlertStatusPedido,
-                                          message: item.message,
-                                        ),
-                                    child: const Text('Marcar Pedido'),
-                                  ),
-                                const SizedBox(width: 6),
-                                FilledButton.icon(
-                                  style: FilledButton.styleFrom(backgroundColor: AppColors.success),
-                                  onPressed: () async {
-                                    await ref.read(alertsServiceProvider).markReceivedAndResolve(item.id);
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(
-                                          content: Text('Marcado como Recebido → movido automaticamente para Resolvidos.'),
-                                          backgroundColor: AppColors.success,
-                                        ),
-                                      );
-                                    }
-                                  },
-                                  icon: const Icon(Icons.inventory_outlined, size: 16),
-                                  label: const Text('Recebido'),
-                                ),
-                                const SizedBox(width: 6),
-                                OutlinedButton(
-                                  onPressed: () => _showForceResolveDialog(item),
-                                  child: const Text('Forçar Resol.'),
-                                ),
-                                IconButton(
-                                  tooltip: 'Editar fase / observação',
-                                  onPressed: () => _showEditPipelineEntryDialog(item),
-                                  icon: const Icon(Icons.edit_outlined, size: 19, color: AppColors.info),
-                                ),
-                                IconButton(
-                                  tooltip: 'Excluir do pipeline',
-                                  onPressed: () async {
-                                    final ok = await confirmDeleteDialog(
-                                      context,
-                                      title: 'Excluir do Pipeline?',
-                                      message: 'Tem certeza que deseja remover "${item.message}"?',
-                                    );
-                                    if (ok) {
-                                      await ref.read(alertsServiceProvider).deleteAlert(item.id);
-                                    }
-                                  },
-                                  icon: const Icon(Icons.delete_outline, size: 19, color: AppColors.danger),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildResolvedTab(AsyncValue<List<StockAlert>> pipelineAsync) {
-    final dtFmt = DateFormat('dd/MM/yyyy HH:mm');
-
-    return pipelineAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Erro ao carregar resolvidos: $e')),
-      data: (items) {
-        final resolved = items.where((a) => a.status == kAlertStatusResolvido).toList();
-
-        return Column(
-          children: [
-            Row(
-              children: [
-                Text(
-                  '${resolved.length} problema(s) resolvido(s) — você pode editar ou reabrir qualquer item.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const Spacer(),
-                if (resolved.isNotEmpty)
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final ok = await confirmDeleteDialog(
-                        context,
-                        title: 'Limpar Histórico de Resolvidos?',
-                        message: 'Todos os ${resolved.length} registro(s) resolvidos serão excluídos permanentemente.',
-                        confirmLabel: 'Limpar Tudo',
-                      );
-                      if (ok) {
-                        await ref.read(alertsServiceProvider).clearResolved();
-                      }
-                    },
-                    icon: const Icon(Icons.delete_sweep_outlined, size: 17),
-                    label: const Text('Limpar Histórico'),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: resolved.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'Nenhum item resolvido ainda.\nItens marcados como "Recebido" ou resolvidos manualmente aparecerão aqui.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: AppColors.textSecondary),
-                      ),
-                    )
-                  : ListView.separated(
-                      itemCount: resolved.length,
-                      separatorBuilder: (context, index) => const SizedBox(height: 8),
-                      itemBuilder: (context, index) {
-                        final item = resolved[index];
-                        final reason = item.resolutionReason ?? 'Resolvido';
-                        final isAutoReceipt = reason.toLowerCase().startsWith('recebido');
-                        final badgeColor = isAutoReceipt ? AppColors.success : AppColors.textSecondary;
-                        final badgeBg = isAutoReceipt ? AppColors.successSoft : AppColors.background;
-
-                        return Card(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 112,
-                                  padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: badgeBg,
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(color: badgeColor),
-                                  ),
-                                  child: Text(
-                                    isAutoReceipt ? 'RECEBIDO ✓' : 'FORÇADO ✓',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w800,
-                                      color: badgeColor,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.message,
-                                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        'Motivo: $reason',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: isAutoReceipt ? AppColors.success : AppColors.warning,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        'Resolvido em ${dtFmt.format(item.resolvedAt ?? item.updatedAt)}',
-                                        style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                OutlinedButton.icon(
-                                  onPressed: () => _showEditPipelineEntryDialog(item),
-                                  icon: const Icon(Icons.edit_outlined, size: 16),
-                                  label: const Text('Editar / Reabrir'),
-                                ),
-                                const SizedBox(width: 4),
-                                IconButton(
-                                  tooltip: 'Excluir registro',
-                                  onPressed: () async {
-                                    final ok = await confirmDeleteDialog(
-                                      context,
-                                      title: 'Excluir Registro Resolvido?',
-                                      message: 'Tem certeza que deseja excluir "${item.message}"?',
-                                    );
-                                    if (ok) {
-                                      await ref.read(alertsServiceProvider).deleteAlert(item.id);
-                                    }
-                                  },
-                                  icon: const Icon(Icons.delete_outline, size: 19, color: AppColors.danger),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _stateOptionTile({
-    required String value,
-    required String groupValue,
-    required String title,
-    required String subtitle,
-    required Color color,
-    required ValueChanged<String> onSelect,
-  }) {
-    final selected = value == groupValue;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: () => onSelect(value),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: selected ? color.withValues(alpha: 0.08) : AppColors.background,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: selected ? color : AppColors.border, width: selected ? 1.5 : 1),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                selected ? Icons.radio_button_checked : Icons.radio_button_off,
-                color: selected ? color : AppColors.textSecondary,
-                size: 20,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                        color: selected ? color : AppColors.textPrimary,
-                      ),
-                    ),
-                    Text(subtitle, style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _typeChip(String label, String value) {
-    return ChoiceChip(
-      label: Text(label, style: const TextStyle(fontSize: 12.5)),
-      selected: _typeFilter == value,
-      onSelected: (_) => setState(() => _typeFilter = value),
-    );
-  }
-
-  Widget _pipeChip(String label, String value) {
-    return ChoiceChip(
-      label: Text(label, style: const TextStyle(fontSize: 12.5)),
-      selected: _pipelineFilter == value,
-      onSelected: (_) => setState(() => _pipelineFilter = value),
     );
   }
 }

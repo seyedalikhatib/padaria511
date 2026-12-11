@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../domain/services/production_service.dart';
+import '../../shared/ui_kit.dart';
 
 class VendaScreen extends ConsumerStatefulWidget {
   const VendaScreen({super.key});
@@ -14,6 +15,7 @@ class VendaScreen extends ConsumerStatefulWidget {
 class _VendaScreenState extends ConsumerState<VendaScreen> {
   // Por padrão abre em "Ontem" (dia mais recente já finalizado)
   DateTime _selectedDate = DateTime.now().subtract(const Duration(days: 1));
+  bool _onlyWithPerda = false;
 
   void _shiftDay(int days) {
     final next = _selectedDate.add(Duration(days: days));
@@ -30,7 +32,7 @@ class _VendaScreenState extends ConsumerState<VendaScreen> {
       lastDate: now,
       locale: const Locale('pt', 'BR'),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() => _selectedDate = picked);
     }
   }
@@ -122,17 +124,38 @@ class _VendaScreenState extends ConsumerState<VendaScreen> {
               final totalPerda = items.fold<int>(0, (s, e) => s + e.perdaPacks);
               final totalVenda = items.fold<int>(0, (s, e) => s + e.vendaPacks);
               final totalLossPct = totalFornada > 0 ? (totalPerda / totalFornada) * 100.0 : 0.0;
+              final visibleItems = _onlyWithPerda ? items.where((r) => r.perdaPacks > 0).toList() : items;
 
               return Column(
                 children: [
-                  // KPI Cards do dia
+                  // KPI Cards do dia (clique em Perda filtra somente itens com perda > 0)
                   Row(
                     children: [
-                      _kpiCard('Fornada', '$totalFornada pct', AppColors.info, AppColors.infoSoft),
+                      _kpiCard(
+                        'Fornada',
+                        '$totalFornada pct',
+                        AppColors.info,
+                        AppColors.infoSoft,
+                        onTap: _onlyWithPerda ? () => setState(() => _onlyWithPerda = false) : null,
+                      ),
                       const SizedBox(width: 12),
-                      _kpiCard('Perda', '$totalPerda pct', AppColors.danger, AppColors.dangerSoft),
+                      _kpiCard(
+                        'Perda (clique p/ filtrar)',
+                        '$totalPerda pct',
+                        AppColors.danger,
+                        AppColors.dangerSoft,
+                        active: _onlyWithPerda,
+                        showFilterIcon: true,
+                        onTap: () => setState(() => _onlyWithPerda = !_onlyWithPerda),
+                      ),
                       const SizedBox(width: 12),
-                      _kpiCard('Venda (Fornada − Perda)', '$totalVenda pct', AppColors.success, AppColors.successSoft),
+                      _kpiCard(
+                        'Venda (Fornada − Perda)',
+                        '$totalVenda pct',
+                        AppColors.success,
+                        AppColors.successSoft,
+                        onTap: _onlyWithPerda ? () => setState(() => _onlyWithPerda = false) : null,
+                      ),
                       const SizedBox(width: 12),
                       _kpiCard(
                         '% Perda Geral',
@@ -142,6 +165,37 @@ class _VendaScreenState extends ConsumerState<VendaScreen> {
                       ),
                     ],
                   ),
+                  if (_onlyWithPerda) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: AppColors.dangerSoft,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.filter_alt, size: 17, color: AppColors.danger),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Filtro ativo: exibindo apenas itens com Perda neste dia (${visibleItems.length} de ${items.length}).',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.danger,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => setState(() => _onlyWithPerda = false),
+                            child: const Text('Mostrar todos', style: TextStyle(color: AppColors.danger)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 14),
 
                   // Cabeçalho da Tabela
@@ -188,18 +242,20 @@ class _VendaScreenState extends ConsumerState<VendaScreen> {
 
                   // Lista de Produtos
                   Expanded(
-                    child: items.isEmpty
-                        ? const Center(
-                            child: Text(
-                              'Nenhuma fornada registrada nesta data.',
-                              style: TextStyle(color: AppColors.textSecondary),
-                            ),
+                    child: visibleItems.isEmpty
+                        ? AppEmptyState(
+                            icon: _onlyWithPerda ? Icons.check_circle_outline : Icons.point_of_sale_outlined,
+                            title: _onlyWithPerda
+                                ? 'Nenhuma perda registrada neste dia'
+                                : 'Nenhuma fornada registrada nesta data',
+                            actionLabel: _onlyWithPerda ? 'Mostrar todos os itens' : null,
+                            onAction: _onlyWithPerda ? () => setState(() => _onlyWithPerda = false) : null,
                           )
                         : ListView.separated(
-                            itemCount: items.length,
-                            separatorBuilder: (context, index) => const SizedBox(height: 6),
+                            itemCount: visibleItems.length,
+                            separatorBuilder: (_, _) => const SizedBox(height: 6),
                             itemBuilder: (context, index) {
-                              final row = items[index];
+                              final row = visibleItems[index];
                               return Card(
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -207,10 +263,23 @@ class _VendaScreenState extends ConsumerState<VendaScreen> {
                                     children: [
                                       Expanded(
                                         flex: 4,
-                                        child: Text(
-                                          '${row.product.scaleCode} | ${row.product.name} | ${row.product.brand}',
-                                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
-                                          overflow: TextOverflow.ellipsis,
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              '${row.product.scaleCode} | ${row.product.name} | ${row.product.brand}',
+                                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            if (row.hasCustomPackSize)
+                                              Text(
+                                                'Unidades: ${row.fornadaUnits} assadas • ${row.perdaUnits} perdidas • ${row.vendaUnits} vendidas',
+                                                style: const TextStyle(
+                                                  fontSize: 11.5,
+                                                  color: AppColors.textSecondary,
+                                                ),
+                                              ),
+                                          ],
                                         ),
                                       ),
                                       Expanded(
@@ -296,25 +365,68 @@ class _VendaScreenState extends ConsumerState<VendaScreen> {
     );
   }
 
-  Widget _kpiCard(String label, String value, Color color, Color bg) {
+  Widget _kpiCard(
+    String label,
+    String value,
+    Color color,
+    Color bg, {
+    bool active = false,
+    bool showFilterIcon = false,
+    VoidCallback? onTap,
+  }) {
     return Expanded(
       child: Card(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(6)),
-                child: Text(
-                  value,
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: color),
+        clipBehavior: Clip.antiAlias,
+        color: active ? bg : AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: active ? color : AppColors.border,
+            width: active ? 2 : 1,
+          ),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                          color: active ? color : AppColors.textSecondary,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (showFilterIcon)
+                      Icon(
+                        active ? Icons.filter_alt : Icons.filter_alt_outlined,
+                        size: 16,
+                        color: active ? color : AppColors.textSecondary,
+                      ),
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: active ? AppColors.surface : bg,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    value,
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: color),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

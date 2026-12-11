@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/calendar/sp_holidays_calendar.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../domain/services/daily_context_service.dart';
 import '../../../domain/services/planner_service.dart';
 import '../../../domain/services/production_service.dart';
+import '../../shared/ui_kit.dart';
 
 class PlannerScreen extends ConsumerStatefulWidget {
   const PlannerScreen({super.key});
@@ -16,6 +18,8 @@ class PlannerScreen extends ConsumerStatefulWidget {
 class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTickerProviderStateMixin {
   late final TabController _tabController;
   late DateTime _targetDate;
+  String _expectedWeather = kWeatherNormal;
+  bool _expectEveningDiscount = false;
   TimeOfDay _shiftStart = const TimeOfDay(hour: 6, minute: 0);
   bool _onlySuggested = false;
   bool _exportingPdf = false;
@@ -37,21 +41,20 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
     super.dispose();
   }
 
-  void _selectDate(DateTime date) {
+  void _selectDate(DateTime dt) {
     setState(() {
-      _targetDate = DateTime(date.year, date.month, date.day);
+      _targetDate = DateTime(dt.year, dt.month, dt.day);
       _packOverrides.clear();
       _bandejaOverrides.clear();
     });
   }
 
-  Future<void> _pickDate() async {
-    final now = DateTime.now();
+  Future<void> _pickCustomDate() async {
     final picked = await showDatePicker(
       context: context,
       initialDate: _targetDate,
-      firstDate: now,
-      lastDate: now.add(const Duration(days: 365)),
+      firstDate: DateTime.now(),
+      lastDate: DateTime.now().add(const Duration(days: 90)),
       locale: const Locale('pt', 'BR'),
     );
     if (picked != null) _selectDate(picked);
@@ -62,92 +65,16 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
     if (picked != null) setState(() => _shiftStart = picked);
   }
 
-  Future<void> _showHolidaysDialog() async {
-    final upcoming = SpHolidaysCalendar.upcomingFrom(DateTime.now(), count: 14);
-    final brFmt = DateFormat('dd/MM/yyyy');
-
-    await showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Calendário SP — Feriados & Eventos Nacionais'),
-        content: SizedBox(
-          width: 540,
-          height: 440,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Feriados oficiais (Brasil, Estado de SP e Cidade de São Paulo) e eventos/cerimônias nacionais (ex: Carnaval) isolados do padrão de dias úteis comuns:',
-                style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: ListView.separated(
-                  itemCount: upcoming.length,
-                  separatorBuilder: (context, index) => const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final ev = upcoming[index];
-                    final isOfficial = ev.isOfficialHoliday;
-                    final color = isOfficial ? AppColors.diaRed : AppColors.warning;
-                    final bg = isOfficial ? AppColors.diaRedSoft : AppColors.warningSoft;
-
-                    return ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: Container(
-                        width: 92,
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: bg,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: color),
-                        ),
-                        child: Text(
-                          brFmt.format(ev.date),
-                          style: TextStyle(
-                            fontFamily: 'Consolas',
-                            fontWeight: FontWeight.w800,
-                            fontSize: 12,
-                            color: color,
-                          ),
-                        ),
-                      ),
-                      title: Text(ev.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                      subtitle: Text(
-                        '${kWeekdayFullNames[ev.date.weekday - 1]} • ${ev.typeLabel} — ${ev.trafficNote}',
-                        style: const TextStyle(fontSize: 11.5),
-                      ),
-                      trailing: TextButton(
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          _selectDate(ev.date);
-                        },
-                        child: const Text('Planejar'),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fechar')),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _exportPdf(PlannerDayResult dayResult, ShiftSchedulePlan plan) async {
+  Future<void> _exportPdf(ShiftSchedulePlan plan, PlannerPlanSnapshot snap) async {
     setState(() => _exportingPdf = true);
     try {
       final path = await ref.read(plannerServiceProvider).exportShiftSheetPdf(
-            targetDate: dayResult.targetDate,
-            specialDay: dayResult.specialDay,
+            targetDate: _targetDate,
             startHour: _shiftStart.hour,
             startMinute: _shiftStart.minute,
             plan: plan,
+            weatherNote: snap.weatherNote,
+            holidayName: snap.specialDay?.name,
           );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -167,21 +94,22 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
 
   @override
   Widget build(BuildContext context) {
-    final targetIso = formatIsoDate(_targetDate);
-    final resultAsync = ref.watch(bakingSuggestionsProvider(targetIso));
+    final query = PlannerQuery(
+      targetDateIso: formatIsoDate(_targetDate),
+      expectedWeather: _expectedWeather,
+      expectEveningDiscount: _expectEveningDiscount,
+    );
+    final snapAsync = ref.watch(plannerSnapshotProvider(query));
     final service = ref.read(plannerServiceProvider);
-    final shortDateFmt = DateFormat('dd/MM');
-    final today = DateTime.now();
-    final next7Days = List.generate(7, (i) {
-      final d = today.add(Duration(days: i + 1));
-      return DateTime(d.year, d.month, d.day);
-    });
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final upcomingDays = List.generate(7, (i) => today.add(Duration(days: i)));
 
-    return resultAsync.when(
+    return snapAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Center(child: Text('Erro ao calcular sugestões: $e')),
-      data: (dayResult) {
-        final suggestions = dayResult.suggestions;
+      data: (snap) {
+        final suggestions = snap.suggestions;
         final plan = service.buildShiftSchedule(
           suggestions: suggestions,
           packOverrides: _packOverrides,
@@ -196,181 +124,189 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
 
         return Column(
           children: [
-            // Barra Superior: Próximos 7 dias (com indicador de Feriado SP) + Calendário + Início + PDF
+            // Barra Superior: Próximos 7 dias + Clima Previsto + Desconto Noturno + PDF
             Card(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                child: Row(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          for (final d in next7Days) ...[
-                            Builder(
-                              builder: (context) {
-                                final isSelected = formatIsoDate(d) == targetIso;
-                                final sp = SpHolidaysCalendar.getSpecialDay(d);
-                                final shortDay = kWeekdayFullNames[d.weekday - 1].substring(0, 3);
-                                return ChoiceChip(
-                                  avatar: sp != null
-                                      ? Icon(
-                                          Icons.celebration,
-                                          size: 15,
-                                          color: sp.isOfficialHoliday ? AppColors.diaRed : AppColors.warning,
-                                        )
-                                      : null,
-                                  label: Text('$shortDay ${shortDateFmt.format(d)}',
-                                      style: const TextStyle(fontSize: 12)),
-                                  selected: isSelected,
-                                  onSelected: (_) => _selectDate(d),
-                                );
-                              },
+                    Row(
+                      children: [
+                        const Icon(Icons.calendar_month_outlined, size: 18, color: AppColors.diaRed),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                ...upcomingDays.map((d) {
+                                  final selected = formatIsoDate(d) == formatIsoDate(_targetDate);
+                                  final isHol = SpHolidaysCalendar.isSpecialDay(d);
+                                  final lbl =
+                                      '${kWeekdayFullNames[d.weekday - 1].substring(0, 3)} ${DateFormat('dd/MM').format(d)}${isHol ? " ★" : ""}';
+                                  return Padding(
+                                    padding: const EdgeInsets.only(right: 6),
+                                    child: ChoiceChip(
+                                      visualDensity: VisualDensity.compact,
+                                      label: Text(lbl, style: const TextStyle(fontSize: 12)),
+                                      selected: selected,
+                                      onSelected: (_) => _selectDate(d),
+                                    ),
+                                  );
+                                }),
+                                OutlinedButton.icon(
+                                  onPressed: _pickCustomDate,
+                                  icon: const Icon(Icons.date_range, size: 15),
+                                  label: const Text('Outra data'),
+                                ),
+                              ],
                             ),
-                          ],
-                          OutlinedButton.icon(
-                            onPressed: _pickDate,
-                            icon: const Icon(Icons.calendar_month_outlined, size: 16),
-                            label: Text(DateFormat('dd/MM/yyyy').format(_targetDate)),
                           ),
-                          OutlinedButton.icon(
-                            onPressed: _showHolidaysDialog,
-                            icon: const Icon(Icons.celebration_outlined, size: 16, color: AppColors.diaRed),
-                            label: const Text('Feriados SP'),
+                        ),
+                        const SizedBox(width: 10),
+                        OutlinedButton.icon(
+                          onPressed: _pickStartTime,
+                          icon: const Icon(Icons.access_time, size: 16),
+                          label: Text('Início: $startClock'),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.icon(
+                          onPressed: _exportingPdf ? null : () => _exportPdf(plan, snap),
+                          icon: _exportingPdf
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                )
+                              : const Icon(Icons.picture_as_pdf_outlined, size: 17),
+                          label: const Text('Cronograma PDF'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    // Contexto previsto para o turno (Clima + Desconto Noturno)
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        const Text('Clima previsto:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                        for (final w in [kWeatherNormal, kWeatherChuva, kWeatherTempestade])
+                          ChoiceChip(
+                            visualDensity: VisualDensity.compact,
+                            label: Text(kWeatherLabels[w]!, style: const TextStyle(fontSize: 12)),
+                            selected: _expectedWeather == w,
+                            onSelected: (_) => setState(() {
+                              _expectedWeather = w;
+                              _packOverrides.clear();
+                              _bandejaOverrides.clear();
+                            }),
                           ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton.icon(
-                      onPressed: _pickStartTime,
-                      icon: const Icon(Icons.access_time, size: 17),
-                      label: Text('Início: $startClock'),
-                    ),
-                    const SizedBox(width: 8),
-                    if (_packOverrides.isNotEmpty || _bandejaOverrides.isNotEmpty) ...[
-                      TextButton(
-                        onPressed: () => setState(() {
-                          _packOverrides.clear();
-                          _bandejaOverrides.clear();
-                        }),
-                        child: const Text('Restaurar'),
-                      ),
-                      const SizedBox(width: 4),
-                    ],
-                    FilledButton.icon(
-                      onPressed: _exportingPdf ? null : () => _exportPdf(dayResult, plan),
-                      icon: _exportingPdf
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                            )
-                          : const Icon(Icons.picture_as_pdf_outlined, size: 18),
-                      label: const Text('Cronograma PDF'),
+                        const SizedBox(width: 4),
+                        FilterChip(
+                          visualDensity: VisualDensity.compact,
+                          avatar: Icon(
+                            _expectEveningDiscount ? Icons.nightlight_round : Icons.nightlight_outlined,
+                            size: 16,
+                            color: _expectEveningDiscount ? AppColors.warning : AppColors.textSecondary,
+                          ),
+                          label: Text(
+                            _expectEveningDiscount ? 'Desconto Noturno: Sim' : 'Desconto Noturno: Não',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                          selected: _expectEveningDiscount,
+                          selectedColor: AppColors.warningSoft,
+                          onSelected: (v) => setState(() {
+                            _expectEveningDiscount = v;
+                            _packOverrides.clear();
+                            _bandejaOverrides.clear();
+                          }),
+                        ),
+                        AppStatusBadge(
+                          label: snap.weatherNote,
+                          color: AppColors.info,
+                          backgroundColor: AppColors.infoSoft,
+                        ),
+                        if (_packOverrides.isNotEmpty || _bandejaOverrides.isNotEmpty)
+                          TextButton(
+                            onPressed: () => setState(() {
+                              _packOverrides.clear();
+                              _bandejaOverrides.clear();
+                            }),
+                            child: const Text('Restaurar Sugestão'),
+                          ),
+                      ],
                     ),
                   ],
                 ),
               ),
             ),
+            const SizedBox(height: 10),
 
-            // Banner de Feriado / Evento Nacional de São Paulo (se a data selecionada for especial)
-            if (dayResult.specialDay != null) ...[
-              const SizedBox(height: 8),
+            // Banner de Feriado/Evento SP ou Barra de Aprendizagem (Regra de 1 Semana)
+            if (snap.specialDay != null)
               Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: dayResult.specialDay!.isOfficialHoliday ? AppColors.diaRedSoft : AppColors.warningSoft,
+                  color: AppColors.warningSoft,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: dayResult.specialDay!.isOfficialHoliday ? AppColors.diaRed : AppColors.warning,
-                  ),
+                  border: Border.all(color: AppColors.warning),
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.celebration,
-                      size: 19,
-                      color: dayResult.specialDay!.isOfficialHoliday ? AppColors.diaRed : AppColors.warning,
-                    ),
+                    const Icon(Icons.celebration_outlined, size: 19, color: AppColors.warning),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        '${dayResult.specialDay!.typeLabel}: ${dayResult.specialDay!.name} — ${dayResult.specialDay!.trafficNote}',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: dayResult.specialDay!.isOfficialHoliday ? AppColors.diaRed : AppColors.warning,
-                        ),
+                        '${snap.specialDay!.typeLabel}: ${snap.specialDay!.name} — ${snap.specialDay!.trafficNote}',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.warning),
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
-
-            // Banner da Regra de 1 Semana Completa / Aprendizado Progressivo
-            const SizedBox(height: 8),
-            if (!dayResult.isFirstWeekComplete)
+            if (!snap.isLearningComplete)
               Container(
-                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
                   color: AppColors.infoSoft,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.info),
+                  border: Border.all(color: AppColors.info.withValues(alpha: 0.4)),
                 ),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.hourglass_top_outlined, size: 19, color: AppColors.info),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Coletando 1ª semana completa de dados (${dayResult.daysElapsedSinceStart}/7 dias concluídos)',
-                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.info),
+                    Row(
+                      children: [
+                        const Icon(Icons.school_outlined, size: 18, color: AppColors.info),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Período de Aprendizagem EWMA: ${snap.completedOperationalDays}/7 dias concluídos. '
+                            'As sugestões automáticas ativam após completar 1 semana — você já pode montar o turno manualmente com + / −.',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.info),
                           ),
-                          const Text(
-                            'As sugestões automáticas serão ativadas assim que a primeira semana completar, ficando mais precisas a cada nova semana. Você ainda pode montar o turno manualmente usando "+".',
-                            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              )
-            else
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                decoration: BoxDecoration(
-                  color: AppColors.successSoft,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.success),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.auto_graph_outlined, size: 18, color: AppColors.success),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Aprendizado semanal ativo • ${kWeekdayFullNames[_targetDate.weekday - 1]} (${DateFormat('dd/MM/yyyy').format(_targetDate)}) • '
-                        'Base histórica: ${dayResult.maxWeeksForTargetDay} semana(s) completa(s) com maior peso nas semanas recentes.',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.success),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: (snap.completedOperationalDays / 7.0).clamp(0.0, 1.0),
+                        minHeight: 6,
+                        backgroundColor: AppColors.surface,
+                        color: AppColors.info,
                       ),
                     ),
                   ],
                 ),
               ),
-            const SizedBox(height: 10),
 
-            // Abas: Sugestão de Fornada | Ordem de Fornada (Cronograma do Turno)
+            // Abas: Sugestão EWMA | Ordem de Fornada
             Container(
               decoration: BoxDecoration(
                 color: AppColors.surface,
@@ -384,11 +320,11 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
                 indicatorColor: AppColors.diaRed,
                 tabs: [
                   Tab(
-                    icon: const Icon(Icons.auto_awesome_outlined),
-                    text: 'Sugestão de Fornada ($totalPlannedPacks pct)',
+                    icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                    text: 'Sugestão EWMA ($totalPlannedPacks pct)',
                   ),
                   Tab(
-                    icon: const Icon(Icons.schedule_outlined),
+                    icon: const Icon(Icons.schedule_outlined, size: 18),
                     text: 'Ordem de Fornada (${plan.ovenBatches.length} fornadas • 180°C → 145°C → 130°C)',
                   ),
                 ],
@@ -421,7 +357,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
         Row(
           children: [
             Text(
-              'Alvo: ${kWeekdayFullNames[_targetDate.weekday - 1]} (${DateFormat('dd/MM/yyyy').format(_targetDate)}) — ajuste com + / −',
+              'Padrão EWMA de ${kWeekdayFullNames[_targetDate.weekday - 1]} (${DateFormat('dd/MM').format(_targetDate)}) • Feriados, tempestades, anomalias e promos isolados',
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const Spacer(),
@@ -435,16 +371,14 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
         const SizedBox(height: 10),
         Expanded(
           child: visible.isEmpty
-              ? const Center(
-                  child: Text(
-                    'Nenhum item selecionado para assar.\nDesmarque o filtro ou clique em "+" nos produtos desejados.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: AppColors.textSecondary),
-                  ),
+              ? const AppEmptyState(
+                  icon: Icons.auto_awesome_outlined,
+                  title: 'Nenhum item selecionado para assar',
+                  subtitle: 'Desmarque o filtro ou clique em "+" nos produtos desejados.',
                 )
               : ListView.separated(
                   itemCount: visible.length,
-                  separatorBuilder: (context, index) => const SizedBox(height: 6),
+                  separatorBuilder: (_, _) => const SizedBox(height: 6),
                   itemBuilder: (context, index) {
                     final s = visible[index];
                     final plannedPacks = _packOverrides[s.product.id] ?? s.suggestedPacks;
@@ -499,8 +433,8 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
                                     runSpacing: 4,
                                     children: [
                                       Text(
-                                        s.sampleWeeks > 0
-                                            ? 'Média pond.: ${s.avgVenda.toStringAsFixed(1).replaceAll('.', ',')} venda • ${s.avgLossPct.toStringAsFixed(0)}% perda • ${s.adjustmentNote}'
+                                        s.sampleDays > 0
+                                            ? 'Venda EWMA: ${s.avgVenda.toStringAsFixed(1).replaceAll('.', ',')} • ${s.avgLossPct.toStringAsFixed(0)}% perda • ${s.adjustmentNote}'
                                             : '${s.adjustmentNote} • ${s.profile.usesOven ? "${s.profile.tempC}°C" : "Sem forno"}',
                                         style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                                       ),
@@ -598,33 +532,12 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
     final startClock = service.formatClock(_shiftStart.hour, _shiftStart.minute, 0);
 
     if (plan.ovenBatches.isEmpty && plan.thawOnlyItems.isEmpty) {
-      return Center(
-        child: Card(
-          child: Padding(
-            padding: const EdgeInsets.all(28),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.schedule_outlined, size: 42, color: AppColors.textSecondary),
-                const SizedBox(height: 10),
-                const Text(
-                  'Nenhum produto selecionado na aba "Sugestão de Fornada".',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Adicione quantidades (+) para montar automaticamente a sequência 180°C → 145°C → 130°C.',
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                ),
-                const SizedBox(height: 14),
-                FilledButton(
-                  onPressed: () => _tabController.animateTo(0),
-                  child: const Text('Ir para Sugestão de Fornada'),
-                ),
-              ],
-            ),
-          ),
-        ),
+      return AppEmptyState(
+        icon: Icons.schedule_outlined,
+        title: 'Nenhum produto selecionado na aba "Sugestão EWMA"',
+        subtitle: 'Adicione quantidades (+) para montar automaticamente a sequência 180°C → 145°C → 130°C.',
+        actionLabel: 'Ir para Sugestão EWMA',
+        onAction: () => _tabController.animateTo(0),
       );
     }
 
@@ -662,7 +575,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
 
           final (Color tempColor, Color tempBg) = switch (batch.tempC) {
             180 => (AppColors.diaRed, AppColors.diaRedSoft),
-            145 => (AppColors.warning, AppColors.warningSoft),
+            145 || 150 => (AppColors.warning, AppColors.warningSoft),
             _ => (AppColors.info, AppColors.infoSoft),
           };
 
@@ -675,17 +588,12 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
                 children: [
                   Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: tempBg,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: tempColor),
-                        ),
-                        child: Text(
-                          'Fornada #${batch.orderNumber} • ${batch.tempC}°C • ${batch.steamCount > 0 ? "${batch.steamCount} Vapor(es)" : "Sem Vapor"}',
-                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: tempColor),
-                        ),
+                      AppStatusBadge(
+                        label:
+                            'Fornada #${batch.orderNumber} • ${batch.tempC}°C • ${batch.steamCount > 0 ? "${batch.steamCount} Vapor(es)" : "Sem Vapor"}',
+                        color: tempColor,
+                        backgroundColor: tempBg,
+                        fontSize: 12,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -695,17 +603,10 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: AppColors.background,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Text(
-                          '${batch.bandejasUsed}/4 bandejas',
-                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
-                        ),
+                      AppStatusBadge(
+                        label: '${batch.bandejasUsed}/4 bandejas',
+                        color: AppColors.textPrimary,
+                        backgroundColor: AppColors.background,
                       ),
                     ],
                   ),
@@ -715,58 +616,44 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
                     runSpacing: 6,
                     children: [
                       if (thawAt != null)
-                        _timePill(
-                          Icons.ac_unit_outlined,
-                          'Descongelar às $thawAt (${batch.thawMinutes} min)',
-                          AppColors.info,
-                        ),
-                      _timePill(
-                        Icons.local_fire_department_outlined,
-                        'Forno: $bakeStart – $bakeEnd (${batch.bakeMinutes} min)',
-                        AppColors.diaRed,
-                      ),
-                      _timePill(
-                        Icons.air_outlined,
-                        'Descanso: ${batch.coolingMinutes} min (+5m) + Emb.: ${batch.packMinutes} min',
-                        AppColors.textSecondary,
-                      ),
-                      _timePill(
-                        Icons.storefront_outlined,
-                        'Vitrine às $readyAt',
-                        AppColors.success,
-                      ),
+                        _timePill(Icons.ac_unit_outlined, 'Descongelar às $thawAt (${batch.thawMinutes} min)', AppColors.info),
+                      _timePill(Icons.local_fire_department_outlined, 'Forno: $bakeStart – $bakeEnd (${batch.bakeMinutes} min)', AppColors.diaRed),
+                      _timePill(Icons.air_outlined, 'Descanso: ${batch.coolingMinutes} min (+5m) + Emb.: ${batch.packMinutes} min', AppColors.textSecondary),
+                      _timePill(Icons.storefront_outlined, 'Vitrine às $readyAt', AppColors.success),
                     ],
                   ),
-                  const Divider(height: 16),
-                  ...batch.items.map(
-                    (item) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Row(
-                        children: [
-                          Text(
-                            item.product.scaleCode,
-                            style: const TextStyle(
-                              fontFamily: 'Consolas',
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12,
-                              color: AppColors.textSecondary,
+                  if (batch.items.isNotEmpty) ...[
+                    const Divider(height: 16),
+                    ...batch.items.map(
+                      (item) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Row(
+                          children: [
+                            Text(
+                              item.product.scaleCode,
+                              style: const TextStyle(
+                                fontFamily: 'Consolas',
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '${item.product.name} (${item.product.brand})',
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '${item.product.name} (${item.product.brand})',
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                              ),
                             ),
-                          ),
-                          Text(
-                            '${item.packs} pct${item.product.category == "Pães Franceses" ? " • ${item.bandejas} band." : ""}',
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                          ),
-                        ],
+                            Text(
+                              '${item.packs} pct${item.product.category == "Pães Franceses" ? " • ${item.bandejas} band." : ""}',
+                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

@@ -14,9 +14,7 @@ import 'dashboard/dashboard_screen.dart';
 import 'industrial/industrial_breads_screen.dart';
 import 'inventory/inventory_screen.dart';
 import 'planner/planner_screen.dart';
-import 'production/fornada_screen.dart';
-import 'production/perda_screen.dart';
-import 'production/venda_screen.dart';
+import 'production/padaria_fp_screen.dart';
 import 'scanner/label_scanner_screen.dart';
 import 'settings/settings_screen.dart';
 
@@ -38,23 +36,25 @@ class WindowsShell extends ConsumerStatefulWidget {
 
 class _WindowsShellState extends ConsumerState<WindowsShell> {
   int _selectedIndex = 0;
+  int _fpSubTab = 0;
+  int _fpSwitchTick = 0;
+  int _invSubTab = 0;
+  int _invSwitchTick = 0;
   bool _sidebarCollapsed = false;
   bool _isReloading = false;
   bool _isSyncingDrive = false;
   DateTime? _lastSyncAt;
 
   static const List<_NavItem> _navItems = [
-    // Grupo 1: Operação
+    // Grupo 1: Operação (idêntico ao Android!)
     _NavItem('Painel', Icons.dashboard_outlined, 'Resumo operacional da Loja 511', 'OPERAÇÃO'),
-    _NavItem('Fornada', Icons.local_fire_department_outlined, 'Registro de assamento (sessões 2h • limite 4 bandejas)', 'OPERAÇÃO'),
-    _NavItem('Perda', Icons.delete_outline, 'Descarte vinculado à fornada original e rastreio CD', 'OPERAÇÃO'),
-    _NavItem('Venda', Icons.point_of_sale_outlined, 'Cálculo automático: Fornada − Perda', 'OPERAÇÃO'),
+    _NavItem('Padaria Fp', Icons.local_fire_department_outlined, 'Fornada, Perda e Venda (produção própria)', 'OPERAÇÃO'),
+    _NavItem('Pães Industriais', Icons.bakery_dining_outlined, 'Prateleira (DV), Perda Ind. e Catálogo por Marca', 'OPERAÇÃO'),
+    _NavItem('Inventário', Icons.inventory_2_outlined, '3 Freezers, Consumíveis e Conferência Semanal', 'OPERAÇÃO'),
 
-    // Grupo 2: Estoque & Rotina
-    _NavItem('Inventário', Icons.inventory_2_outlined, '3 Freezers, Abertos/Fechados e Catálogo Mestre', 'ESTOQUE & ROTINA'),
-    _NavItem('Pães Industriais', Icons.bakery_dining_outlined, 'Controle de prateleira e Data de Validade (DV)', 'ESTOQUE & ROTINA'),
-    _NavItem('Limpeza', Icons.cleaning_services_outlined, 'POP-14 Loja 511 e auditoria PDF', 'ESTOQUE & ROTINA'),
-    _NavItem('Alertas', Icons.notifications_active_outlined, 'Estoque crítico, pedidos e lavagem semanal de óleo', 'ESTOQUE & ROTINA'),
+    // Grupo 2: Rotina & Alertas
+    _NavItem('Limpeza', Icons.cleaning_services_outlined, 'POP-14 Loja 511 e auditoria PDF', 'ROTINA & ALERTAS'),
+    _NavItem('Alertas', Icons.notifications_active_outlined, 'Estoque crítico, pedidos e validades', 'ROTINA & ALERTAS'),
 
     // Grupo 3: Análise & Sistema
     _NavItem('Análises', Icons.bar_chart_outlined, 'Gráficos fl_chart: Padrão Venda × Perda e Burn-Rate', 'ANÁLISE & SISTEMA'),
@@ -133,12 +133,28 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
     setState(() => _selectedIndex = index);
   }
 
+  void _openPadariaFpTab(int subTab) {
+    setState(() {
+      _selectedIndex = 1;
+      _fpSubTab = subTab;
+      _fpSwitchTick++;
+    });
+  }
+
+  void _openInventoryTab(int subTab) {
+    setState(() {
+      _selectedIndex = 3;
+      _invSubTab = subTab;
+      _invSwitchTick++;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final bootstrapAsync = ref.watch(appBootstrapProvider);
     final liveAlertsCount = ref.watch(liveAlertsProvider).valueOrNull?.length ?? 0;
     final currentNav = _navItems[_selectedIndex];
-    final showFileTools = _selectedIndex == 4 || _selectedIndex == 11; // Inventário ou Configurações
+    final showFileTools = _selectedIndex == 3 || _selectedIndex == 9; // Inventário ou Configurações
     final syncLabel = _lastSyncAt != null
         ? 'Drive ${DateFormat('HH:mm').format(_lastSyncAt!)}'
         : 'Sincronizar Drive';
@@ -236,7 +252,7 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
                       itemBuilder: (context, index) {
                         final item = _navItems[index];
                         final selected = index == _selectedIndex;
-                        final showBadge = index == 7 && liveAlertsCount > 0;
+                        final showBadge = index == 5 && liveAlertsCount > 0;
                         final isNewGroup = index == 0 || _navItems[index - 1].group != item.group;
 
                         return Column(
@@ -353,7 +369,6 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
             Expanded(
               child: Column(
                 children: [
-                  // Barra Superior Limpa (Sync Pill + Ferramentas contextuais)
                   Container(
                     height: 64,
                     padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -397,7 +412,6 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
                           ),
                           const SizedBox(width: 8),
                         ],
-                        // Pill discreta de Sincronização 1-Clique Google Drive
                         Tooltip(
                           message: 'Sincronizar banco SQLite com Google Drive (padaria_511_data/)',
                           child: InkWell(
@@ -455,17 +469,23 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
                         0 => DashboardScreen(
                             itemFilePath: itemFilePath,
                             onNavigate: _navigateTo,
+                            onOpenPadariaFpTab: _openPadariaFpTab,
+                            onOpenInventoryTab: _openInventoryTab,
                           ),
-                        1 => const FornadaScreen(),
-                        2 => const PerdaScreen(),
-                        3 => const VendaScreen(),
-                        4 => const InventoryScreen(),
-                        5 => const IndustrialBreadsScreen(),
-                        6 => const CleaningScreen(),
-                        7 => AlertsScreen(onNavigate: _navigateTo),
-                        8 => const AnalyticsScreen(),
-                        9 => const PlannerScreen(),
-                        10 => const LabelScannerScreen(),
+                        1 => PadariaFpScreen(
+                            initialSubTab: _fpSubTab,
+                            switchTick: _fpSwitchTick,
+                          ),
+                        2 => const IndustrialBreadsScreen(),
+                        3 => InventoryScreen(
+                            initialTab: _invSubTab,
+                            switchTick: _invSwitchTick,
+                          ),
+                        4 => const CleaningScreen(),
+                        5 => AlertsScreen(onNavigate: (_) => _navigateTo(4)),
+                        6 => const AnalyticsScreen(),
+                        7 => const PlannerScreen(),
+                        8 => const LabelScannerScreen(),
                         _ => SettingsScreen(itemFilePath: itemFilePath),
                       },
                     ),

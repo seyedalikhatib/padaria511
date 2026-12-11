@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../data/database/app_database.dart';
 import '../../data/database/database_provider.dart';
 import '../../data/files/item_file_manager.dart';
+import 'industrial_bread_service.dart';
 import 'inventory_service.dart';
 
 const _uuid = Uuid();
@@ -23,7 +24,10 @@ const List<String> kPerdaCauses = [
   'Outro',
 ];
 
-// 4-way Promoção / Desconto na Fornada
+const List<int> kPaoFrancesPackOptions = [3, 2];
+
+bool isPaoFrancesProduct(Product? product) => product?.category == 'Pães Franceses';
+
 const String kPromoNormal = 'normal';
 const String kPromoDescontoLoja = 'desconto_loja';
 const String kPromoEmpresa = 'promocao_empresa';
@@ -36,7 +40,6 @@ const Map<String, String> kPromoLabels = {
   kPromoDescontoTarde: 'Desconto Tarde',
 };
 
-// Turno da Fornada (Manhã vs Tarde/Noite 12h+)
 const String kShiftManha = 'manha';
 const String kShiftTardeNoite = 'tarde_noite';
 
@@ -44,6 +47,16 @@ const Map<String, String> kShiftLabels = {
   kShiftManha: 'Manhã',
   kShiftTardeNoite: 'Tarde/Noite (12h+)',
 };
+
+const List<String> kWeekdayPluralLabels = [
+  'segundas',
+  'terças',
+  'quartas',
+  'quintas',
+  'sextas',
+  'sábados',
+  'domingos',
+];
 
 String defaultShiftTagForDate(String entryDateIso) {
   final now = DateTime.now();
@@ -67,6 +80,10 @@ class VendaItemSummary {
   final int fornadaBandejas;
   final int perdaPacks;
   final int vendaPacks;
+  final int fornadaUnits;
+  final int perdaUnits;
+  final int vendaUnits;
+  final bool hasCustomPackSize;
   final double lossPercent;
   final bool awaitingPerda;
 
@@ -76,8 +93,51 @@ class VendaItemSummary {
     required this.fornadaBandejas,
     required this.perdaPacks,
     required this.vendaPacks,
+    required this.fornadaUnits,
+    required this.perdaUnits,
+    required this.vendaUnits,
+    required this.hasCustomPackSize,
     required this.lossPercent,
     required this.awaitingPerda,
+  });
+}
+
+/// Resumo de um dia para o card "Últimas 2 Vendas & Perdas" do Painel
+class RecentDayRecap {
+  final String dateIso;
+  final int fornadaPacks;
+  final int perdaPacks;
+  final int vendaPacks;
+  final double lossPercent;
+
+  const RecentDayRecap({
+    required this.dateIso,
+    required this.fornadaPacks,
+    required this.perdaPacks,
+    required this.vendaPacks,
+    required this.lossPercent,
+  });
+}
+
+/// Registro individual recente de Perda para o card do Painel
+class RecentPerdaRecord {
+  final PerdaEntry entry;
+  final Product? product;
+
+  const RecentPerdaRecord({
+    required this.entry,
+    required this.product,
+  });
+}
+
+/// Snapshot consolidado para o card "Últimas 2 Vendas & Perdas" do Painel
+class PainelLatestProduction {
+  final List<RecentDayRecap> latestTwoVendas;
+  final List<RecentPerdaRecord> latestTwoPerdas;
+
+  const PainelLatestProduction({
+    required this.latestTwoVendas,
+    required this.latestTwoPerdas,
   });
 }
 
@@ -98,13 +158,93 @@ class EligiblePerdaBatch {
   int get remainingPacks => (fornadaPacks - alreadyLostPacks).clamp(0, 99999);
 }
 
+/// Histórico de venda/perda para o Aviso Silencioso de Dia da Semana na Fornada
+typedef WeekdayGuardrailKey = ({String productId, int weekday});
+
+class WeekdayGuardrailStat {
+  final int weekday;
+  final String weekdayPlural;
+  final int sampleDays;
+  final double avgFornada;
+  final double avgVenda;
+  final double avgPerda;
+
+  const WeekdayGuardrailStat({
+    required this.weekday,
+    required this.weekdayPlural,
+    required this.sampleDays,
+    required this.avgFornada,
+    required this.avgVenda,
+    required this.avgPerda,
+  });
+}
+
+/// Acompanhamento da Meta Mensal (≤ 15% Perda Padaria Fp + Perda Ind. do mês)
+class MonthGoalSnapshot {
+  final String monthLabel;
+  final int fornadaPacks;
+  final int perdaPacks;
+  final int vendaPacks;
+  final double lossPercent;
+  final double targetPercent;
+  final int industrialPerdaUnits;
+  final int industrialPerdaCount;
+
+  const MonthGoalSnapshot({
+    required this.monthLabel,
+    required this.fornadaPacks,
+    required this.perdaPacks,
+    required this.vendaPacks,
+    required this.lossPercent,
+    required this.targetPercent,
+    required this.industrialPerdaUnits,
+    required this.industrialPerdaCount,
+  });
+}
+
+/// Ponto diário para o gráfico de 2 variáveis (Venda × Perda) no Painel Windows
+class DailyTrendPoint {
+  final String dateIso;
+  final int fornadaPacks;
+  final int perdaPacks;
+  final int vendaPacks;
+  final double lossPercent;
+
+  const DailyTrendPoint({
+    required this.dateIso,
+    required this.fornadaPacks,
+    required this.perdaPacks,
+    required this.vendaPacks,
+    required this.lossPercent,
+  });
+}
+
+/// Curva ABC — Flag automática para SKUs com > 25% de perda nos últimos 14 dias
+class HighLossSkuFlag {
+  final Product product;
+  final int fornadaPacks;
+  final int perdaPacks;
+  final double lossPercent;
+  final String recommendation;
+
+  const HighLossSkuFlag({
+    required this.product,
+    required this.fornadaPacks,
+    required this.perdaPacks,
+    required this.lossPercent,
+    required this.recommendation,
+  });
+}
+
+typedef HighLossSkuMap = Map<String, HighLossSkuFlag>;
+typedef VendaSummaryList = List<VendaItemSummary>;
+
 final productionServiceProvider = Provider<ProductionService>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final fileManager = ref.watch(itemFileManagerProvider);
   return ProductionService(db, fileManager);
 });
 
-/// Sessões de assamento de uma data (YYYY-MM-DD)
 final sessionsByDateProvider = StreamProvider.family<List<BakingSession>, String>((ref, dateIso) {
   final db = ref.watch(appDatabaseProvider);
   final query = db.select(db.bakingSessions)
@@ -113,7 +253,6 @@ final sessionsByDateProvider = StreamProvider.family<List<BakingSession>, String
   return query.watch();
 });
 
-/// Entradas de Fornada de uma data (YYYY-MM-DD)
 final fornadaByDateProvider = StreamProvider.family<List<FornadaEntry>, String>((ref, dateIso) {
   final db = ref.watch(appDatabaseProvider);
   final query = db.select(db.fornadaEntries)
@@ -122,19 +261,16 @@ final fornadaByDateProvider = StreamProvider.family<List<FornadaEntry>, String>(
   return query.watch();
 });
 
-/// Todas as entradas de Fornada (usado para Perda recente, Venda e Análises)
 final allFornadaStreamProvider = StreamProvider<List<FornadaEntry>>((ref) {
   final db = ref.watch(appDatabaseProvider);
   return db.select(db.fornadaEntries).watch();
 });
 
-/// Todas as entradas de Perda
 final allPerdaStreamProvider = StreamProvider<List<PerdaEntry>>((ref) {
   final db = ref.watch(appDatabaseProvider);
   return db.select(db.perdaEntries).watch();
 });
 
-/// Perdas registradas em uma data específica (loggedDate)
 final perdaByLoggedDateProvider = StreamProvider.family<List<PerdaEntry>, String>((ref, dateIso) {
   final db = ref.watch(appDatabaseProvider);
   final query = db.select(db.perdaEntries)
@@ -143,8 +279,248 @@ final perdaByLoggedDateProvider = StreamProvider.family<List<PerdaEntry>, String
   return query.watch();
 });
 
+/// Média das últimas 4 ocorrências do mesmo dia da semana para um produto (Aviso Silencioso na Fornada)
+final productWeekdayGuardrailProvider =
+    Provider.family<WeekdayGuardrailStat, WeekdayGuardrailKey>((ref, key) {
+  final allFornadas = ref.watch(allFornadaStreamProvider).valueOrNull ?? [];
+  final allPerdas = ref.watch(allPerdaStreamProvider).valueOrNull ?? [];
+
+  final now = DateTime.now();
+  final todayIso = formatIsoDate(now);
+
+  final bakedByDate = <String, int>{};
+  for (final f in allFornadas) {
+    if (f.productId != key.productId) continue;
+    if (f.entryDate == todayIso) continue; // Exclui o dia em andamento
+    if (parseIsoDate(f.entryDate).weekday != key.weekday) continue;
+    bakedByDate[f.entryDate] = (bakedByDate[f.entryDate] ?? 0) + f.retailPacksQty;
+  }
+
+  final lostByDate = <String, int>{};
+  for (final p in allPerdas) {
+    if (p.productId != key.productId) continue;
+    if (parseIsoDate(p.originDate).weekday != key.weekday) continue;
+    lostByDate[p.originDate] = (lostByDate[p.originDate] ?? 0) + p.retailPacksQty;
+  }
+
+  final dates = bakedByDate.keys.toList()..sort((a, b) => b.compareTo(a));
+  final recent = dates.take(4).toList();
+  final label = kWeekdayPluralLabels[(key.weekday - 1).clamp(0, 6)];
+
+  if (recent.isEmpty) {
+    return WeekdayGuardrailStat(
+      weekday: key.weekday,
+      weekdayPlural: label,
+      sampleDays: 0,
+      avgFornada: 0,
+      avgVenda: 0,
+      avgPerda: 0,
+    );
+  }
+
+  int sumBaked = 0;
+  int sumLost = 0;
+  int sumSold = 0;
+  for (final d in recent) {
+    final b = bakedByDate[d] ?? 0;
+    final l = lostByDate[d] ?? 0;
+    sumBaked += b;
+    sumLost += l;
+    sumSold += (b - l).clamp(0, 999999);
+  }
+
+  return WeekdayGuardrailStat(
+    weekday: key.weekday,
+    weekdayPlural: label,
+    sampleDays: recent.length,
+    avgFornada: sumBaked / recent.length,
+    avgVenda: sumSold / recent.length,
+    avgPerda: sumLost / recent.length,
+  );
+});
+
+/// Acumulado do mês corrente para a barra de Meta ≤ 15% (Padaria Fp + Perda Ind.)
+final monthToDateLossGoalProvider = Provider<MonthGoalSnapshot>((ref) {
+  final allFornadas = ref.watch(allFornadaStreamProvider).valueOrNull ?? [];
+  final allPerdas = ref.watch(allPerdaStreamProvider).valueOrNull ?? [];
+  final allIndPerdas = ref.watch(industrialPerdaStreamProvider).valueOrNull ?? [];
+
+  final now = DateTime.now();
+  final monthPrefix = DateFormat('yyyy-MM').format(now);
+  final monthLabel = DateFormat('MMM/yyyy', 'pt_BR').format(now);
+
+  final mFornada = allFornadas
+      .where((f) => f.entryDate.startsWith(monthPrefix))
+      .fold<int>(0, (s, e) => s + e.retailPacksQty);
+  final mPerda = allPerdas
+      .where((p) => p.originDate.startsWith(monthPrefix))
+      .fold<int>(0, (s, e) => s + e.retailPacksQty);
+  final mVenda = (mFornada - mPerda).clamp(0, 999999);
+  final lossPct = mFornada > 0 ? (mPerda / mFornada) * 100.0 : 0.0;
+
+  final mInd = allIndPerdas.where((e) => e.loggedDate.startsWith(monthPrefix)).toList();
+  final indUnits = mInd.fold<int>(0, (s, e) => s + e.quantity);
+
+  return MonthGoalSnapshot(
+    monthLabel: monthLabel,
+    fornadaPacks: mFornada,
+    perdaPacks: mPerda,
+    vendaPacks: mVenda,
+    lossPercent: lossPct,
+    targetPercent: 15.0,
+    industrialPerdaUnits: indUnits,
+    industrialPerdaCount: mInd.length,
+  );
+});
+
+/// Série diária cronológica de Venda × Perda para os últimos [days] dias (Gráfico do Painel Windows)
+final dailyVendaPerdaTrendProvider = Provider.family<List<DailyTrendPoint>, int>((ref, days) {
+  final allFornadas = ref.watch(allFornadaStreamProvider).valueOrNull ?? [];
+  final allPerdas = ref.watch(allPerdaStreamProvider).valueOrNull ?? [];
+
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final start = today.subtract(Duration(days: days - 1));
+
+  final bakedByDay = <String, int>{};
+  for (final f in allFornadas) {
+    final dt = parseIsoDate(f.entryDate);
+    if (!dt.isBefore(start) && !dt.isAfter(today)) {
+      bakedByDay[f.entryDate] = (bakedByDay[f.entryDate] ?? 0) + f.retailPacksQty;
+    }
+  }
+
+  final lostByDay = <String, int>{};
+  for (final p in allPerdas) {
+    final dt = parseIsoDate(p.originDate);
+    if (!dt.isBefore(start) && !dt.isAfter(today)) {
+      lostByDay[p.originDate] = (lostByDay[p.originDate] ?? 0) + p.retailPacksQty;
+    }
+  }
+
+  final points = <DailyTrendPoint>[];
+  for (int i = 0; i < days; i++) {
+    final dt = start.add(Duration(days: i));
+    final iso = formatIsoDate(dt);
+    final b = bakedByDay[iso] ?? 0;
+    final l = lostByDay[iso] ?? 0;
+    final v = (b - l).clamp(0, 999999);
+    final pct = b > 0 ? (l / b) * 100.0 : 0.0;
+    points.add(
+      DailyTrendPoint(
+        dateIso: iso,
+        fornadaPacks: b,
+        perdaPacks: l,
+        vendaPacks: v,
+        lossPercent: pct,
+      ),
+    );
+  }
+  return points;
+});
+
+/// Curva ABC: identifica automaticamente SKUs com > 25% de perda nos últimos 14 dias
+final highLossSkuFlagsProvider = Provider<HighLossSkuMap>((ref) {
+  final products = ref.watch(productsStreamProvider).valueOrNull ?? [];
+  final allFornadas = ref.watch(allFornadaStreamProvider).valueOrNull ?? [];
+  final allPerdas = ref.watch(allPerdaStreamProvider).valueOrNull ?? [];
+
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final cutoff = today.subtract(const Duration(days: 13));
+  final prodMap = {for (final p in products) p.id: p};
+
+  final bakedByProd = <String, int>{};
+  final lostByProd = <String, int>{};
+
+  for (final f in allFornadas) {
+    if (!parseIsoDate(f.entryDate).isBefore(cutoff)) {
+      bakedByProd[f.productId] = (bakedByProd[f.productId] ?? 0) + f.retailPacksQty;
+    }
+  }
+  for (final p in allPerdas) {
+    if (!parseIsoDate(p.originDate).isBefore(cutoff)) {
+      lostByProd[p.productId] = (lostByProd[p.productId] ?? 0) + p.retailPacksQty;
+    }
+  }
+
+  final flags = <String, HighLossSkuFlag>{};
+  for (final entry in bakedByProd.entries) {
+    final prod = prodMap[entry.key];
+    if (prod == null || !prod.isActive) continue;
+    final baked = entry.value;
+    if (baked < 2) continue;
+    final lost = lostByProd[entry.key] ?? 0;
+    final pct = (lost / baked) * 100.0;
+    if (pct > 25.0) {
+      final rec = isPaoFrancesProduct(prod)
+          ? 'Usar 2 un./emb. em dias fracos ou reduzir bandejas'
+          : 'Reduzir p/ 1 pct ou alternar dias (Qui–Dom)';
+      flags[prod.id] = HighLossSkuFlag(
+        product: prod,
+        fornadaPacks: baked,
+        perdaPacks: lost,
+        lossPercent: pct,
+        recommendation: rec,
+      );
+    }
+  }
+
+  return flags;
+});
+
+/// Provider das últimas 2 Vendas e últimas 2 Perdas registradas para o Painel
+final painelLatestProductionProvider = Provider<PainelLatestProduction>((ref) {
+  final products = ref.watch(productsStreamProvider).valueOrNull ?? [];
+  final allFornadas = ref.watch(allFornadaStreamProvider).valueOrNull ?? [];
+  final allPerdas = ref.watch(allPerdaStreamProvider).valueOrNull ?? [];
+
+  final prodMap = {for (final p in products) p.id: p};
+
+  final fornadaByDate = <String, int>{};
+  for (final f in allFornadas) {
+    fornadaByDate[f.entryDate] = (fornadaByDate[f.entryDate] ?? 0) + f.retailPacksQty;
+  }
+
+  final perdaByOriginDate = <String, int>{};
+  for (final p in allPerdas) {
+    perdaByOriginDate[p.originDate] = (perdaByOriginDate[p.originDate] ?? 0) + p.retailPacksQty;
+  }
+
+  final sortedDates = fornadaByDate.keys.toList()..sort((a, b) => b.compareTo(a));
+  final latestTwoVendas = sortedDates.take(2).map((dateIso) {
+    final baked = fornadaByDate[dateIso] ?? 0;
+    final lost = perdaByOriginDate[dateIso] ?? 0;
+    final sold = (baked - lost).clamp(0, 999999);
+    final lossPct = baked > 0 ? (lost / baked) * 100.0 : 0.0;
+    return RecentDayRecap(
+      dateIso: dateIso,
+      fornadaPacks: baked,
+      perdaPacks: lost,
+      vendaPacks: sold,
+      lossPercent: lossPct,
+    );
+  }).toList();
+
+  final sortedPerdas = [...allPerdas]..sort((a, b) {
+      final dateCmp = b.loggedDate.compareTo(a.loggedDate);
+      if (dateCmp != 0) return dateCmp;
+      return b.updatedAt.compareTo(a.updatedAt);
+    });
+
+  final latestTwoPerdas = sortedPerdas
+      .take(2)
+      .map((entry) => RecentPerdaRecord(entry: entry, product: prodMap[entry.productId]))
+      .toList();
+
+  return PainelLatestProduction(
+    latestTwoVendas: latestTwoVendas,
+    latestTwoPerdas: latestTwoPerdas,
+  );
+});
+
 /// Cálculo reativo de Venda (= Fornada - Perda) para uma data de origem
-final vendaSummaryByDateProvider = Provider.family<AsyncValue<List<VendaItemSummary>>, String>((ref, dateIso) {
+final vendaSummaryByDateProvider = Provider.family<AsyncValue<VendaSummaryList>, String>((ref, dateIso) {
   final productsAsync = ref.watch(productsStreamProvider);
   final fornadasAsync = ref.watch(fornadaByDateProvider(dateIso));
   final perdasAsync = ref.watch(allPerdaStreamProvider);
@@ -162,16 +538,27 @@ final vendaSummaryByDateProvider = Provider.family<AsyncValue<List<VendaItemSumm
 
   final productMap = {for (final p in products) p.id: p};
   final fornadaPacksByProd = <String, int>{};
+  final fornadaUnitsByProd = <String, int>{};
   final fornadaBandejasByProd = <String, int>{};
+  final packSizesUsedByProd = <String, Set<int>>{};
 
   for (final f in fornadas) {
+    final prod = productMap[f.productId];
+    final upp = f.unitsPerPack ?? prod?.unitsPerPack ?? 1;
     fornadaPacksByProd[f.productId] = (fornadaPacksByProd[f.productId] ?? 0) + f.retailPacksQty;
+    fornadaUnitsByProd[f.productId] = (fornadaUnitsByProd[f.productId] ?? 0) + (f.retailPacksQty * upp);
     fornadaBandejasByProd[f.productId] = (fornadaBandejasByProd[f.productId] ?? 0) + f.bandejasQty;
+    packSizesUsedByProd.putIfAbsent(f.productId, () => <int>{}).add(upp);
   }
 
   final perdaPacksByProd = <String, int>{};
+  final perdaUnitsByProd = <String, int>{};
   for (final p in allPerdas.where((e) => e.originDate == dateIso)) {
+    final prod = productMap[p.productId];
+    final upp = p.unitsPerPack ?? prod?.unitsPerPack ?? 1;
     perdaPacksByProd[p.productId] = (perdaPacksByProd[p.productId] ?? 0) + p.retailPacksQty;
+    perdaUnitsByProd[p.productId] = (perdaUnitsByProd[p.productId] ?? 0) + (p.retailPacksQty * upp);
+    packSizesUsedByProd.putIfAbsent(p.productId, () => <int>{}).add(upp);
   }
 
   final todayIso = formatIsoDate(DateTime.now());
@@ -184,10 +571,15 @@ final vendaSummaryByDateProvider = Provider.family<AsyncValue<List<VendaItemSumm
     if (prod == null) continue;
 
     final baked = entry.value;
+    final bakedUnits = fornadaUnitsByProd[entry.key] ?? (baked * prod.unitsPerPack);
     final bandejas = fornadaBandejasByProd[entry.key] ?? 0;
     final lost = perdaPacksByProd[entry.key] ?? 0;
+    final lostUnits = perdaUnitsByProd[entry.key] ?? (lost * prod.unitsPerPack);
     final sold = (baked - lost).clamp(0, 99999);
+    final soldUnits = (bakedUnits - lostUnits).clamp(0, 999999);
     final lossPct = baked > 0 ? (lost / baked) * 100.0 : 0.0;
+    final sizes = packSizesUsedByProd[entry.key] ?? {prod.unitsPerPack};
+    final hasCustom = sizes.length > 1 || sizes.any((s) => s != prod.unitsPerPack);
 
     final expiryCutoff = originDt.add(Duration(hours: prod.shelfLifeHours));
     final awaiting = lost == 0 && (dateIso == todayIso || now.isBefore(expiryCutoff));
@@ -199,6 +591,10 @@ final vendaSummaryByDateProvider = Provider.family<AsyncValue<List<VendaItemSumm
         fornadaBandejas: bandejas,
         perdaPacks: lost,
         vendaPacks: sold,
+        fornadaUnits: bakedUnits,
+        perdaUnits: lostUnits,
+        vendaUnits: soldUnits,
+        hasCustomPackSize: hasCustom,
         lossPercent: lossPct,
         awaitingPerda: awaiting,
       ),
@@ -221,7 +617,6 @@ class ProductionService {
 
   ProductionService(this.db, this.fileManager);
 
-  /// Encontra o consumível de embalagem correspondente ao tipo do produto
   Future<Consumable?> _findPackagingConsumable(String packagingType) async {
     final all = await db.select(db.consumables).get();
     final key = packagingType.toLowerCase();
@@ -237,12 +632,12 @@ class ProductionService {
     return null;
   }
 
-  /// Registra Fornada com agrupamento silencioso 2h, baixa de Embalagem, Promoção 4-vias e Turno
   Future<void> logFornada({
     required Product product,
     required int retailPacksQty,
     required int bandejasQty,
     required String entryDateIso,
+    int? unitsPerPack,
     String? explicitSessionId,
     bool forceNewSession = false,
     String promoType = kPromoNormal,
@@ -254,6 +649,7 @@ class ProductionService {
     final todayIso = formatIsoDate(now);
     final effectiveShift = shiftTag ?? defaultShiftTagForDate(entryDateIso);
     final isPromoFlag = promoType != kPromoNormal;
+    final effectiveUnitsPerPack = unitsPerPack ?? product.unitsPerPack;
 
     await db.transaction(() async {
       String sessionId;
@@ -296,7 +692,6 @@ class ProductionService {
         }
       }
 
-      // Insere registro da Fornada
       await db.into(db.fornadaEntries).insert(
             FornadaEntriesCompanion.insert(
               id: _uuid.v4(),
@@ -304,6 +699,7 @@ class ProductionService {
               productId: product.id,
               retailPacksQty: retailPacksQty,
               bandejasQty: Value(bandejasQty),
+              unitsPerPack: Value(effectiveUnitsPerPack),
               entryDate: entryDateIso,
               isPromo: Value(isPromoFlag),
               promoType: Value(promoType),
@@ -313,7 +709,6 @@ class ProductionService {
             ),
           );
 
-      // Baixa automática de Embalagem (ex: 0.5 celofane para Baguetes, 1.0 para Pão Italiano)
       final packConsumable = await _findPackagingConsumable(product.packagingType);
       if (packConsumable != null) {
         final used = retailPacksQty * product.packagingFraction;
@@ -330,7 +725,6 @@ class ProductionService {
     await fileManager.exportDatabaseToFile();
   }
 
-  /// Remove uma entrada de Fornada e estorna a embalagem descontada
   Future<void> deleteFornadaEntry(FornadaEntry entry, Product? product) async {
     final now = DateTime.now();
     await db.transaction(() async {
@@ -353,12 +747,12 @@ class ProductionService {
     await fileManager.exportDatabaseToFile();
   }
 
-  /// Atualiza quantidade, promoção e turno de uma Fornada já lançada e ajusta a diferença de Embalagens
   Future<void> updateFornadaEntry({
     required FornadaEntry entry,
     required Product? product,
     required int newRetailPacksQty,
     required int newBandejasQty,
+    int? newUnitsPerPack,
     String? newPromoType,
     String? newShiftTag,
   }) async {
@@ -373,6 +767,7 @@ class ProductionService {
         FornadaEntriesCompanion(
           retailPacksQty: Value(newRetailPacksQty),
           bandejasQty: Value(newBandejasQty),
+          unitsPerPack: newUnitsPerPack != null ? Value(newUnitsPerPack) : const Value.absent(),
           promoType: Value(nextPromo),
           isPromo: Value(nextPromo != kPromoNormal),
           shiftTag: Value(nextShift),
@@ -398,7 +793,6 @@ class ProductionService {
     await fileManager.exportDatabaseToFile();
   }
 
-  /// Registra Perda vinculada à data da Fornada original (Vencida) ou Data da Causa (demais causas)
   Future<void> logPerda({
     required Product product,
     required String originDateIso,
@@ -406,11 +800,13 @@ class ProductionService {
     String? causeDateIso,
     String? openPackageId,
     required int retailPacksQty,
+    int? unitsPerPack,
     required String cause,
     String? notes,
   }) async {
     if (retailPacksQty <= 0) return;
     final now = DateTime.now();
+    final effectiveUnitsPerPack = unitsPerPack ?? product.unitsPerPack;
 
     await db.into(db.perdaEntries).insert(
           PerdaEntriesCompanion.insert(
@@ -421,6 +817,7 @@ class ProductionService {
             causeDate: Value(causeDateIso ?? loggedDateIso),
             openPackageId: Value(openPackageId),
             retailPacksQty: retailPacksQty,
+            unitsPerPack: Value(effectiveUnitsPerPack),
             cause: Value(cause),
             notes: Value((notes == null || notes.trim().isEmpty) ? null : notes.trim()),
             updatedAt: Value(now),
@@ -428,7 +825,6 @@ class ProductionService {
         );
   }
 
-  /// Remove um registro de Perda
   Future<void> deletePerdaEntry(String id) async {
     await (db.delete(db.perdaEntries)..where((t) => t.id.equals(id))).go();
   }
