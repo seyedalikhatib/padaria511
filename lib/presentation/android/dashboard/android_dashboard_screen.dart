@@ -66,38 +66,36 @@ class AndroidDashboardScreen extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        // Banner condicional de Conferência Semanal (só aparece quando pendente)
         WeeklyAuditReminderBanner(onOpenAudit: onOpenInventoryAudit),
 
-        // Diário da Padaria (5 dias)
         const DailyContextStrip(compact: true),
         const SizedBox(height: 10),
 
-        // 2x2 Grid de KPIs
+        // 2x2 Grid de KPIs (Camada 2 & 4 + Números Tabulares)
         Row(
           children: [
             Expanded(
               child: _MobileKpiCard(
-                title: 'Venda Ontem',
+                title: 'VENDA ONTEM',
                 value: '$yVenda pct',
                 subtitle: yFornada == 0
                     ? 'Sem fornada'
                     : 'Perda: ${yLossPct.toStringAsFixed(1).replaceAll('.', ',')}%',
                 icon: Icons.point_of_sale_outlined,
-                color: yLossPct > 15 ? AppColors.danger : AppColors.success,
-                bgColor: yLossPct > 15 ? AppColors.dangerSoft : AppColors.successSoft,
+                color: yLossPct > 15 ? AppColors.metricPerda : AppColors.metricVenda,
+                bgColor: yLossPct > 15 ? AppColors.metricPerdaSoft : AppColors.metricVendaSoft,
                 onTap: () => onOpenPadariaFpTab(2),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: _MobileKpiCard(
-                title: 'Fornada Hoje',
+                title: 'FORNADA HOJE',
                 value: '$tPacks pct',
                 subtitle: '${todaySessions.length} sess. • ${tBandejas}b PF',
                 icon: Icons.local_fire_department_outlined,
-                color: AppColors.diaRed,
-                bgColor: AppColors.diaRedSoft,
+                color: AppColors.metricFornada,
+                bgColor: AppColors.metricFornadaSoft,
                 onTap: () => onOpenPadariaFpTab(0),
               ),
             ),
@@ -108,7 +106,7 @@ class AndroidDashboardScreen extends ConsumerWidget {
           children: [
             Expanded(
               child: _MobileKpiCard(
-                title: 'Alertas',
+                title: 'ALERTAS',
                 value: '${liveAlerts.length}',
                 subtitle: '$invAlertsCount est. • $expAlertsCount val.',
                 icon: Icons.notifications_active_outlined,
@@ -120,7 +118,7 @@ class AndroidDashboardScreen extends ConsumerWidget {
             const SizedBox(width: 10),
             Expanded(
               child: _MobileKpiCard(
-                title: 'POP-14 Hoje',
+                title: 'POP-14 HOJE',
                 value: '$dailyDone/${dailyTasks.length}',
                 subtitle: dailyDone == dailyTasks.length && dailyTasks.isNotEmpty
                     ? '100% concluído'
@@ -140,14 +138,13 @@ class AndroidDashboardScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
 
-        // Meta Mensal ≤ 15% + Perda Ind. do Mês
+        // Meta Mensal ≤ 15% + Perda Ind. do Mês (desde 07/12)
         MonthLossGoalCard(
           onOpenVenda: () => onOpenPadariaFpTab(2),
           onOpenIndustrial: onOpenIndustrial,
         ),
         const SizedBox(height: 12),
 
-        // Novo Card: Próximos do Vencimento (Industriais DV ≤ 3d + Pós-Aberto ≤ 3d)
         ExpiringSoonCard(
           onOpenIndustrial: onOpenIndustrial,
           onOpenInventory: onOpenInventory,
@@ -165,8 +162,8 @@ class AndroidDashboardScreen extends ConsumerWidget {
                   children: [
                     const Icon(Icons.history_outlined, size: 18, color: AppColors.info),
                     const SizedBox(width: 6),
-                    Expanded(
-                      child: Text('Últimas 2 Vendas & Perdas', style: Theme.of(context).textTheme.titleMedium),
+                    const Expanded(
+                      child: Text('Últimas 2 Vendas & Perdas', style: AppTextStyles.sectionTitle),
                     ),
                     TextButton(
                       onPressed: () => onOpenPadariaFpTab(2),
@@ -176,28 +173,22 @@ class AndroidDashboardScreen extends ConsumerWidget {
                   ],
                 ),
                 const Divider(height: 12),
-                const Text(
-                  'VENDAS RECENTES',
-                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.textSecondary),
-                ),
+                const Text('VENDAS RECENTES', style: AppTextStyles.microHeader),
                 const SizedBox(height: 6),
                 if (latestProd.latestTwoVendas.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 6),
-                    child: Text(
-                      'Nenhuma venda calculada ainda.',
-                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                    ),
+                    child: Text('Nenhuma venda calculada ainda.', style: AppTextStyles.bodySecondary),
                   )
                 else
                   ...latestProd.latestTwoVendas.map((recap) {
                     final dt = parseIsoDate(recap.dateIso);
                     final pctTxt = '${recap.lossPercent.toStringAsFixed(1).replaceAll('.', ',')}%';
                     final lossColor = recap.lossPercent == 0
-                        ? AppColors.success
+                        ? AppColors.metricVenda
                         : recap.lossPercent <= 15
                             ? AppColors.info
-                            : AppColors.danger;
+                            : AppColors.metricPerda;
                     return InkWell(
                       onTap: () => onOpenPadariaFpTab(2),
                       borderRadius: BorderRadius.circular(8),
@@ -209,23 +200,19 @@ class AndroidDashboardScreen extends ConsumerWidget {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    dayFmt.format(dt),
-                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                                  ),
+                                  Text(dayFmt.format(dt), style: AppTextStyles.itemPrimary.copyWith(fontSize: 13.5)),
                                   Text(
                                     'Fornada: ${recap.fornadaPacks} • Perda: ${recap.perdaPacks} pct',
-                                    style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                                    style: AppTextStyles.bodySecondary,
                                   ),
                                 ],
                               ),
                             ),
                             Text(
                               '${recap.vendaPacks} pct',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
+                              style: AppTextStyles.metricNumber(
                                 fontSize: 13.5,
-                                color: AppColors.success,
+                                color: AppColors.metricVenda,
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -244,14 +231,7 @@ class AndroidDashboardScreen extends ConsumerWidget {
                 Row(
                   children: [
                     const Expanded(
-                      child: Text(
-                        'ÚLTIMAS 2 PERDAS REGISTRADAS',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
+                      child: Text('ÚLTIMAS 2 PERDAS REGISTRADAS', style: AppTextStyles.microHeader),
                     ),
                     InkWell(
                       onTap: () => onOpenPadariaFpTab(1),
@@ -266,10 +246,7 @@ class AndroidDashboardScreen extends ConsumerWidget {
                 if (latestProd.latestTwoPerdas.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 6),
-                    child: Text(
-                      'Nenhuma perda registrada.',
-                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                    ),
+                    child: Text('Nenhuma perda registrada.', style: AppTextStyles.bodySecondary),
                   )
                 else
                   ...latestProd.latestTwoPerdas.map((rec) {
@@ -290,13 +267,13 @@ class AndroidDashboardScreen extends ConsumerWidget {
                                 children: [
                                   Text(
                                     prod?.name ?? 'Produto',
-                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                                    style: AppTextStyles.itemPrimary.copyWith(fontSize: 13.5),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                   Text(
                                     '${shortFmt.format(parseIsoDate(e.loggedDate))} • ${e.cause}$uppTxt',
-                                    style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                                    style: AppTextStyles.bodySecondary,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -305,10 +282,9 @@ class AndroidDashboardScreen extends ConsumerWidget {
                             ),
                             Text(
                               '-${e.retailPacksQty} pct',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
+                              style: AppTextStyles.metricNumber(
                                 fontSize: 13,
-                                color: AppColors.danger,
+                                color: AppColors.metricPerda,
                               ),
                             ),
                           ],
@@ -322,14 +298,14 @@ class AndroidDashboardScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
 
-        // Ações Rápidas de Piso
+        // Ações Rápidas de Piso (1 único CTA vermelho + botões tonais/contorno)
         Card(
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Ações Rápidas', style: Theme.of(context).textTheme.titleMedium),
+                const Text('Ações Rápidas', style: AppTextStyles.sectionTitle),
                 const SizedBox(height: 10),
                 Row(
                   children: [
@@ -342,10 +318,12 @@ class AndroidDashboardScreen extends ConsumerWidget {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: OutlinedButton.icon(
+                      child: AppTonalButton(
+                        label: 'Perda',
+                        icon: Icons.delete_outline,
+                        color: AppColors.metricPerda,
+                        backgroundColor: AppColors.metricPerdaSoft,
                         onPressed: () => onOpenPadariaFpTab(1),
-                        icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
-                        label: const Text('Perda'),
                       ),
                     ),
                   ],
@@ -387,8 +365,8 @@ class AndroidDashboardScreen extends ConsumerWidget {
                   children: [
                     const Icon(Icons.priority_high, size: 18, color: AppColors.diaRed),
                     const SizedBox(width: 6),
-                    Expanded(
-                      child: Text('Alertas Prioritários', style: Theme.of(context).textTheme.titleMedium),
+                    const Expanded(
+                      child: Text('Alertas Prioritários', style: AppTextStyles.sectionTitle),
                     ),
                     if (liveAlerts.isNotEmpty)
                       TextButton(
@@ -402,18 +380,15 @@ class AndroidDashboardScreen extends ConsumerWidget {
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 16),
                     child: Center(
-                      child: Text(
-                        'Nenhum alerta pendente no momento.',
-                        style: TextStyle(color: AppColors.textSecondary),
-                      ),
+                      child: Text('Nenhum alerta pendente no momento.', style: AppTextStyles.bodySecondary),
                     ),
                   )
                 else
                   ...liveAlerts.take(5).map((alert) {
                     final color = switch (alert.severity) {
                       AlertSeverity.critico => AppColors.danger,
-                      AlertSeverity.urgente => AppColors.warning,
-                      AlertSeverity.atencao => const Color(0xFF9A3412),
+                      AlertSeverity.urgente => AppColors.urgentOrange,
+                      AlertSeverity.atencao => AppColors.warning,
                       AlertSeverity.aviso => AppColors.info,
                     };
                     final domainTag = alert.isInventoryAlert
@@ -428,17 +403,17 @@ class AndroidDashboardScreen extends ConsumerWidget {
                       leading: Icon(Icons.circle, size: 10, color: color),
                       title: Text(
                         alert.title,
-                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                        style: AppTextStyles.itemPrimary.copyWith(fontSize: 13),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       subtitle: Text(
                         '[$domainTag] ${alert.detail}',
-                        style: const TextStyle(fontSize: 11.5),
+                        style: AppTextStyles.bodySecondary,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      trailing: const Icon(Icons.chevron_right, size: 18, color: AppColors.textSecondary),
+                      trailing: const Icon(Icons.chevron_right, size: 18, color: AppColors.textMuted),
                     );
                   }),
               ],
@@ -485,34 +460,27 @@ class _MobileKpiCard extends StatelessWidget {
               Row(
                 children: [
                   Container(
-                    width: 30,
-                    height: 30,
+                    width: 28,
+                    height: 28,
                     decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(7)),
-                    child: Icon(icon, color: color, size: 17),
+                    child: Icon(icon, color: color, size: 16),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 7),
                   Expanded(
                     child: Text(
                       title,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
-                      ),
+                      style: AppTextStyles.microHeader.copyWith(fontSize: 10),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 8),
-              Text(
-                value,
-                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: color),
-              ),
+              Text(value, style: AppTextStyles.heroKpi(color: color, compact: true)),
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),

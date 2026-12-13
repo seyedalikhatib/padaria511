@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/calendar/sp_holidays_calendar.dart';
 import '../../data/database/app_database.dart';
 import 'alerts_service.dart';
+import 'app_settings_service.dart';
 import 'cleaning_service.dart';
 import 'daily_context_service.dart';
 import 'industrial_bread_service.dart';
@@ -33,9 +34,9 @@ class WeekdayPatternPoint {
   double get lossPercent => totalFornada > 0 ? (totalPerda / totalFornada) * 100.0 : 0.0;
 }
 
-/// 2. Impacto do Clima (Normal vs Chuva vs Tempestade)
+/// 2. Impacto do Clima & Contexto (Normal vs Chuva vs Tempestade vs Férias)
 class WeatherImpactPoint {
-  final String weatherKey; // normal, chuva, tempestade
+  final String weatherKey; // normal, chuva, tempestade, ferias
   final String label;
   final int daysCount;
   final int totalFornada;
@@ -83,14 +84,14 @@ class ProductHeatmapRow {
   double get overallLossPercent => totalFornada > 0 ? (totalPerda / totalFornada) * 100.0 : 0.0;
 }
 
-/// 4. Tendência Diária (30d) com Pins de Clima / Feriado / Promo / Anomalia
+/// 4. Tendência Diária com Contexto de Clima / Feriado SP / Férias / Promo / Anomalia
 class DailyTrendPoint {
   final String dateIso;
   final DateTime date;
   final int fornada;
   final int perda;
   final int venda;
-  final String weather; // normal, chuva, tempestade
+  final String weather; // normal, chuva, tempestade, ferias
   final bool isHoliday;
   final String? holidayName;
   final bool hasPromo;
@@ -196,7 +197,7 @@ class CategoryFreezerBalance {
   final int padariaQty;
   final int brancoQty;
   final int vidroQty;
-  final int falseShortageCount; // Produtos com 0 na Padaria mas > 0 na Reserva
+  final int falseShortageCount;
 
   const CategoryFreezerBalance({
     required this.category,
@@ -278,16 +279,17 @@ class CleaningComplianceStat {
   double get compliancePercent => evaluatedCount > 0 ? (doneCount / evaluatedCount) * 100.0 : 100.0;
 }
 
-/// Snapshot completo de Análises para uma janela de N dias
+/// Snapshot completo de Análises para uma janela de N dias (respeitando Dia Zero 07/12/2026)
 class AnalyticsSnapshot {
   final int periodDays;
+  final DateTime effectiveStartDate;
   final int totalFornada;
   final int totalPerda;
   final int totalVenda;
   final double overallLossPercent;
   final int qualityDefectsCount;
   final List<WeekdayPatternPoint> weekdayPattern;
-  final Map<String, List<WeatherImpactPoint>> weatherByCategory; // 'Todas' + categorias
+  final Map<String, List<WeatherImpactPoint>> weatherByCategory;
   final List<ProductHeatmapRow> heatmapRows;
   final List<DailyTrendPoint> dailyTrend;
   final ThreeWayWasteSummary threeWayWaste;
@@ -305,6 +307,7 @@ class AnalyticsSnapshot {
 
   const AnalyticsSnapshot({
     required this.periodDays,
+    required this.effectiveStartDate,
     required this.totalFornada,
     required this.totalPerda,
     required this.totalVenda,
@@ -335,7 +338,7 @@ class AnalyticsSnapshot {
   }
 }
 
-/// Provider reativo que recalcula todos os gráficos e métricas para a janela de dias escolhida
+/// Provider reativo que recalcula todos os gráficos e métricas a partir do Dia Zero (07/12/2026)
 final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>, int>((ref, periodDays) {
   final productsAsync = ref.watch(productsStreamProvider);
   final fornadasAsync = ref.watch(allFornadaStreamProvider);
@@ -346,6 +349,7 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
   final contextsAsync = ref.watch(allDailyContextsStreamProvider);
   final industrialsAsync = ref.watch(industrialBreadsStreamProvider);
   final openPackagesAsync = ref.watch(activeOpenPackagesStreamProvider);
+  final dayZero = ref.watch(registryDayZeroProvider);
 
   if (productsAsync.isLoading ||
       fornadasAsync.isLoading ||
@@ -371,7 +375,8 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
 
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
-  final cutoff = today.subtract(Duration(days: periodDays - 1));
+  // Clampa janela ao Dia Zero (07/12/2026) — ignora dados anteriores apenas em gráficos e análises
+  final cutoff = clampDateToDayZero(today.subtract(Duration(days: periodDays - 1)), dayZero);
 
   final prodMap = {for (final p in products) p.id: p};
   final taskMap = {for (final t in tasks) t.id: t};
@@ -418,15 +423,13 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
   final totalVenda = (totalFornada - totalPerda).clamp(0, 999999);
   final overallLossPct = totalFornada > 0 ? (totalPerda / totalFornada) * 100.0 : 0.0;
 
-  // 2. Impacto do Clima por Categoria ('Todas' + cada categoria)
+  // 2. Impacto do Clima & Contexto (Normal, Chuva, Tempestade, Férias)
+  const weatherOrder = [kWeatherNormal, kWeatherChuva, kWeatherTempestade, kWeatherFerias];
+
   List<WeatherImpactPoint> buildWeatherList(String? categoryFilter) {
-    final fByW = <String, int>{kWeatherNormal: 0, kWeatherChuva: 0, kWeatherTempestade: 0};
-    final pByW = <String, int>{kWeatherNormal: 0, kWeatherChuva: 0, kWeatherTempestade: 0};
-    final datesByW = <String, Set<String>>{
-      kWeatherNormal: <String>{},
-      kWeatherChuva: <String>{},
-      kWeatherTempestade: <String>{},
-    };
+    final fByW = <String, int>{for (final k in weatherOrder) k: 0};
+    final pByW = <String, int>{for (final k in weatherOrder) k: 0};
+    final datesByW = <String, Set<String>>{for (final k in weatherOrder) k: <String>{}};
 
     for (final f in periodFornadas) {
       if (categoryFilter != null && prodMap[f.productId]?.category != categoryFilter) continue;
@@ -443,7 +446,7 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
       datesByW[key]!.add(p.originDate);
     }
 
-    return [kWeatherNormal, kWeatherChuva, kWeatherTempestade].map((key) {
+    return weatherOrder.map((key) {
       final f = fByW[key] ?? 0;
       final l = pByW[key] ?? 0;
       final v = (f - l).clamp(0, 999999);
@@ -463,9 +466,11 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
     for (final cat in kProductCategories) cat: buildWeatherList(cat),
   };
 
-  // 3. Tendência Diária (janela de até 30 dias mais recentes dentro do período)
-  final trendDays = periodDays > 30 ? 30 : periodDays;
-  final trendStart = today.subtract(Duration(days: trendDays - 1));
+  // 3. Tendência Diária (começa no máximo em Dia Zero 07/12/2026)
+  final maxTrendDays = periodDays > 30 ? 30 : periodDays;
+  final trendStart = clampDateToDayZero(today.subtract(Duration(days: maxTrendDays - 1)), dayZero);
+  final actualTrendDays = (today.difference(trendStart).inDays + 1).clamp(1, maxTrendDays);
+
   final fornByDate = <String, int>{};
   final promoByDate = <String, bool>{};
   final perdaByDate = <String, int>{};
@@ -485,7 +490,7 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
   }
 
   final dailyTrend = <DailyTrendPoint>[];
-  for (int i = 0; i < trendDays; i++) {
+  for (int i = 0; i < actualTrendDays; i++) {
     final d = trendStart.add(Duration(days: i));
     final iso = formatIsoDate(d);
     final f = fornByDate[iso] ?? 0;
@@ -636,8 +641,8 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
       .toList()
     ..sort((a, b) => b.total.compareTo(a.total));
 
-  // 5. Horizonte DV & Taxa de Resgate — Pães Industriais
-  final liveIndustrials = allIndustrials.where((b) => b.status != kIndustrialStatusRetirado).toList();
+  // 5. Horizonte DV & Taxa de Resgate — Pães Industriais (integra fluxo 4 etapas Vendido 0 perda)
+  final liveIndustrials = allIndustrials.where((b) => !isIndustrialBatchClosed(b.status)).toList();
   int bVenc = 0, uVenc = 0;
   int b02 = 0, u02 = 0;
   int b35 = 0, u35 = 0;
@@ -670,7 +675,9 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
   int discRescuedUnits = 0;
 
   for (final b in allIndustrials) {
-    final wasDiscounted = b.status == kIndustrialStatusReduzido || b.reducedAt != null;
+    final wasDiscounted = b.status == kIndustrialStatusReduzido ||
+        b.status == kIndustrialStatusVendido ||
+        b.reducedAt != null;
     if (!wasDiscounted) continue;
     final refDate = b.reducedAt != null ? parseIsoDate(b.reducedAt!) : parseIsoDate(b.expiryDate);
     if (refDate.isBefore(cutoff)) continue;
@@ -678,7 +685,10 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
     discBatches++;
     final initQty = (b.initialQty != null && b.initialQty! >= b.quantity) ? b.initialQty! : b.quantity;
     discInitUnits += initQty;
-    if (b.status == kIndustrialStatusRetirado) {
+    if (b.status == kIndustrialStatusVendido) {
+      discRescuedUnits += b.quantity.clamp(0, initQty);
+      discRetiredUnits += (initQty - b.quantity).clamp(0, 99999);
+    } else if (b.status == kIndustrialStatusRetirado) {
       discRetiredUnits += b.quantity;
       discRescuedUnits += (initQty - b.quantity).clamp(0, 99999);
     } else {
@@ -753,7 +763,7 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
       .toList()
     ..sort((a, b) => (a.daysRemainingEst ?? 99.0).compareTo(b.daysRemainingEst ?? 99.0));
 
-  // 8. Conformidade de Limpeza (POP-14)
+  // 8. Conformidade de Limpeza (POP-14 a partir do Dia Zero)
   final periodCleanLogs =
       allCleaningLogs.where((l) => !parseIsoDate(l.scheduledDate).isBefore(cutoff)).toList();
 
@@ -779,6 +789,7 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
   return AsyncValue.data(
     AnalyticsSnapshot(
       periodDays: periodDays,
+      effectiveStartDate: cutoff,
       totalFornada: totalFornada,
       totalPerda: totalPerda,
       totalVenda: totalVenda,

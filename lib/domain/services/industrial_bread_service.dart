@@ -14,9 +14,20 @@ import 'notification_service.dart';
 
 const _uuid = Uuid();
 
+/// Fluxo completo de Pães Industriais próximos do vencimento:
+/// 1) ativo        -> Na prateleira normal
+/// 2) no_carrinho  -> Movido para o Carrinho de Desconto Próximo de Vencimento (aguardando etiqueta)
+/// 3) reduzido     -> Preço Reduzido aplicado no carrinho
+/// 4) vendido      -> Vendido (0 perda) — encerrado sem perda
+///    retirado     -> Retirado / Perda — encerrado com registro em Perda Ind.
 const String kIndustrialStatusAtivo = 'ativo';
+const String kIndustrialStatusCarrinho = 'no_carrinho';
 const String kIndustrialStatusReduzido = 'reduzido';
+const String kIndustrialStatusVendido = 'vendido';
 const String kIndustrialStatusRetirado = 'retirado';
+
+bool isIndustrialBatchClosed(String status) =>
+    status == kIndustrialStatusRetirado || status == kIndustrialStatusVendido;
 
 const String kIndustrialCauseVencido = 'Vencido na prateleira';
 const List<String> kIndustrialPerdaCauses = [
@@ -58,7 +69,7 @@ final industrialBrandsProvider = Provider<List<String>>((ref) {
   return sorted;
 });
 
-/// Lotes de Pães Industriais na prateleira ordenados pela Data de Validade (DV) mais próxima
+/// Lotes de Pães Industriais ordenados pela Data de Validade (DV) mais próxima
 final industrialBreadsStreamProvider = StreamProvider<List<IndustrialBread>>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final query = db.select(db.industrialBreads)
@@ -137,7 +148,70 @@ class IndustrialBreadService {
     await (db.delete(db.industrialPerdaEntries)..where((t) => t.id.equals(id))).go();
   }
 
-  /// Filtra lotes ativos (não retirados) vencidos ou vencendo dentro de [maxDaysAhead] dias
+  /// Encerra um lote do fluxo de desconto com desfecho explícito:
+  /// - 100% vendido (lossQty == 0): marca 'vendido' (0 perda — sem lançar Perda Ind.)
+  /// - 100% perda (soldQty == 0): marca 'retirado' e registra em Perda Ind.
+  /// - Parcial (soldQty > 0 e lossQty > 0): marca 'vendido' com quantity = soldQty
+  ///   e registra exatamente lossQty unidades em Perda Ind.
+  Future<void> finalizeBatchOutcome({
+    required IndustrialBread batch,
+    required int soldQty,
+    required int lossQty,
+    String lossCause = kIndustrialCauseVencido,
+    String? loggedDateIso,
+    String? notes,
+  }) async {
+    final safeSold = soldQty.clamp(0, 9999);
+    final safeLoss = lossQty.clamp(0, 9999);
+    final now = DateTime.now();
+
+    await db.transaction(() async {
+      if (safeLoss == 0) {
+        await (db.update(db.industrialBreads)..where((t) => t.id.equals(batch.id))).write(
+          IndustrialBreadsCompanion(
+            status: const Value(kIndustrialStatusVendido),
+            quantity: Value(safeSold > 0 ? safeSold : batch.quantity),
+            updatedAt: Value(now),
+          ),
+        );
+      } else if (safeSold == 0) {
+        await (db.update(db.industrialBreads)..where((t) => t.id.equals(batch.id))).write(
+          IndustrialBreadsCompanion(
+            status: const Value(kIndustrialStatusRetirado),
+            quantity: Value(safeLoss),
+            updatedAt: Value(now),
+          ),
+        );
+        await logIndustrialPerda(
+          fromBatch: batch,
+          quantity: safeLoss,
+          cause: lossCause,
+          loggedDateIso: loggedDateIso,
+          notes: notes,
+        );
+      } else {
+        await (db.update(db.industrialBreads)..where((t) => t.id.equals(batch.id))).write(
+          IndustrialBreadsCompanion(
+            status: const Value(kIndustrialStatusVendido),
+            quantity: Value(safeSold),
+            updatedAt: Value(now),
+          ),
+        );
+        final cleanNote = (notes == null || notes.trim().isEmpty) ? '' : ' • ${notes.trim()}';
+        await logIndustrialPerda(
+          fromBatch: batch,
+          quantity: safeLoss,
+          cause: lossCause,
+          loggedDateIso: loggedDateIso,
+          notes: 'Parcial desconto: $safeSold un. vendidas, $safeLoss un. perda$cleanNote',
+        );
+      }
+    });
+
+    await NotificationService.instance.rescheduleAll(db);
+  }
+
+  /// Filtra lotes ativos (não vendidos e não retirados) vencidos ou vencendo em até [maxDaysAhead] dias
   List<IndustrialBread> filterNearExpiryBatches(
     List<IndustrialBread> all, {
     int maxDaysAhead = 5,
@@ -145,7 +219,7 @@ class IndustrialBreadService {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final result = all.where((b) {
-      if (b.status == kIndustrialStatusRetirado || b.quantity <= 0) return false;
+      if (isIndustrialBatchClosed(b.status) || b.quantity <= 0) return false;
       final days = _parseIso(b.expiryDate).difference(today).inDays;
       return days <= maxDaysAhead;
     }).toList()
@@ -194,9 +268,10 @@ class IndustrialBreadService {
     }
 
     String recommendedAction(IndustrialBread b, int days) {
-      if (days < 0) return 'RETIRAR IMEDIATAMENTE';
-      if (b.status == kIndustrialStatusReduzido) return 'Ja em Preco Reduzido';
-      if (days <= 2) return 'Aplicar Preco Reduzido';
+      if (days < 0) return 'RETIRAR / REGISTRAR PERDA';
+      if (b.status == kIndustrialStatusReduzido) return 'Preco Reduzido (acompanhar venda)';
+      if (b.status == kIndustrialStatusCarrinho) return 'No Carrinho (aplicar desconto)';
+      if (days <= 2) return 'Mover p/ Carrinho Desconto';
       return 'Monitorar prateleira';
     }
 
@@ -230,7 +305,7 @@ class IndustrialBreadService {
             pw.Text(
               'Janela do relatorio: Vencidos e vencendo em ate $maxDaysAhead dias | '
               'Total: ${batches.length} lote(s) ($totalUnits un.) | '
-              'Vencidos: $expiredCount | Urgentes (<=2d): $urgentCount \vert{} Proximos:$soonCount',
+              'Vencidos: $expiredCount | Urgentes (<=2d): $urgentCount | Proximos: $soonCount',
               style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey800),
             ),
             pw.Divider(color: PdfColors.grey400),
@@ -460,7 +535,7 @@ class IndustrialBreadService {
     final rows = await (db.select(db.industrialBreads)
           ..where((t) =>
               t.expiryDate.equals(expiryDateIso) &
-              t.status.isNotValue(kIndustrialStatusRetirado)))
+              t.status.isNotIn(const [kIndustrialStatusRetirado, kIndustrialStatusVendido])))
         .get();
 
     for (final b in rows) {

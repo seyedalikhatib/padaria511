@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../data/database/app_database.dart';
 import '../../data/database/database_provider.dart';
 import '../../data/files/item_file_manager.dart';
+import 'app_settings_service.dart';
 import 'industrial_bread_service.dart';
 import 'inventory_service.dart';
 
@@ -279,11 +280,12 @@ final perdaByLoggedDateProvider = StreamProvider.family<List<PerdaEntry>, String
   return query.watch();
 });
 
-/// Média das últimas 4 ocorrências do mesmo dia da semana para um produto (Aviso Silencioso na Fornada)
+/// Média das últimas 4 ocorrências do mesmo dia da semana (respeita Dia Zero 07/12/2026)
 final productWeekdayGuardrailProvider =
     Provider.family<WeekdayGuardrailStat, WeekdayGuardrailKey>((ref, key) {
   final allFornadas = ref.watch(allFornadaStreamProvider).valueOrNull ?? [];
   final allPerdas = ref.watch(allPerdaStreamProvider).valueOrNull ?? [];
+  final dayZero = ref.watch(registryDayZeroProvider);
 
   final now = DateTime.now();
   final todayIso = formatIsoDate(now);
@@ -291,15 +293,19 @@ final productWeekdayGuardrailProvider =
   final bakedByDate = <String, int>{};
   for (final f in allFornadas) {
     if (f.productId != key.productId) continue;
-    if (f.entryDate == todayIso) continue; // Exclui o dia em andamento
-    if (parseIsoDate(f.entryDate).weekday != key.weekday) continue;
+    if (f.entryDate == todayIso) continue;
+    final dt = parseIsoDate(f.entryDate);
+    if (dt.isBefore(dayZero)) continue;
+    if (dt.weekday != key.weekday) continue;
     bakedByDate[f.entryDate] = (bakedByDate[f.entryDate] ?? 0) + f.retailPacksQty;
   }
 
   final lostByDate = <String, int>{};
   for (final p in allPerdas) {
     if (p.productId != key.productId) continue;
-    if (parseIsoDate(p.originDate).weekday != key.weekday) continue;
+    final dt = parseIsoDate(p.originDate);
+    if (dt.isBefore(dayZero)) continue;
+    if (dt.weekday != key.weekday) continue;
     lostByDate[p.originDate] = (lostByDate[p.originDate] ?? 0) + p.retailPacksQty;
   }
 
@@ -339,26 +345,29 @@ final productWeekdayGuardrailProvider =
   );
 });
 
-/// Acumulado do mês corrente para a barra de Meta ≤ 15% (Padaria Fp + Perda Ind.)
+/// Acumulado do mês corrente para a barra de Meta ≤ 15% (ignora registros anteriores ao Dia Zero)
 final monthToDateLossGoalProvider = Provider<MonthGoalSnapshot>((ref) {
   final allFornadas = ref.watch(allFornadaStreamProvider).valueOrNull ?? [];
   final allPerdas = ref.watch(allPerdaStreamProvider).valueOrNull ?? [];
   final allIndPerdas = ref.watch(industrialPerdaStreamProvider).valueOrNull ?? [];
+  final dayZero = ref.watch(registryDayZeroProvider);
 
   final now = DateTime.now();
   final monthPrefix = DateFormat('yyyy-MM').format(now);
   final monthLabel = DateFormat('MMM/yyyy', 'pt_BR').format(now);
 
   final mFornada = allFornadas
-      .where((f) => f.entryDate.startsWith(monthPrefix))
+      .where((f) => f.entryDate.startsWith(monthPrefix) && !parseIsoDate(f.entryDate).isBefore(dayZero))
       .fold<int>(0, (s, e) => s + e.retailPacksQty);
   final mPerda = allPerdas
-      .where((p) => p.originDate.startsWith(monthPrefix))
+      .where((p) => p.originDate.startsWith(monthPrefix) && !parseIsoDate(p.originDate).isBefore(dayZero))
       .fold<int>(0, (s, e) => s + e.retailPacksQty);
   final mVenda = (mFornada - mPerda).clamp(0, 999999);
   final lossPct = mFornada > 0 ? (mPerda / mFornada) * 100.0 : 0.0;
 
-  final mInd = allIndPerdas.where((e) => e.loggedDate.startsWith(monthPrefix)).toList();
+  final mInd = allIndPerdas
+      .where((e) => e.loggedDate.startsWith(monthPrefix) && !parseIsoDate(e.loggedDate).isBefore(dayZero))
+      .toList();
   final indUnits = mInd.fold<int>(0, (s, e) => s + e.quantity);
 
   return MonthGoalSnapshot(
@@ -373,14 +382,16 @@ final monthToDateLossGoalProvider = Provider<MonthGoalSnapshot>((ref) {
   );
 });
 
-/// Série diária cronológica de Venda × Perda para os últimos [days] dias (Gráfico do Painel Windows)
+/// Série diária cronológica de Venda × Perda para o Painel (nunca retrocede antes do Dia Zero 07/12/2026)
 final dailyVendaPerdaTrendProvider = Provider.family<List<DailyTrendPoint>, int>((ref, days) {
   final allFornadas = ref.watch(allFornadaStreamProvider).valueOrNull ?? [];
   final allPerdas = ref.watch(allPerdaStreamProvider).valueOrNull ?? [];
+  final dayZero = ref.watch(registryDayZeroProvider);
 
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
-  final start = today.subtract(Duration(days: days - 1));
+  final start = clampDateToDayZero(today.subtract(Duration(days: days - 1)), dayZero);
+  final spanDays = (today.difference(start).inDays + 1).clamp(1, days);
 
   final bakedByDay = <String, int>{};
   for (final f in allFornadas) {
@@ -399,7 +410,7 @@ final dailyVendaPerdaTrendProvider = Provider.family<List<DailyTrendPoint>, int>
   }
 
   final points = <DailyTrendPoint>[];
-  for (int i = 0; i < days; i++) {
+  for (int i = 0; i < spanDays; i++) {
     final dt = start.add(Duration(days: i));
     final iso = formatIsoDate(dt);
     final b = bakedByDay[iso] ?? 0;
@@ -419,15 +430,16 @@ final dailyVendaPerdaTrendProvider = Provider.family<List<DailyTrendPoint>, int>
   return points;
 });
 
-/// Curva ABC: identifica automaticamente SKUs com > 25% de perda nos últimos 14 dias
+/// Curva ABC: identifica automaticamente SKUs com > 25% de perda nos últimos 14 dias (a partir do Dia Zero)
 final highLossSkuFlagsProvider = Provider<HighLossSkuMap>((ref) {
   final products = ref.watch(productsStreamProvider).valueOrNull ?? [];
   final allFornadas = ref.watch(allFornadaStreamProvider).valueOrNull ?? [];
   final allPerdas = ref.watch(allPerdaStreamProvider).valueOrNull ?? [];
+  final dayZero = ref.watch(registryDayZeroProvider);
 
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
-  final cutoff = today.subtract(const Duration(days: 13));
+  final cutoff = clampDateToDayZero(today.subtract(const Duration(days: 13)), dayZero);
   final prodMap = {for (final p in products) p.id: p};
 
   final bakedByProd = <String, int>{};
@@ -469,7 +481,7 @@ final highLossSkuFlagsProvider = Provider<HighLossSkuMap>((ref) {
   return flags;
 });
 
-/// Provider das últimas 2 Vendas e últimas 2 Perdas registradas para o Painel
+/// Provider das últimas 2 Vendas e últimas 2 Perdas registradas para o Painel (mantém histórico completo)
 final painelLatestProductionProvider = Provider<PainelLatestProduction>((ref) {
   final products = ref.watch(productsStreamProvider).valueOrNull ?? [];
   final allFornadas = ref.watch(allFornadaStreamProvider).valueOrNull ?? [];
@@ -519,7 +531,7 @@ final painelLatestProductionProvider = Provider<PainelLatestProduction>((ref) {
   );
 });
 
-/// Cálculo reativo de Venda (= Fornada - Perda) para uma data de origem
+/// Cálculo reativo de Venda (= Fornada - Perda) para uma data de origem (mantém histórico completo)
 final vendaSummaryByDateProvider = Provider.family<AsyncValue<VendaSummaryList>, String>((ref, dateIso) {
   final productsAsync = ref.watch(productsStreamProvider);
   final fornadasAsync = ref.watch(fornadaByDateProvider(dateIso));

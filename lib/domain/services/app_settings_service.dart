@@ -11,6 +11,19 @@ const String kSettingWeekdayGuardrail = 'weekday_guardrail_enabled';
 const String kSettingWeeklyAuditWeekday = 'weekly_audit_weekday'; // 1=Seg .. 7=Dom
 const String kSettingWeeklyAuditHour = 'weekly_audit_hour'; // 0..23
 const String kSettingLastAuditDate = 'last_inventory_audit_date'; // YYYY-MM-DD
+const String kSettingRegistryDayZero = 'registry_day_zero'; // YYYY-MM-DD (padrão: 2026-12-07)
+
+/// Dia Zero oficial de registros para Gráficos, Análises, Guardrails e Planejador
+const String kDefaultRegistryDayZeroIso = '2026-12-07';
+final DateTime kDefaultRegistryDayZero = DateTime(2026, 12, 7);
+
+/// Garante que janelas de análise/planejamento nunca retrocedam antes do Dia Zero (07/12/2026)
+DateTime clampDateToDayZero(DateTime candidate, [DateTime? dayZero]) {
+  final floor = dayZero ?? kDefaultRegistryDayZero;
+  final normCand = DateTime(candidate.year, candidate.month, candidate.day);
+  final normFloor = DateTime(floor.year, floor.month, floor.day);
+  return normCand.isBefore(normFloor) ? normFloor : normCand;
+}
 
 const Map<int, String> kWeekdayNames = {
   1: 'Segunda-feira',
@@ -33,11 +46,25 @@ final appSettingsMapProvider = StreamProvider<AppSettingsMap>((ref) {
   return db.select(db.appSettings).watch().map((rows) => {for (final r in rows) r.key: r.value});
 });
 
+/// Data de início (Dia Zero) considerada nos Gráficos, Análises e Planejamento (padrão 07/12/2026)
+final registryDayZeroProvider = Provider<DateTime>((ref) {
+  final map = ref.watch(appSettingsMapProvider).valueOrNull ?? const {};
+  final raw = map[kSettingRegistryDayZero]?.trim();
+  if (raw == null || raw.isEmpty) return kDefaultRegistryDayZero;
+  try {
+    final parts = raw.split('-');
+    if (parts.length == 3) {
+      return DateTime(int.parse(parts[0]), int.parse(parts[1]), int.parse(parts[2]));
+    }
+  } catch (_) {}
+  return kDefaultRegistryDayZero;
+});
+
 /// Feature flag com rollback instantâneo para o Aviso Silencioso de Dia da Semana na Fornada
 final weekdayGuardrailEnabledProvider = Provider<bool>((ref) {
   final map = ref.watch(appSettingsMapProvider).valueOrNull ?? const {};
   final raw = map[kSettingWeekdayGuardrail];
-  if (raw == null) return true; // Ativo por padrão para teste; desativável em 1 toque
+  if (raw == null) return true;
   return raw.toLowerCase() == 'true';
 });
 
@@ -88,6 +115,10 @@ class AppSettingsService {
 
   Future<void> setWeekdayGuardrailEnabled(bool enabled) {
     return setValue(kSettingWeekdayGuardrail, enabled ? 'true' : 'false');
+  }
+
+  Future<void> setRegistryDayZero(String dateIso) {
+    return setValue(kSettingRegistryDayZero, dateIso.trim());
   }
 
   Future<void> setWeeklyAuditSchedule({required int weekday, required int hour}) async {

@@ -109,9 +109,9 @@ class NotificationService {
     // 1. ALARME 06:00 — Pães Industriais: VENCIDOS + PREÇO REDUZIDO (DV <= 2d)
     // -------------------------------------------------------------------------
     final allIndustrial = await db.select(db.industrialBreads).get();
-    final activeIndustrial =
-        allIndustrial.where((b) => b.status != 'retirado' && b.quantity > 0).toList();
-
+    final activeIndustrial = allIndustrial
+        .where((b) => b.status != 'retirado' && b.status != 'vendido' && b.quantity > 0)
+        .toList();
     for (int i = 0; i < _scheduleHorizonDays; i++) {
       final targetDay = todayDate.add(Duration(days: i));
       final fireTime = tz.TZDateTime(tz.local, targetDay.year, targetDay.month, targetDay.day, 6, 0);

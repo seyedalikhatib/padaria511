@@ -31,7 +31,7 @@ class DashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
-  int _chartDays = 7; // 7 ou 14 dias
+  int _chartDays = 7; // 7 ou 14 dias (respeitando Dia Zero 07/12/2026)
 
   @override
   Widget build(BuildContext context) {
@@ -50,6 +50,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final pipelineAsync = ref.watch(stockAlertsStreamProvider);
     final latestProd = ref.watch(painelLatestProductionProvider);
     final trendPoints = ref.watch(dailyVendaPerdaTrendProvider(_chartDays));
+    final dayZero = ref.watch(registryDayZeroProvider);
     final highLossFlags = ref.watch(highLossSkuFlagsProvider);
     final guardrailEnabled = ref.watch(weekdayGuardrailEnabledProvider);
     final cleaningTasksAsync = ref.watch(cleaningTasksStreamProvider);
@@ -57,26 +58,22 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final catalogAsync = ref.watch(catalogSummaryProvider);
     final cleaningService = ref.read(cleaningServiceProvider);
 
-    // 1. Venda de Ontem
     final yItems = yesterdayVendaAsync.valueOrNull ?? [];
     final yFornada = yItems.fold<int>(0, (s, e) => s + e.fornadaPacks);
     final yPerda = yItems.fold<int>(0, (s, e) => s + e.perdaPacks);
     final yVenda = yItems.fold<int>(0, (s, e) => s + e.vendaPacks);
     final yLossPct = yFornada > 0 ? (yPerda / yFornada) * 100.0 : 0.0;
 
-    // 2. Fornada de Hoje
     final tEntries = todayFornadaAsync.valueOrNull ?? [];
     final tSessions = todaySessionsAsync.valueOrNull ?? [];
     final tPacks = tEntries.fold<int>(0, (s, e) => s + e.retailPacksQty);
     final tBandejas = tEntries.fold<int>(0, (s, e) => s + e.bandejasQty);
 
-    // 3. Alertas Ativos & Pipeline
     final liveAlerts = liveAlertsAsync.valueOrNull ?? [];
     final criticalCount = liveAlerts.where((a) => a.severity == AlertSeverity.critico).length;
     final openPipelineCount =
         (pipelineAsync.valueOrNull ?? []).where((a) => a.status != kAlertStatusResolvido).length;
 
-    // 4. Limpeza POP-14 (Hoje)
     final allTasks = cleaningTasksAsync.valueOrNull ?? [];
     final allLogs = cleaningLogsAsync.valueOrNull ?? [];
     final dailyTasks = allTasks.where((t) => t.frequency == 'diaria').toList();
@@ -91,42 +88,40 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
     return ListView(
       children: [
-        // Banner condicional de Conferência Semanal
         WeeklyAuditReminderBanner(onOpenAudit: () => widget.onOpenInventoryTab(2)),
 
-        // Diário da Padaria (5 dias)
         const DailyContextStrip(compact: false),
         const SizedBox(height: 14),
 
-        // Linha 1: 4 Cards Principais do Painel
+        // Linha 1: 4 Hero KPIs (Camada 2 & 4 + Números Tabulares)
         Row(
           children: [
             _DashboardMetricCard(
-              title: 'Venda de Ontem',
+              title: 'VENDA DE ONTEM',
               value: '$yVenda pct',
               subtitle: yFornada == 0
                   ? 'Sem fornada registrada ontem'
                   : 'Fornada: $yFornada • Perda: $yPerda (${yLossPct.toStringAsFixed(1).replaceAll('.', ',')}%)',
               icon: Icons.point_of_sale_outlined,
-              color: yLossPct > 15 ? AppColors.danger : AppColors.success,
-              bgColor: yLossPct > 15 ? AppColors.dangerSoft : AppColors.successSoft,
+              color: yLossPct > 15 ? AppColors.metricPerda : AppColors.metricVenda,
+              bgColor: yLossPct > 15 ? AppColors.metricPerdaSoft : AppColors.metricVendaSoft,
               onTap: () => widget.onOpenPadariaFpTab(2),
             ),
             const SizedBox(width: 14),
             _DashboardMetricCard(
-              title: 'Fornada de Hoje',
+              title: 'FORNADA DE HOJE',
               value: '$tPacks pct',
               subtitle: tSessions.isEmpty
                   ? 'Nenhuma sessão lançada hoje'
                   : '${tSessions.length} sessão(ões) • $tBandejas bandejas (Pão Francês)',
               icon: Icons.local_fire_department_outlined,
-              color: AppColors.diaRed,
-              bgColor: AppColors.diaRedSoft,
+              color: AppColors.metricFornada,
+              bgColor: AppColors.metricFornadaSoft,
               onTap: () => widget.onOpenPadariaFpTab(0),
             ),
             const SizedBox(width: 14),
             _DashboardMetricCard(
-              title: 'Alertas & Pedidos',
+              title: 'ALERTAS & PEDIDOS',
               value: '${liveAlerts.length}',
               subtitle: '$invAlertsCount estoque • $expAlertsCount validades • $openPipelineCount pipeline',
               icon: Icons.notifications_active_outlined,
@@ -136,7 +131,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
             const SizedBox(width: 14),
             _DashboardMetricCard(
-              title: 'Limpeza POP-14 (Hoje)',
+              title: 'LIMPEZA POP-14 (HOJE)',
               value: '$dailyDone / ${dailyTasks.length}',
               subtitle: dailyDone == dailyTasks.length && dailyTasks.isNotEmpty
                   ? 'Rotina diária 100% concluída'
@@ -155,7 +150,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ),
         const SizedBox(height: 16),
 
-        // Linha 2: Meta Mensal ≤ 15% + Próximos do Vencimento (lado a lado)
+        // Linha 2: Meta Mensal ≤ 15% + Próximos do Vencimento
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -176,8 +171,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ),
         const SizedBox(height: 16),
 
-        // Linha 3: NOVO Gráfico Venda × Perda (2 variáveis — 7d / 14d)
-        _buildVendaPerdaChartCard(trendPoints),
+        // Linha 3: Gráfico Venda × Perda (Camada 2 • a partir do Dia Zero 07/12/2026)
+        _buildVendaPerdaChartCard(trendPoints, dayZero),
         const SizedBox(height: 16),
 
         // Linha 4: Últimas 2 Vendas & Perdas
@@ -191,7 +186,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   children: [
                     const Icon(Icons.history_outlined, size: 20, color: AppColors.info),
                     const SizedBox(width: 8),
-                    Text('Últimas 2 Vendas & Perdas', style: Theme.of(context).textTheme.titleMedium),
+                    const Text('Últimas 2 Vendas & Perdas', style: AppTextStyles.sectionTitle),
                     const Spacer(),
                     TextButton(
                       onPressed: () => widget.onOpenPadariaFpTab(2),
@@ -212,29 +207,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'VENDAS RECENTES (ÚLTIMOS 2 DIAS)',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
+                          const Text('VENDAS RECENTES (ÚLTIMOS 2 DIAS)', style: AppTextStyles.microHeader),
                           const SizedBox(height: 8),
                           if (latestProd.latestTwoVendas.isEmpty)
-                            const Text(
-                              'Nenhuma venda calculada ainda.',
-                              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                            )
+                            const Text('Nenhuma venda calculada ainda.', style: AppTextStyles.bodySecondary)
                           else
                             ...latestProd.latestTwoVendas.map((recap) {
                               final dt = parseIsoDate(recap.dateIso);
                               final pctTxt = '${recap.lossPercent.toStringAsFixed(1).replaceAll('.', ',')}%';
                               final lossColor = recap.lossPercent == 0
-                                  ? AppColors.success
+                                  ? AppColors.metricVenda
                                   : recap.lossPercent <= 15
                                       ? AppColors.info
-                                      : AppColors.danger;
+                                      : AppColors.metricPerda;
                               return InkWell(
                                 onTap: () => widget.onOpenPadariaFpTab(2),
                                 borderRadius: BorderRadius.circular(8),
@@ -246,23 +231,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                         child: Column(
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
-                                            Text(
-                                              dayFmt.format(dt),
-                                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-                                            ),
+                                            Text(dayFmt.format(dt), style: AppTextStyles.itemPrimary),
                                             Text(
                                               'Fornada: ${recap.fornadaPacks} pct • Perda: ${recap.perdaPacks} pct',
-                                              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                              style: AppTextStyles.bodySecondary,
                                             ),
                                           ],
                                         ),
                                       ),
                                       Text(
                                         '${recap.vendaPacks} pct',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w800,
+                                        style: AppTextStyles.metricNumber(
                                           fontSize: 14,
-                                          color: AppColors.success,
+                                          color: AppColors.metricVenda,
                                         ),
                                       ),
                                       const SizedBox(width: 8),
@@ -285,20 +266,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'ÚLTIMAS 2 PERDAS REGISTRADAS',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
+                          const Text('ÚLTIMAS 2 PERDAS REGISTRADAS', style: AppTextStyles.microHeader),
                           const SizedBox(height: 8),
                           if (latestProd.latestTwoPerdas.isEmpty)
-                            const Text(
-                              'Nenhuma perda registrada ainda.',
-                              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                            )
+                            const Text('Nenhuma perda registrada ainda.', style: AppTextStyles.bodySecondary)
                           else
                             ...latestProd.latestTwoPerdas.map((rec) {
                               final e = rec.entry;
@@ -312,19 +283,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                   padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
                                   child: Row(
                                     children: [
+                                      if (prod != null) ...[
+                                        AppCodeChip(code: prod.scaleCode, fontSize: 11),
+                                        const SizedBox(width: 8),
+                                      ],
                                       Expanded(
                                         child: Column(
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              '${prod?.scaleCode ?? ""} ${prod?.name ?? "Produto"}',
-                                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                                              prod?.name ?? 'Produto',
+                                              style: AppTextStyles.itemPrimary,
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                             ),
                                             Text(
                                               '${shortFmt.format(parseIsoDate(e.loggedDate))} • ${e.cause}$uppTxt',
-                                              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                              style: AppTextStyles.bodySecondary,
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                             ),
@@ -333,10 +308,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                       ),
                                       Text(
                                         '-${e.retailPacksQty} pct',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w800,
+                                        style: AppTextStyles.metricNumber(
                                           fontSize: 13.5,
-                                          color: AppColors.danger,
+                                          color: AppColors.metricPerda,
                                         ),
                                       ),
                                     ],
@@ -355,7 +329,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ),
         const SizedBox(height: 16),
 
-        // Curva ABC: SKUs com Alta Perda (> 25% nos últimos 14d) — sugestão de alternar dias
+        // Curva ABC: SKUs com Alta Perda (> 25% desde o Dia Zero)
         if (highLossSorted.isNotEmpty) ...[
           Card(
             child: Padding(
@@ -365,11 +339,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.trending_down, size: 19, color: AppColors.danger),
+                      const Icon(Icons.trending_down, size: 19, color: AppColors.metricPerda),
                       const SizedBox(width: 8),
-                      Text(
+                      const Text(
                         'Curva ABC — Alta Perda (> 25% nos últimos 14 dias)',
-                        style: Theme.of(context).textTheme.titleMedium,
+                        style: AppTextStyles.sectionTitle,
                       ),
                       const Spacer(),
                       TextButton(
@@ -385,16 +359,25 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       contentPadding: EdgeInsets.zero,
                       leading: AppStatusBadge(
                         label: '${flag.lossPercent.toStringAsFixed(0)}%',
-                        color: AppColors.danger,
-                        backgroundColor: AppColors.dangerSoft,
+                        color: AppColors.metricPerda,
+                        backgroundColor: AppColors.metricPerdaSoft,
                       ),
-                      title: Text(
-                        '${flag.product.scaleCode} | ${flag.product.name} (${flag.product.brand})',
-                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      title: Row(
+                        children: [
+                          AppCodeChip(code: flag.product.scaleCode, fontSize: 11),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '${flag.product.name} (${flag.product.brand})',
+                              style: AppTextStyles.itemPrimary.copyWith(fontSize: 13.5),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
                       ),
                       subtitle: Text(
                         '14d: ${flag.perdaPacks} perdidos de ${flag.fornadaPacks} assados • Sugestão: ${flag.recommendation}',
-                        style: const TextStyle(fontSize: 12),
+                        style: AppTextStyles.bodySecondary,
                       ),
                     );
                   }),
@@ -405,7 +388,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           const SizedBox(height: 16),
         ],
 
-        // Linha Inferior: Alertas Prioritários (Esquerda) + Ações Rápidas & Base Local (Direita)
+        // Linha Inferior: Alertas Prioritários + Ações Rápidas & Base Local
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -421,7 +404,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         children: [
                           const Icon(Icons.priority_high, size: 20, color: AppColors.diaRed),
                           const SizedBox(width: 6),
-                          Text('Alertas Prioritários', style: Theme.of(context).textTheme.titleMedium),
+                          const Text('Alertas Prioritários', style: AppTextStyles.sectionTitle),
                           const Spacer(),
                           TextButton(
                             onPressed: () => widget.onNavigate(5),
@@ -434,18 +417,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 28),
                           child: Center(
-                            child: Text(
-                              'Nenhum alerta pendente no momento.',
-                              style: TextStyle(color: AppColors.textSecondary),
-                            ),
+                            child: Text('Nenhum alerta pendente no momento.', style: AppTextStyles.bodySecondary),
                           ),
                         )
                       else
                         ...liveAlerts.take(6).map((alert) {
                           final color = switch (alert.severity) {
                             AlertSeverity.critico => AppColors.danger,
-                            AlertSeverity.urgente => AppColors.warning,
-                            AlertSeverity.atencao => const Color(0xFF9A3412),
+                            AlertSeverity.urgente => AppColors.urgentOrange,
+                            AlertSeverity.atencao => AppColors.warning,
                             AlertSeverity.aviso => AppColors.info,
                           };
                           final domainTag = alert.isInventoryAlert
@@ -459,18 +439,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             leading: Icon(Icons.circle, size: 10, color: color),
                             title: Text(
                               alert.title,
-                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                              style: AppTextStyles.itemPrimary.copyWith(fontSize: 13.5),
                               overflow: TextOverflow.ellipsis,
                             ),
                             subtitle: Text(
                               '[$domainTag] ${alert.detail}',
-                              style: const TextStyle(fontSize: 12),
+                              style: AppTextStyles.bodySecondary,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            trailing: TextButton(
+                            trailing: AppTonalButton(
+                              label: 'Abrir',
+                              color: AppColors.textPrimary,
+                              backgroundColor: AppColors.surfaceSubtle,
+                              compact: true,
                               onPressed: () => widget.onNavigate(5),
-                              child: const Text('Abrir'),
                             ),
                           );
                         }),
@@ -490,7 +473,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Ações Rápidas', style: Theme.of(context).textTheme.titleMedium),
+                          const Text('Ações Rápidas', style: AppTextStyles.sectionTitle),
                           const SizedBox(height: 12),
                           Wrap(
                             spacing: 8,
@@ -501,10 +484,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                 icon: const Icon(Icons.local_fire_department_outlined, size: 17),
                                 label: const Text('Lançar Fornada'),
                               ),
-                              OutlinedButton.icon(
+                              AppTonalButton(
+                                label: 'Lançar Perda',
+                                icon: Icons.delete_outline,
+                                color: AppColors.metricPerda,
+                                backgroundColor: AppColors.metricPerdaSoft,
                                 onPressed: () => widget.onOpenPadariaFpTab(1),
-                                icon: const Icon(Icons.delete_outline, size: 17),
-                                label: const Text('Lançar Perda'),
                               ),
                               OutlinedButton.icon(
                                 onPressed: () => widget.onNavigate(2),
@@ -547,7 +532,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                             ),
                             subtitle: const Text(
-                              'Mostra média das últimas 4 semanas ao lançar Fornada (rollback imediato).',
+                              'Mostra média das últimas 4 semanas ao lançar Fornada (a partir de 07/12).',
                               style: TextStyle(fontSize: 11.5),
                             ),
                             value: guardrailEnabled,
@@ -559,8 +544,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             children: [
                               const Icon(Icons.storage_outlined, size: 18, color: AppColors.success),
                               const SizedBox(width: 8),
-                              Text('Base Local (${AppTheme.appVersion})',
-                                  style: Theme.of(context).textTheme.titleMedium),
+                              const Text('Base Local (${AppTheme.appVersion})', style: AppTextStyles.sectionTitle),
                             ],
                           ),
                           const SizedBox(height: 8),
@@ -569,17 +553,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             error: (_, _) => const SizedBox.shrink(),
                             data: (stats) => Text(
                               '${stats['productsActive']} produtos ativos • ${stats['consumables']} consumíveis • ${stats['cleaningTasks']} tarefas POP-14',
-                              style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                              style: AppTextStyles.bodySecondary,
                             ),
                           ),
                           const SizedBox(height: 8),
                           SelectableText(
                             widget.itemFilePath,
-                            style: const TextStyle(
-                              fontFamily: 'Consolas',
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                            ),
+                            style: AppTextStyles.codePill(fontSize: 11),
                           ),
                         ],
                       ),
@@ -594,8 +574,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  /// Gráfico de 2 variáveis (Venda × Perda por dia) usando fl_chart
-  Widget _buildVendaPerdaChartCard(List<DailyTrendPoint> points) {
+  /// Gráfico de 2 variáveis (Venda × Perda por dia — Camada 2 + Dia Zero 07/12/2026)
+  Widget _buildVendaPerdaChartCard(List<DailyTrendPoint> points, DateTime dayZero) {
     final maxVal = points.fold<int>(0, (m, p) {
       final hi = p.vendaPacks > p.perdaPacks ? p.vendaPacks : p.perdaPacks;
       return hi > m ? hi : m;
@@ -612,13 +592,24 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           children: [
             Row(
               children: [
-                const Icon(Icons.bar_chart_outlined, size: 20, color: AppColors.diaRed),
+                const Icon(Icons.bar_chart_outlined, size: 20, color: AppColors.metricFornada),
                 const SizedBox(width: 8),
-                Text('Gráfico Venda × Perda (Pacotes / Dia)', style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  'Venda × Perda (Pacotes / Dia • desde ${shortFmt.format(dayZero)})',
+                  style: AppTextStyles.sectionTitle,
+                ),
                 const SizedBox(width: 14),
-                _legendDot(AppColors.success, 'Venda'),
-                const SizedBox(width: 10),
-                _legendDot(AppColors.danger, 'Perda'),
+                const AppLegendPill(
+                  label: 'Venda',
+                  color: AppColors.metricVenda,
+                  backgroundColor: AppColors.metricVendaSoft,
+                ),
+                const SizedBox(width: 8),
+                const AppLegendPill(
+                  label: 'Perda',
+                  color: AppColors.metricPerda,
+                  backgroundColor: AppColors.metricPerdaSoft,
+                ),
                 const Spacer(),
                 SegmentedButton<int>(
                   showSelectedIcon: false,
@@ -638,8 +629,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 height: 140,
                 child: Center(
                   child: Text(
-                    'Sem registros de Fornada/Perda nos últimos dias para exibir o gráfico.',
-                    style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                    'Sem registros de Fornada/Perda a partir de 07/12/2026 para exibir o gráfico.',
+                    style: AppTextStyles.bodySecondary,
                   ),
                 ),
               )
@@ -668,7 +659,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           reservedSize: 34,
                           getTitlesWidget: (val, _) => Text(
                             '${val.toInt()}',
-                            style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                            style: AppTextStyles.codePill(color: AppColors.textMuted, fontSize: 11),
                           ),
                         ),
                       ),
@@ -684,7 +675,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                               padding: const EdgeInsets.only(top: 6),
                               child: Text(
                                 shortFmt.format(dt),
-                                style: const TextStyle(fontSize: 10.5, color: AppColors.textSecondary),
+                                style: AppTextStyles.codePill(color: AppColors.textSecondary, fontSize: 10.5),
                               ),
                             );
                           },
@@ -708,20 +699,20 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     ),
                     barGroups: List.generate(points.length, (i) {
                       final pt = points[i];
-                      final rodWidth = _chartDays == 7 ? 14.0 : 8.5;
+                      final rodWidth = points.length <= 7 ? 15.0 : 9.5;
                       return BarChartGroupData(
                         x: i,
-                        barsSpace: 3,
+                        barsSpace: 4,
                         barRods: [
                           BarChartRodData(
                             toY: pt.vendaPacks.toDouble(),
-                            color: AppColors.success,
+                            color: AppColors.metricVenda,
                             width: rodWidth,
                             borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
                           ),
                           BarChartRodData(
                             toY: pt.perdaPacks.toDouble(),
-                            color: AppColors.danger,
+                            color: AppColors.metricPerda,
                             width: rodWidth,
                             borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
                           ),
@@ -734,21 +725,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _legendDot(Color color, String label) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
-        ),
-        const SizedBox(width: 4),
-        Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-      ],
     );
   }
 }
@@ -789,37 +765,30 @@ class _DashboardMetricCard extends StatelessWidget {
                 Row(
                   children: [
                     Container(
-                      width: 36,
-                      height: 36,
+                      width: 34,
+                      height: 34,
                       decoration: BoxDecoration(
                         color: bgColor,
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: Icon(icon, color: color, size: 20),
+                      child: Icon(icon, color: color, size: 19),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         title,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textSecondary,
-                        ),
+                        style: AppTextStyles.microHeader,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
-                Text(
-                  value,
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: color),
-                ),
+                Text(value, style: AppTextStyles.heroKpi(color: color)),
                 const SizedBox(height: 4),
                 Text(
                   subtitle,
-                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  style: AppTextStyles.bodySecondary,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),

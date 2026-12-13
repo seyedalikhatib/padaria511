@@ -6,11 +6,13 @@ import '../../data/database/database_provider.dart';
 const String kWeatherNormal = 'normal';
 const String kWeatherChuva = 'chuva';
 const String kWeatherTempestade = 'tempestade';
+const String kWeatherFerias = 'ferias';
 
 const Map<String, String> kWeatherLabels = {
   kWeatherNormal: 'Normal',
   kWeatherChuva: 'Chuva',
   kWeatherTempestade: 'Tempestade',
+  kWeatherFerias: 'Férias',
 };
 
 const List<String> kAnomalyReasons = [

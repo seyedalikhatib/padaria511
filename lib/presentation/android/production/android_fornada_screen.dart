@@ -65,9 +65,10 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
     return kPromoNormal;
   }
 
-  /// Calcula a média de venda das últimas 4 ocorrências do mesmo dia da semana por produto
+  /// Calcula a média de venda das últimas 4 ocorrências do mesmo dia da semana (desde o Dia Zero 07/12/2026)
   Map<String, ({int samples, double avgVenda})> _computeWeekdayAverages({
     required int weekday,
+    required DateTime dayZero,
     required List<FornadaEntry> allFornadas,
     required List<PerdaEntry> allPerdas,
   }) {
@@ -75,7 +76,8 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
     final bakedByProdDate = <String, Map<String, int>>{};
     for (final f in allFornadas) {
       if (f.entryDate == todayIso) continue;
-      if (parseIsoDate(f.entryDate).weekday != weekday) continue;
+      final dt = parseIsoDate(f.entryDate);
+      if (dt.isBefore(dayZero) || dt.weekday != weekday) continue;
       bakedByProdDate.putIfAbsent(f.productId, () => {});
       bakedByProdDate[f.productId]![f.entryDate] =
           (bakedByProdDate[f.productId]![f.entryDate] ?? 0) + f.retailPacksQty;
@@ -83,7 +85,8 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
 
     final lostByProdDate = <String, Map<String, int>>{};
     for (final p in allPerdas) {
-      if (parseIsoDate(p.originDate).weekday != weekday) continue;
+      final dt = parseIsoDate(p.originDate);
+      if (dt.isBefore(dayZero) || dt.weekday != weekday) continue;
       lostByProdDate.putIfAbsent(p.productId, () => {});
       lostByProdDate[p.productId]![p.originDate] =
           (lostByProdDate[p.productId]![p.originDate] ?? 0) + p.retailPacksQty;
@@ -138,16 +141,12 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '${product.scaleCode} | ${product.name}',
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-                  ),
+                  Text('${product.scaleCode} | ${product.name}', style: AppTextStyles.sectionTitle),
                   Text(
                     '${product.brand} • $unitsPerPack unid./pct (${packs * unitsPerPack} un. total)'
                     '${alreadyBakedToday > 0 ? " • Já lançado no dia: $alreadyBakedToday pct" : ""}',
-                    style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                    style: AppTextStyles.bodySecondary,
                   ),
-                  // Aviso silencioso de dia da semana (considerando o total acumulado do dia + este lote)
                   WeekdayGuardrailBanner(
                     product: product,
                     entryDate: _selectedDate,
@@ -329,10 +328,7 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Editar — ${product?.name ?? "Produto"}',
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-                ),
+                Text('Editar — ${product?.name ?? "Produto"}', style: AppTextStyles.sectionTitle),
                 if (isPF) ...[
                   const SizedBox(height: 12),
                   const Text(
@@ -467,12 +463,12 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
     final allFornadas = ref.watch(allFornadaStreamProvider).valueOrNull ?? [];
     final allPerdas = ref.watch(allPerdaStreamProvider).valueOrNull ?? [];
     final guardrailEnabled = ref.watch(weekdayGuardrailEnabledProvider);
+    final dayZero = ref.watch(registryDayZeroProvider);
     final highLossFlags = ref.watch(highLossSkuFlagsProvider);
 
     final entries = entriesAsync.valueOrNull ?? [];
     final totalPacks = entries.fold<int>(0, (s, e) => s + e.retailPacksQty);
 
-    // Totais já assados/embalados no dia selecionado por produto
     final bakedPacksByProd = <String, int>{};
     final bakedBandejasByProd = <String, int>{};
     for (final e in entries) {
@@ -483,6 +479,7 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
     final weekdayAvgs = guardrailEnabled
         ? _computeWeekdayAverages(
             weekday: _selectedDate.weekday,
+            dayZero: dayZero,
             allFornadas: allFornadas,
             allPerdas: allPerdas,
           )
@@ -510,7 +507,7 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
               const Spacer(),
               Text(
                 '$totalPacks pct',
-                style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.diaRed),
+                style: AppTextStyles.metricNumber(color: AppColors.metricFornada, fontSize: 14),
               ),
             ],
           ),
@@ -531,7 +528,7 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
           child: TabBarView(
             controller: _tabController,
             children: [
-              // Aba 1: Seleção de Produtos (com total já assado no dia + Média do dia da semana)
+              // Aba 1: Seleção de Produtos (total assado + Média desde Dia Zero + botão tonal)
               productsAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => Center(child: Text('Erro: $e')),
@@ -672,21 +669,30 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                                   final (Color badgeColor, Color badgeBg) = hitTarget
                                       ? (AppColors.warning, AppColors.warningSoft)
                                       : bakedToday > 0
-                                          ? (AppColors.success, AppColors.successSoft)
-                                          : (AppColors.textSecondary, AppColors.background);
+                                          ? (AppColors.metricVenda, AppColors.metricVendaSoft)
+                                          : (AppColors.textSecondary, AppColors.surfaceSubtle);
 
                                   return ListTile(
                                     dense: true,
                                     contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                                    title: Text(
-                                      '${prod.scaleCode} | ${prod.name}',
-                                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                                    title: Row(
+                                      children: [
+                                        AppCodeChip(code: prod.scaleCode, fontSize: 11),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            prod.name,
+                                            style: AppTextStyles.itemPrimary.copyWith(fontSize: 13.5),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                     subtitle: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         const SizedBox(height: 2),
-                                        Text(prod.brand, style: const TextStyle(fontSize: 11.5)),
+                                        Text(prod.brand, style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5)),
                                         const SizedBox(height: 4),
                                         Wrap(
                                           spacing: 6,
@@ -703,23 +709,26 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                                               const AppStatusBadge(
                                                 label: 'ESGOTADO',
                                                 color: AppColors.textSecondary,
-                                                backgroundColor: AppColors.background,
+                                                backgroundColor: AppColors.surfaceSubtle,
                                                 fontSize: 10,
                                               ),
                                             if (highLoss != null)
                                               AppStatusBadge(
                                                 label: 'Alta Perda ${highLoss.lossPercent.toStringAsFixed(0)}%',
-                                                color: AppColors.danger,
-                                                backgroundColor: AppColors.dangerSoft,
+                                                color: AppColors.metricPerda,
+                                                backgroundColor: AppColors.metricPerdaSoft,
                                                 fontSize: 10,
                                               ),
                                           ],
                                         ),
                                       ],
                                     ),
-                                    trailing: FilledButton(
+                                    trailing: AppTonalButton(
+                                      label: '+',
+                                      color: AppColors.diaRed,
+                                      backgroundColor: AppColors.diaRedSoft,
+                                      compact: true,
                                       onPressed: () => _showLogSheet(prod, sessions, entries),
-                                      child: const Text('+'),
                                     ),
                                   );
                                 },
@@ -766,14 +775,13 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                                 children: [
                                   Text(
                                     'Fornada #${s.sessionNumber} • ${timeFmt.format(s.startedAt)}',
-                                    style: const TextStyle(fontWeight: FontWeight.w700),
+                                    style: AppTextStyles.itemPrimary,
                                   ),
                                   const Spacer(),
                                   if (bSum > 0)
                                     Text(
                                       '$bSum/4 band.',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
+                                      style: AppTextStyles.metricNumber(
                                         fontSize: 12,
                                         color: bSum > 4 ? AppColors.warning : AppColors.info,
                                       ),
@@ -805,7 +813,7 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                                           ),
                                           Text(
                                             '${entry.retailPacksQty} pct${showB ? " (${entry.bandejasQty}b)" : ""}',
-                                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                                            style: AppTextStyles.metricNumber(fontSize: 12.5),
                                           ),
                                           IconButton(
                                             visualDensity: VisualDensity.compact,
@@ -850,7 +858,7 @@ class _AndroidFornadaScreenState extends ConsumerState<AndroidFornadaScreen>
                                               const AppStatusBadge(
                                                 label: 'Tarde/Noite',
                                                 color: AppColors.textSecondary,
-                                                backgroundColor: AppColors.background,
+                                                backgroundColor: AppColors.surfaceSubtle,
                                                 fontSize: 10.5,
                                               ),
                                           ],

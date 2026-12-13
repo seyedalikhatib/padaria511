@@ -4,54 +4,608 @@ import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../domain/services/alerts_service.dart';
+import '../../../domain/services/cleaning_service.dart';
 import '../../../domain/services/industrial_bread_service.dart';
 import '../../../domain/services/inventory_service.dart';
+import '../../../domain/services/production_service.dart';
 import '../../shared/confirm_delete_dialog.dart';
 import '../../shared/ui_kit.dart';
 
 class AlertsScreen extends ConsumerStatefulWidget {
   final ValueChanged<int>? onNavigate;
+  final int initialTab;
 
-  const AlertsScreen({super.key, this.onNavigate});
+  const AlertsScreen({
+    super.key,
+    this.onNavigate,
+    this.initialTab = 0,
+  });
 
   @override
   ConsumerState<AlertsScreen> createState() => _AlertsScreenState();
 }
 
-class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerProviderStateMixin {
+class _AlertsScreenState extends ConsumerState<AlertsScreen>
+    with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-  String _invFilter = 'todos'; // todos, product, consumable
-  String _valFilter = 'todos'; // todos, industrial, post_open, oil_wash
-  String _pipelineFilter = 'todos'; // todos, aviso, pedido
+  final _searchCtrl = TextEditingController();
+  String _stockTypeFilter = 'todos'; // 'todos', 'product', 'consumable'
+  String _categoryFilter = 'Todas';
+  String _pipelineFilter = 'abertos'; // 'abertos', 'aviso', 'pedido'
   bool _exportingPdf = false;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(
+      length: 4,
+      vsync: this,
+      initialIndex: widget.initialTab.clamp(0, 3),
+    );
   }
 
   @override
   void dispose() {
     _tabController.dispose();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
-  (Color, Color) _sevColors(AlertSeverity s) => switch (s) {
-        AlertSeverity.critico => (AppColors.danger, AppColors.dangerSoft),
-        AlertSeverity.urgente => (AppColors.warning, AppColors.warningSoft),
-        AlertSeverity.atencao => (const Color(0xFF9A3412), AppColors.warningSoft),
-        AlertSeverity.aviso => (AppColors.info, AppColors.infoSoft),
-      };
+  (Color fg, Color bg) _severityColors(AlertSeverity sev, {String? pipelineStatus}) {
+    if (pipelineStatus == kAlertStatusPedido) {
+      return (AppColors.info, AppColors.infoSoft);
+    }
+    if (pipelineStatus == kAlertStatusAviso && sev == AlertSeverity.atencao) {
+      return (AppColors.warning, AppColors.warningSoft);
+    }
+    return switch (sev) {
+      AlertSeverity.critico => (AppColors.danger, AppColors.dangerSoft),
+      AlertSeverity.urgente => (AppColors.urgentOrange, AppColors.urgentOrangeSoft),
+      AlertSeverity.atencao => (AppColors.warning, AppColors.warningSoft),
+      AlertSeverity.aviso => (AppColors.info, AppColors.infoSoft),
+    };
+  }
 
-  Future<void> _exportIndustrialReport() async {
+  String _stageBadgeLabel(DetectedAlert alert) {
+    if (alert.pipelineStatus == kAlertStatusPedido) {
+      return 'PEDIDO ENVIADO';
+    }
+    if (alert.pipelineStatus == kAlertStatusAviso) {
+      return 'EM AVISO • ${alert.severity.stageLabel}';
+    }
+    return alert.severity.stageLabel;
+  }
+
+  Future<void> _showDefineStateDialog(DetectedAlert alert) async {
+    String selectedState = alert.pipelineStatus ?? kAlertStatusPedido;
+    final noteCtrl = TextEditingController();
+    final reasonCtrl = TextEditingController();
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) {
+          final isForce = selectedState == kAlertStatusResolvido;
+          final isRec = selectedState == kAlertStatusRecebido;
+          final canConfirm = !isForce || reasonCtrl.text.trim().isNotEmpty;
+
+          Widget stateTile({
+            required String value,
+            required String title,
+            required String subtitle,
+            Color activeColor = AppColors.diaRed,
+            Color activeBg = AppColors.diaRedSoft,
+          }) {
+            final selected = selectedState == value;
+            return InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => setD(() => selectedState = value),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: selected ? activeBg : AppColors.surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: selected ? activeColor : AppColors.border,
+                    width: selected ? 1.5 : 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                      size: 20,
+                      color: selected ? activeColor : AppColors.textMuted,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
+                              color: selected ? activeColor : AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(subtitle, style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          final confirmLabel = switch (selectedState) {
+            kAlertStatusAviso => 'Salvar Aviso',
+            kAlertStatusPedido => 'Registrar Pedido',
+            kAlertStatusRecebido => 'Marcar Recebido',
+            _ => 'Forçar Resolução',
+          };
+
+          return AlertDialog(
+            title: const Text('Definir Estado do Item no Pipeline'),
+            content: SizedBox(
+              width: 500,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(alert.title, style: AppTextStyles.itemPrimary),
+                    const SizedBox(height: 2),
+                    Text(alert.detail, style: AppTextStyles.bodySecondary),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Em qual fase este item está agora?',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                    ),
+                    const SizedBox(height: 8),
+                    stateTile(
+                      value: kAlertStatusAviso,
+                      title: 'Aviso (Em acompanhamento)',
+                      subtitle: 'Reduz alerta para Atenção e registra no pipeline antes de pedir.',
+                      activeColor: AppColors.warning,
+                      activeBg: AppColors.warningSoft,
+                    ),
+                    const SizedBox(height: 8),
+                    stateTile(
+                      value: kAlertStatusPedido,
+                      title: 'Pedido (Já comunicado ao gerente / solicitado ao CD)',
+                      subtitle: 'Muda a cor para azul (Pedido Enviado) enquanto aguarda entrega.',
+                      activeColor: AppColors.info,
+                      activeBg: AppColors.infoSoft,
+                    ),
+                    const SizedBox(height: 8),
+                    stateTile(
+                      value: kAlertStatusRecebido,
+                      title: 'Recebido (Entrega automática / mercadoria já chegou)',
+                      subtitle: 'Resolve automaticamente e move para a aba Resolvidos.',
+                      activeColor: AppColors.success,
+                      activeBg: AppColors.successSoft,
+                    ),
+                    const SizedBox(height: 8),
+                    stateTile(
+                      value: kAlertStatusResolvido,
+                      title: 'Forçar Resolução (Encerrar manualmente)',
+                      subtitle: 'Exige justificativa obrigatória, limpa o alerta ativo e move aos Resolvidos.',
+                      activeColor: AppColors.diaRed,
+                      activeBg: AppColors.diaRedSoft,
+                    ),
+                    const SizedBox(height: 12),
+                    if (!isForce)
+                      TextField(
+                        controller: noteCtrl,
+                        decoration: InputDecoration(
+                          labelText: isRec ? 'Observação do recebimento (opcional)' : 'Observação (opcional)',
+                          border: const OutlineInputBorder(),
+                        ),
+                      ),
+                    if (isForce)
+                      TextField(
+                        controller: reasonCtrl,
+                        autofocus: true,
+                        maxLines: 2,
+                        onChanged: (_) => setD(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Justificativa obrigatória para forçar resolução *',
+                          hintText: 'Ex.: mudar de fornecedor, item descontinuado...',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+              FilledButton.icon(
+                onPressed: canConfirm
+                    ? () async {
+                        await ref.read(alertsServiceProvider).upsertPipelineAlert(
+                              itemId: alert.itemId,
+                              itemType: alert.itemType,
+                              message: noteCtrl.text.trim().isEmpty
+                                  ? '${alert.title} — ${alert.detail}'
+                                  : '${alert.title} — ${noteCtrl.text.trim()}',
+                              daysRemainingEst: alert.daysRemainingEst,
+                              selectedState: selectedState,
+                              resolutionReason: isForce ? reasonCtrl.text : noteCtrl.text,
+                            );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          final msg = switch (selectedState) {
+                            kAlertStatusResolvido => 'Resolvido manualmente e movido para Resolvidos.',
+                            kAlertStatusRecebido => 'Marcado como Recebido e resolvido.',
+                            kAlertStatusPedido => 'Pedido registrado — alerta atualizado para Pedido Enviado.',
+                            _ => 'Item colocado em Aviso no Pipeline.',
+                          };
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(msg), backgroundColor: AppColors.success),
+                          );
+                        }
+                      }
+                    : null,
+                icon: const Icon(Icons.check, size: 17),
+                label: Text(confirmLabel),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showManualOrderDialog() async {
+    final msgCtrl = TextEditingController();
+    String itemType = 'product';
+    String selectedState = kAlertStatusPedido;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('Novo Pedido Manual no Pipeline'),
+          content: SizedBox(
+            width: 440,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: msgCtrl,
+                  autofocus: true,
+                  onChanged: (_) => setD(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Descrição do item / pedido *',
+                    hintText: 'Ex.: Solicitar 5 cx Pão de Queijo Tradicional',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'Tipo',
+                          border: OutlineInputBorder(),
+                          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            value: itemType,
+                            isExpanded: true,
+                            items: const [
+                              DropdownMenuItem(value: 'product', child: Text('Produto Padaria')),
+                              DropdownMenuItem(value: 'consumable', child: Text('Consumível / Emb.')),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) setD(() => itemType = v);
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'Estado Inicial',
+                          border: OutlineInputBorder(),
+                          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            value: selectedState,
+                            isExpanded: true,
+                            items: const [
+                              DropdownMenuItem(value: kAlertStatusAviso, child: Text('Aviso')),
+                              DropdownMenuItem(value: kAlertStatusPedido, child: Text('Pedido')),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) setD(() => selectedState = v);
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+            FilledButton(
+              onPressed: msgCtrl.text.trim().isNotEmpty
+                  ? () async {
+                      await ref.read(alertsServiceProvider).upsertPipelineAlert(
+                            itemId: 'manual_${DateTime.now().millisecondsSinceEpoch}',
+                            itemType: itemType,
+                            message: msgCtrl.text,
+                            selectedState: selectedState,
+                          );
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    }
+                  : null,
+              child: const Text('Adicionar'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showEditPipelineDialog(StockAlert entry) async {
+    String selectedState = entry.status;
+    final msgCtrl = TextEditingController(text: entry.message);
+    final reasonCtrl = TextEditingController(text: entry.resolutionReason ?? '');
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) {
+          final isForce = selectedState == kAlertStatusResolvido;
+          final isRec = selectedState == kAlertStatusRecebido;
+          final canSave = msgCtrl.text.trim().isNotEmpty && (!isForce || reasonCtrl.text.trim().isNotEmpty);
+
+          return AlertDialog(
+            title: const Text('Editar Registro do Pipeline'),
+            content: SizedBox(
+              width: 460,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Fase',
+                      border: OutlineInputBorder(),
+                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        value: selectedState,
+                        isExpanded: true,
+                        items: const [
+                          DropdownMenuItem(value: kAlertStatusAviso, child: Text('Aviso (Em aberto)')),
+                          DropdownMenuItem(value: kAlertStatusPedido, child: Text('Pedido (Enviado)')),
+                          DropdownMenuItem(value: kAlertStatusRecebido, child: Text('Recebido (Auto-resolve)')),
+                          DropdownMenuItem(
+                            value: kAlertStatusResolvido,
+                            child: Text('Resolvido (Forçar c/ justificativa)'),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setD(() => selectedState = v);
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: msgCtrl,
+                    maxLines: 2,
+                    onChanged: (_) => setD(() {}),
+                    decoration: const InputDecoration(labelText: 'Descrição *', border: OutlineInputBorder()),
+                  ),
+                  if (isForce || isRec) ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: reasonCtrl,
+                      maxLines: 2,
+                      onChanged: (_) => setD(() {}),
+                      decoration: InputDecoration(
+                        labelText: isForce ? 'Justificativa *' : 'Nota de recebimento (opcional)',
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+              FilledButton(
+                onPressed: canSave
+                    ? () async {
+                        await ref.read(alertsServiceProvider).updatePipelineEntry(
+                              alertId: entry.id,
+                              selectedState: selectedState,
+                              message: msgCtrl.text,
+                              resolutionReason: (isForce || isRec) ? reasonCtrl.text : null,
+                            );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      }
+                    : null,
+                child: const Text('Salvar Alterações'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// Finalizar lote industrial diretamente da aba Validades (Vendido 0 perda vs Perda Ind.)
+  Future<void> _showIndustrialFinalizeDialog(IndustrialBread batch) async {
+    int mode = 0; // 0 = Vendido (0 perda), 1 = Perda total, 2 = Parcial
+    final lossCtrl = TextEditingController(text: '${batch.quantity.clamp(1, 9999)}');
+    String cause = kIndustrialCauseVencido;
+    final notesCtrl = TextEditingController();
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) {
+          final maxQ = batch.quantity.clamp(1, 9999);
+          final parsedLoss = (int.tryParse(lossCtrl.text) ?? 0).clamp(0, maxQ);
+          final soldQty = mode == 0
+              ? maxQ
+              : mode == 1
+                  ? 0
+                  : (maxQ - parsedLoss).clamp(0, maxQ);
+          final lossQty = mode == 0
+              ? 0
+              : mode == 1
+                  ? maxQ
+                  : parsedLoss;
+
+          return AlertDialog(
+            title: Text('Encerrar Lote — ${batch.name}'),
+            content: SizedBox(
+              width: 460,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${batch.brand} • ${batch.quantity} un. • DV ${DateFormat('dd/MM/yyyy').format(parseIsoDate(batch.expiryDate))}',
+                    style: AppTextStyles.bodySecondary,
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Vendido (0 perda)'),
+                        selected: mode == 0,
+                        onSelected: (_) => setD(() => mode = 0),
+                      ),
+                      ChoiceChip(
+                        label: const Text('Perda Total'),
+                        selected: mode == 1,
+                        onSelected: (_) => setD(() => mode = 1),
+                      ),
+                      if (batch.quantity > 1)
+                        ChoiceChip(
+                          label: const Text('Parcial (Vendido + Perda)'),
+                          selected: mode == 2,
+                          onSelected: (_) => setD(() {
+                            mode = 2;
+                            lossCtrl.text = '1';
+                          }),
+                        ),
+                    ],
+                  ),
+                  if (mode == 2) ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: lossCtrl,
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setD(() {}),
+                      decoration: InputDecoration(
+                        labelText: 'Unidades perdidas (de $maxQ)',
+                        helperText: 'Vendidas: $soldQty un. • Perda: $lossQty un.',
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                  if (mode != 0) ...[
+                    const SizedBox(height: 12),
+                    InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: 'Causa da Perda Ind.',
+                        border: OutlineInputBorder(),
+                        contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: cause,
+                          isExpanded: true,
+                          items: kIndustrialPerdaCauses
+                              .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) setD(() => cause = v);
+                          },
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: notesCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Observação (opcional)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: mode == 0 ? AppColors.success : AppColors.diaRed,
+                ),
+                onPressed: () async {
+                  await ref.read(industrialBreadServiceProvider).finalizeBatchOutcome(
+                        batch: batch,
+                        soldQty: soldQty,
+                        lossQty: lossQty,
+                        lossCause: cause,
+                        notes: notesCtrl.text,
+                      );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          lossQty == 0
+                              ? '${batch.name} encerrado como Vendido (0 perda)!'
+                              : 'Encerrado: $soldQty vend. / $lossQty perda registrada em Perda Ind.',
+                        ),
+                        backgroundColor: lossQty == 0 ? AppColors.success : AppColors.warning,
+                      ),
+                    );
+                  }
+                },
+                icon: Icon(mode == 0 ? Icons.check_circle_outline : Icons.delete_outline, size: 17),
+                label: Text(mode == 0 ? 'Confirmar Vendido' : 'Confirmar Encerramento'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _exportNearExpiryPdf() async {
     if (_exportingPdf) return;
     setState(() => _exportingPdf = true);
     try {
       final path = await ref.read(industrialBreadServiceProvider).exportNearExpiryPdfReport(maxDaysAhead: 5);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Relatório PDF gerado: $path'), backgroundColor: AppColors.success),
+          SnackBar(content: Text('PDF de validades salvo: $path'), backgroundColor: AppColors.success),
         );
       }
     } catch (e) {
@@ -65,602 +619,87 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
     }
   }
 
-  Widget _stateOptionTile({
-    required String value,
-    required String groupValue,
-    required String title,
-    required String subtitle,
-    required Color color,
-    required ValueChanged<String> onSelect,
-  }) {
-    final selected = value == groupValue;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: InkWell(
-        onTap: () => onSelect(value),
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: selected ? color.withValues(alpha: 0.08) : AppColors.background,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: selected ? color : AppColors.border,
-              width: selected ? 1.6 : 1,
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                selected ? Icons.radio_button_checked : Icons.radio_button_off,
-                color: selected ? color : AppColors.textSecondary,
-                size: 20,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: selected ? color : AppColors.textPrimary)),
-                    const SizedBox(height: 2),
-                    Text(subtitle, style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  @override
+  Widget build(BuildContext context) {
+    final stockAlerts = ref.watch(inventoryAlertsProvider);
+    final expirationAlerts = ref.watch(expirationAlertsProvider);
+    final routineAlerts = ref.watch(routineAlertsProvider);
+    final validityAndRoutine = [...expirationAlerts, ...routineAlerts];
 
-  Future<void> _showAlertStateDialog(DetectedAlert alert) async {
-    String selectedState = kAlertStatusPedido;
-    final noteCtrl = TextEditingController();
-    final reasonCtrl = TextEditingController();
+    final savedAlerts = ref.watch(stockAlertsStreamProvider).valueOrNull ?? [];
+    final openPipeline = savedAlerts.where((a) => a.status != kAlertStatusResolvido).toList();
+    final resolvedList = savedAlerts.where((a) => a.status == kAlertStatusResolvido).toList();
 
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final isForceResolve = selectedState == kAlertStatusResolvido;
-          final isRecebido = selectedState == kAlertStatusRecebido;
-          final canSave = !isForceResolve || reasonCtrl.text.trim().isNotEmpty;
+    final breads = ref.watch(industrialBreadsStreamProvider).valueOrNull ?? [];
+    final breadMap = {for (final b in breads) b.id: b};
+    final tasks = ref.watch(cleaningTasksStreamProvider).valueOrNull ?? [];
+    final taskMap = {for (final t in tasks) t.id: t};
 
-          return AlertDialog(
-            title: const Text('Definir Estado do Item no Pipeline'),
-            content: SizedBox(
-              width: 520,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(alert.title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
-                    const SizedBox(height: 4),
-                    Text(alert.detail, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Em qual fase este item está agora?',
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                    ),
-                    const SizedBox(height: 8),
-                    _stateOptionTile(
-                      value: kAlertStatusAviso,
-                      groupValue: selectedState,
-                      title: 'Aviso (Em acompanhamento)',
-                      subtitle: 'Registrar no pipeline para monitorar antes de pedir.',
-                      color: AppColors.warning,
-                      onSelect: (v) => setDialogState(() => selectedState = v),
-                    ),
-                    _stateOptionTile(
-                      value: kAlertStatusPedido,
-                      groupValue: selectedState,
-                      title: 'Pedido (Já comunicado ao gerente / solicitado ao CD)',
-                      subtitle: 'Use quando o pedido já foi feito no mesmo dia do alerta.',
-                      color: AppColors.info,
-                      onSelect: (v) => setDialogState(() => selectedState = v),
-                    ),
-                    _stateOptionTile(
-                      value: kAlertStatusRecebido,
-                      groupValue: selectedState,
-                      title: 'Recebido (Entrega automática / mercadoria já chegou)',
-                      subtitle: 'Resolve automaticamente e envia para a aba Resolvidos.',
-                      color: AppColors.success,
-                      onSelect: (v) => setDialogState(() => selectedState = v),
-                    ),
-                    _stateOptionTile(
-                      value: kAlertStatusResolvido,
-                      groupValue: selectedState,
-                      title: 'Forçar Resolução (Encerrar manualmente)',
-                      subtitle: 'Exige justificativa obrigatória para mover aos Resolvidos.',
-                      color: AppColors.danger,
-                      onSelect: (v) => setDialogState(() => selectedState = v),
-                    ),
-                    const SizedBox(height: 12),
-                    if (!isForceResolve)
-                      TextField(
-                        controller: noteCtrl,
-                        decoration: InputDecoration(
-                          labelText: isRecebido
-                              ? 'Observação do recebimento (opcional)'
-                              : 'Observação / Quantidade pedida (opcional)',
-                          border: const OutlineInputBorder(),
-                        ),
-                      ),
-                    if (isForceResolve)
-                      TextField(
-                        controller: reasonCtrl,
-                        autofocus: true,
-                        maxLines: 2,
-                        onChanged: (_) => setDialogState(() {}),
-                        decoration: const InputDecoration(
-                          labelText: 'Justificativa obrigatória para forçar resolução *',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-              FilledButton.icon(
-                onPressed: canSave
-                    ? () async {
-                        final note = noteCtrl.text.trim();
-                        final fullMessage =
-                            note.isEmpty ? '${alert.title} — ${alert.detail}' : '${alert.title} — $note';
+    final dtFmt = DateFormat('dd/MM/yyyy HH:mm');
 
-                        await ref.read(alertsServiceProvider).upsertPipelineAlert(
-                              itemId: alert.itemId,
-                              itemType: alert.itemType,
-                              message: fullMessage,
-                              daysRemainingEst: alert.daysRemainingEst,
-                              selectedState: selectedState,
-                              resolutionReason: isForceResolve ? reasonCtrl.text : note,
-                            );
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        if (mounted) {
-                          final feedback = isRecebido
-                              ? 'Marcado como Recebido e movido automaticamente para Resolvidos.'
-                              : isForceResolve
-                                  ? 'Resolvido manualmente com justificativa registrada.'
-                                  : 'Item salvo no Pipeline como ${kAlertStatusLabels[selectedState]}.';
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(feedback), backgroundColor: AppColors.success),
-                          );
-                        }
-                      }
-                    : null,
-                icon: const Icon(Icons.check, size: 18),
-                label: Text(
-                  isRecebido
-                      ? 'Confirmar Recebimento'
-                      : isForceResolve
-                          ? 'Forçar Resolução'
-                          : 'Salvar no Pipeline',
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
+    final prodAlerts = stockAlerts.where((a) => a.itemType == 'product').toList();
+    final consAlerts = stockAlerts.where((a) => a.itemType == 'consumable').toList();
 
-  Future<void> _showEditPipelineEntryDialog(StockAlert entry) async {
-    String selectedState = entry.status;
-    final msgCtrl = TextEditingController(text: entry.message);
-    final reasonCtrl = TextEditingController(text: entry.resolutionReason ?? '');
+    final baseByType = switch (_stockTypeFilter) {
+      'product' => prodAlerts,
+      'consumable' => consAlerts,
+      _ => stockAlerts,
+    };
 
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final isForceResolve = selectedState == kAlertStatusResolvido;
-          final isRecebido = selectedState == kAlertStatusRecebido;
-          final canSave =
-              msgCtrl.text.trim().isNotEmpty && (!isForceResolve || reasonCtrl.text.trim().isNotEmpty);
+    final availableCategories = switch (_stockTypeFilter) {
+      'product' => kProductCategories,
+      'consumable' => kConsumableCategories,
+      _ => [...kProductCategories, ...kConsumableCategories],
+    };
 
-          return AlertDialog(
-            title: const Text('Editar Item do Pipeline'),
-            content: SizedBox(
-              width: 500,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    InputDecorator(
-                      decoration: const InputDecoration(
-                        labelText: 'Fase / Estado *',
-                        border: OutlineInputBorder(),
-                        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          value: selectedState,
-                          isExpanded: true,
-                          items: const [
-                            DropdownMenuItem(value: kAlertStatusAviso, child: Text('Aviso (Em aberto)')),
-                            DropdownMenuItem(value: kAlertStatusPedido, child: Text('Pedido (Solicitado ao CD)')),
-                            DropdownMenuItem(
-                              value: kAlertStatusRecebido,
-                              child: Text('Recebido (Resolve automaticamente)'),
-                            ),
-                            DropdownMenuItem(
-                              value: kAlertStatusResolvido,
-                              child: Text('Resolvido (Forçado — exige justificativa)'),
-                            ),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) setDialogState(() => selectedState = v);
-                          },
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: msgCtrl,
-                      maxLines: 2,
-                      onChanged: (_) => setDialogState(() {}),
-                      decoration: const InputDecoration(
-                        labelText: 'Descrição / Observação do item *',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    if (isRecebido || isForceResolve) ...[
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: reasonCtrl,
-                        maxLines: 2,
-                        onChanged: (_) => setDialogState(() {}),
-                        decoration: InputDecoration(
-                          labelText: isForceResolve
-                              ? 'Justificativa da resolução *'
-                              : 'Observação do recebimento (opcional)',
-                          border: const OutlineInputBorder(),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-              FilledButton.icon(
-                onPressed: canSave
-                    ? () async {
-                        await ref.read(alertsServiceProvider).updatePipelineEntry(
-                              alertId: entry.id,
-                              selectedState: selectedState,
-                              message: msgCtrl.text,
-                              resolutionReason: (isRecebido || isForceResolve) ? reasonCtrl.text : null,
-                            );
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Item atualizado com sucesso.'),
-                              backgroundColor: AppColors.success,
-                            ),
-                          );
-                        }
-                      }
-                    : null,
-                icon: const Icon(Icons.save_outlined, size: 18),
-                label: const Text('Salvar Alterações'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
+    if (_categoryFilter != 'Todas' && !availableCategories.contains(_categoryFilter)) {
+      _categoryFilter = 'Todas';
+    }
 
-  Future<void> _showForceResolveDialog(StockAlert entry) async {
-    final reasonCtrl = TextEditingController();
+    final catCounts = <String, int>{};
+    for (final a in baseByType) {
+      if (a.category.isNotEmpty) {
+        catCounts[a.category] = (catCounts[a.category] ?? 0) + 1;
+      }
+    }
 
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Forçar Resolução'),
-          content: SizedBox(
-            width: 460,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final q = _searchCtrl.text.trim().toLowerCase();
+    final filteredStockAlerts = baseByType.where((a) {
+      if (_categoryFilter != 'Todas' && a.category != _categoryFilter) return false;
+      if (q.isNotEmpty && !'${a.title} ${a.detail} ${a.category}'.toLowerCase().contains(q)) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    final filteredPipeline = openPipeline.where((a) {
+      if (_pipelineFilter == kAlertStatusAviso) return a.status == kAlertStatusAviso;
+      if (_pipelineFilter == kAlertStatusPedido) return a.status == kAlertStatusPedido;
+      return true;
+    }).toList();
+
+    return Column(
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
               children: [
-                Text(entry.message, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: reasonCtrl,
-                  autofocus: true,
-                  maxLines: 3,
-                  onChanged: (_) => setDialogState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: 'Justificativa obrigatória *',
-                    hintText: 'Informe por que este alerta está sendo resolvido sem recebimento...',
-                    border: OutlineInputBorder(),
+                const Icon(Icons.tune, size: 18, color: AppColors.diaRed),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'Fluxos separados: Estoque (Consumíveis 14d / Produtos 10d → Pipeline de Pedidos) • '
+                    'Validades (Pães Industriais Carrinho → Reduzido → Vendido/Perda e Pós-Aberto).',
+                    style: AppTextStyles.bodySecondary,
                   ),
                 ),
               ],
             ),
           ),
-          actions: [
-            OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-            FilledButton.icon(
-              onPressed: reasonCtrl.text.trim().isNotEmpty
-                  ? () async {
-                      await ref.read(alertsServiceProvider).forceResolve(
-                            entry.id,
-                            reason: reasonCtrl.text,
-                          );
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Item movido para Resolvidos com justificativa.'),
-                            backgroundColor: AppColors.warning,
-                          ),
-                        );
-                      }
-                    }
-                  : null,
-              icon: const Icon(Icons.gavel_outlined, size: 18),
-              label: const Text('Confirmar Resolução'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showManualOrderDialog() async {
-    final products = ref.read(productsStreamProvider).valueOrNull ?? [];
-    final consumables = ref.read(consumablesStreamProvider).valueOrNull ?? [];
-
-    String itemType = 'product';
-    String? selectedId = products.isNotEmpty ? products.first.id : null;
-    final msgCtrl = TextEditingController();
-    final reasonCtrl = TextEditingController();
-    String selectedState = kAlertStatusPedido;
-
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final isProd = itemType == 'product';
-          final activeProds = products.where((p) => p.isActive).toList();
-          final isForceResolve = selectedState == kAlertStatusResolvido;
-
-          if (isProd && activeProds.isNotEmpty && !activeProds.any((p) => p.id == selectedId)) {
-            selectedId = activeProds.first.id;
-          } else if (!isProd && consumables.isNotEmpty && !consumables.any((c) => c.id == selectedId)) {
-            selectedId = consumables.first.id;
-          }
-
-          final canSave = selectedId != null && (!isForceResolve || reasonCtrl.text.trim().isNotEmpty);
-
-          return AlertDialog(
-            title: const Text('Novo Item no Pipeline de Pedidos'),
-            content: SizedBox(
-              width: 480,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        ChoiceChip(
-                          label: const Text('Produto da Padaria'),
-                          selected: isProd,
-                          onSelected: (_) => setDialogState(() {
-                            itemType = 'product';
-                            selectedId = activeProds.isNotEmpty ? activeProds.first.id : null;
-                          }),
-                        ),
-                        ChoiceChip(
-                          label: const Text('Consumível / Embalagem'),
-                          selected: !isProd,
-                          onSelected: (_) => setDialogState(() {
-                            itemType = 'consumable';
-                            selectedId = consumables.isNotEmpty ? consumables.first.id : null;
-                          }),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    InputDecorator(
-                      decoration: const InputDecoration(
-                        labelText: 'Item *',
-                        border: OutlineInputBorder(),
-                        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          value: selectedId,
-                          isExpanded: true,
-                          items: isProd
-                              ? activeProds
-                                  .map(
-                                    (p) => DropdownMenuItem(
-                                      value: p.id,
-                                      child: Text(
-                                        '${p.scaleCode} | ${p.name} (${p.brand})',
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  )
-                                  .toList()
-                              : consumables
-                                  .map(
-                                    (c) => DropdownMenuItem(
-                                      value: c.id,
-                                      child: Text(c.name, overflow: TextOverflow.ellipsis),
-                                    ),
-                                  )
-                                  .toList(),
-                          onChanged: (v) => setDialogState(() => selectedId = v),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    InputDecorator(
-                      decoration: const InputDecoration(
-                        labelText: 'Estado Inicial',
-                        border: OutlineInputBorder(),
-                        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          value: selectedState,
-                          isExpanded: true,
-                          items: const [
-                            DropdownMenuItem(value: kAlertStatusAviso, child: Text('Aviso (Acompanhar)')),
-                            DropdownMenuItem(value: kAlertStatusPedido, child: Text('Pedido (Solicitado ao CD)')),
-                            DropdownMenuItem(
-                              value: kAlertStatusRecebido,
-                              child: Text('Recebido (Resolve automaticamente)'),
-                            ),
-                            DropdownMenuItem(
-                              value: kAlertStatusResolvido,
-                              child: Text('Forçar Resolução (Exige justificativa)'),
-                            ),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) setDialogState(() => selectedState = v);
-                          },
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: msgCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Observação / Quantidade solicitada',
-                        hintText: 'Ex: Solicitar 4 caixas no próximo pedido CD',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    if (isForceResolve) ...[
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: reasonCtrl,
-                        onChanged: (_) => setDialogState(() {}),
-                        decoration: const InputDecoration(
-                          labelText: 'Justificativa obrigatória *',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-              FilledButton.icon(
-                onPressed: canSave
-                    ? () async {
-                        String label = 'Item';
-                        if (isProd) {
-                          final prod = activeProds.firstWhere((p) => p.id == selectedId);
-                          label = '${prod.scaleCode} • ${prod.name} (${prod.brand})';
-                        } else {
-                          final cons = consumables.firstWhere((c) => c.id == selectedId);
-                          label = cons.name;
-                        }
-                        final note = msgCtrl.text.trim();
-                        final fullMsg = note.isEmpty ? label : '$label — $note';
-
-                        await ref.read(alertsServiceProvider).upsertPipelineAlert(
-                              itemId: selectedId!,
-                              itemType: itemType,
-                              message: fullMsg,
-                              selectedState: selectedState,
-                              resolutionReason: isForceResolve ? reasonCtrl.text : note,
-                            );
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Registro salvo no Pipeline.'),
-                              backgroundColor: AppColors.success,
-                            ),
-                          );
-                        }
-                      }
-                    : null,
-                icon: const Icon(Icons.add_shopping_cart, size: 18),
-                label: const Text('Salvar'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final invAlerts = ref.watch(inventoryAlertsProvider);
-    final expAlerts = ref.watch(expirationAlertsProvider);
-    final routineAlerts = ref.watch(routineAlertsProvider);
-    final valAlerts = [...expAlerts, ...routineAlerts];
-    final pipelineAsync = ref.watch(stockAlertsStreamProvider);
-    final industrialMap = {
-      for (final b in ref.watch(industrialBreadsStreamProvider).valueOrNull ?? <IndustrialBread>[]) b.id: b,
-    };
-
-    final allSaved = pipelineAsync.valueOrNull ?? [];
-    final openPipeline = allSaved.where((a) => a.status != kAlertStatusResolvido).toList();
-    final resolved = allSaved.where((a) => a.status == kAlertStatusResolvido).toList();
-    final dtFmt = DateFormat('dd/MM/yyyy HH:mm');
-
-    final filteredInv = _invFilter == 'todos'
-        ? invAlerts
-        : invAlerts.where((a) => a.itemType == _invFilter).toList();
-
-    final filteredVal = _valFilter == 'todos'
-        ? valAlerts
-        : valAlerts.where((a) => a.itemType == _valFilter).toList();
-
-    final filteredPipe = _pipelineFilter == 'todos'
-        ? openPipeline
-        : openPipeline.where((a) => a.status == _pipelineFilter).toList();
-
-    return Column(
-      children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: const Row(
-            children: [
-              Icon(Icons.tune, size: 17, color: AppColors.diaRed),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Fluxos separados: Estoque (Consumíveis 14d / Produtos 10d -> Pipeline de Pedidos)  •  '
-                  'Validades (Pães Industriais DV e Pós-Aberto -> Reduzir / Retirar / Finalizar).',
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
-                ),
-              ),
-            ],
-          ),
         ),
         const SizedBox(height: 12),
+
         Container(
           decoration: BoxDecoration(
             color: AppColors.surface,
@@ -673,187 +712,128 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
             unselectedLabelColor: AppColors.textSecondary,
             indicatorColor: AppColors.diaRed,
             tabs: [
-              Tab(text: 'Estoque (${invAlerts.length})'),
-              Tab(text: 'Validades (${valAlerts.length})'),
+              Tab(text: 'Estoque (${stockAlerts.length})'),
+              Tab(text: 'Validades (${validityAndRoutine.length})'),
               Tab(text: 'Pipeline de Pedidos (${openPipeline.length})'),
-              Tab(text: 'Resolvidos (${resolved.length})'),
+              Tab(text: 'Resolvidos (${resolvedList.length})'),
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
+
         Expanded(
           child: TabBarView(
             controller: _tabController,
             children: [
-              // ABA 1: ESTOQUE (Produtos + Consumíveis -> Pipeline de Pedidos)
+              // ABA 1: ESTOQUE (Ações tonais — sem parede de botões vermelhos)
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Expanded(
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: [
-                            ChoiceChip(
-                              label: Text('Todos (${invAlerts.length})'),
-                              selected: _invFilter == 'todos',
-                              onSelected: (_) => setState(() => _invFilter = 'todos'),
-                            ),
-                            ChoiceChip(
-                              label: const Text('Produtos Padaria'),
-                              selected: _invFilter == 'product',
-                              onSelected: (_) => setState(() => _invFilter = 'product'),
-                            ),
-                            ChoiceChip(
-                              label: const Text('Consumíveis & Embalagens'),
-                              selected: _invFilter == 'consumable',
-                              onSelected: (_) => setState(() => _invFilter = 'consumable'),
-                            ),
-                          ],
-                        ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          ChoiceChip(
+                            label: Text('Todos (${stockAlerts.length})'),
+                            selected: _stockTypeFilter == 'todos',
+                            onSelected: (_) => setState(() {
+                              _stockTypeFilter = 'todos';
+                              _categoryFilter = 'Todas';
+                            }),
+                          ),
+                          ChoiceChip(
+                            label: Text('Produtos Padaria (${prodAlerts.length})'),
+                            selected: _stockTypeFilter == 'product',
+                            onSelected: (_) => setState(() {
+                              _stockTypeFilter = 'product';
+                              _categoryFilter = 'Todas';
+                            }),
+                          ),
+                          ChoiceChip(
+                            label: Text('Consumíveis & Embalagens (${consAlerts.length})'),
+                            selected: _stockTypeFilter == 'consumable',
+                            onSelected: (_) => setState(() {
+                              _stockTypeFilter = 'consumable';
+                              _categoryFilter = 'Todas';
+                            }),
+                          ),
+                        ],
                       ),
                       const SizedBox(width: 12),
-                      OutlinedButton.icon(
+                      Expanded(
+                        child: AppSearchBar(
+                          controller: _searchCtrl,
+                          hintText: 'Filtrar por código, nome ou categoria...',
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      FilledButton.icon(
                         onPressed: _showManualOrderDialog,
                         icon: const Icon(Icons.add_shopping_cart, size: 17),
                         label: const Text('Pedido Manual'),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  Expanded(
-                    child: filteredInv.isEmpty
-                        ? const AppEmptyState(
-                            icon: Icons.inventory_2_outlined,
-                            title: 'Estoque sob controle',
-                            subtitle: 'Nenhum produto ou consumível em nível de alerta neste filtro.',
-                          )
-                        : ListView.separated(
-                            itemCount: filteredInv.length,
-                            separatorBuilder: (_, _) => const SizedBox(height: 8),
-                            itemBuilder: (_, i) {
-                              final a = filteredInv[i];
-                              final (fg, bg) = _sevColors(a.severity);
-                              return Card(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(14),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Wrap(
-                                              spacing: 6,
-                                              runSpacing: 4,
-                                              children: [
-                                                AppStatusBadge(label: a.severity.stageLabel, color: fg, backgroundColor: bg),
-                                                AppStatusBadge(
-                                                  label: a.itemType == 'product' ? 'Produto Padaria' : 'Consumível',
-                                                  color: AppColors.textSecondary,
-                                                  backgroundColor: AppColors.background,
-                                                ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 8),
-                                            Text(a.title,
-                                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                                            const SizedBox(height: 2),
-                                            Text(a.detail,
-                                                style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      FilledButton.icon(
-                                        onPressed: () => _showAlertStateDialog(a),
-                                        icon: const Icon(Icons.assignment_turned_in_outlined, size: 17),
-                                        label: const Text('Definir Estado'),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                  ),
-                ],
-              ),
+                  const SizedBox(height: 8),
 
-              // ABA 2: VALIDADES (Pães Industriais DV + Pós-Aberto + Lavagem Óleo)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [
-                      Expanded(
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: [
-                            ChoiceChip(
-                              label: Text('Todas (${valAlerts.length})'),
-                              selected: _valFilter == 'todos',
-                              onSelected: (_) => setState(() => _valFilter = 'todos'),
-                            ),
-                            ChoiceChip(
-                              label: const Text('Pães Industriais (DV)'),
-                              selected: _valFilter == 'industrial',
-                              onSelected: (_) => setState(() => _valFilter = 'industrial'),
-                            ),
-                            ChoiceChip(
-                              label: const Text('Pós-Aberto (Freezer)'),
-                              selected: _valFilter == 'post_open',
-                              onSelected: (_) => setState(() => _valFilter = 'post_open'),
-                            ),
-                            ChoiceChip(
-                              label: const Text('Rotina POP-14'),
-                              selected: _valFilter == 'oil_wash',
-                              onSelected: (_) => setState(() => _valFilter = 'oil_wash'),
-                            ),
-                          ],
-                        ),
+                      FilterChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text('Todas categorias (${baseByType.length})', style: const TextStyle(fontSize: 12)),
+                        selected: _categoryFilter == 'Todas',
+                        onSelected: (_) => setState(() => _categoryFilter = 'Todas'),
                       ),
-                      const SizedBox(width: 12),
-                      FilledButton.icon(
-                        onPressed: _exportingPdf ? null : _exportIndustrialReport,
-                        icon: _exportingPdf
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                              )
-                            : const Icon(Icons.picture_as_pdf_outlined, size: 17),
-                        label: const Text('Relatório PDF — Industriais'),
-                      ),
+                      ...availableCategories.map((cat) {
+                        final count = catCounts[cat] ?? 0;
+                        return FilterChip(
+                          visualDensity: VisualDensity.compact,
+                          label: Text(
+                            count > 0 ? '$cat ($count)' : cat,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: count == 0 && _categoryFilter != cat ? AppColors.textMuted : null,
+                            ),
+                          ),
+                          selected: _categoryFilter == cat,
+                          onSelected: (_) => setState(() => _categoryFilter = cat),
+                        );
+                      }),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
+
                   Expanded(
-                    child: filteredVal.isEmpty
-                        ? const AppEmptyState(
-                            icon: Icons.event_available_outlined,
-                            title: 'Nenhuma validade crítica neste filtro',
-                            subtitle: 'Sem Pães Industriais vencendo, Pós-Aberto vencendo ou pendências de óleo.',
+                    child: filteredStockAlerts.isEmpty
+                        ? AppEmptyState(
+                            icon: Icons.check_circle_outline,
+                            title: _categoryFilter == 'Todas'
+                                ? 'Nenhum alerta de estoque pendente'
+                                : 'Nenhum alerta na categoria "$_categoryFilter"',
+                            subtitle: 'Itens resolvidos ou com estoque adequado não aparecem aqui.',
                           )
                         : ListView.separated(
-                            itemCount: filteredVal.length,
+                            itemCount: filteredStockAlerts.length,
                             separatorBuilder: (_, _) => const SizedBox(height: 8),
                             itemBuilder: (_, i) {
-                              final a = filteredVal[i];
-                              final (fg, bg) = _sevColors(a.severity);
-                              final bread = a.itemType == 'industrial' ? industrialMap[a.itemId] : null;
-                              final typeLabel = switch (a.itemType) {
-                                'industrial' => 'Pão Industrial (DV)',
-                                'post_open' => 'Pós-Aberto',
-                                _ => 'Rotina POP-14',
+                              final a = filteredStockAlerts[i];
+                              final (fg, bg) = _severityColors(a.severity, pipelineStatus: a.pipelineStatus);
+                              final typeLabel = a.itemType == 'product' ? 'Produto Padaria' : 'Consumível';
+
+                              final (btnColor, btnBg) = switch (a.pipelineStatus) {
+                                kAlertStatusPedido => (AppColors.info, AppColors.infoSoft),
+                                kAlertStatusAviso => (AppColors.warning, AppColors.warningSoft),
+                                _ => (AppColors.diaRed, AppColors.diaRedSoft),
                               };
 
                               return Card(
                                 child: Padding(
-                                  padding: const EdgeInsets.all(14),
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                                   child: Row(
                                     children: [
                                       Expanded(
@@ -864,60 +844,205 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
                                               spacing: 6,
                                               runSpacing: 4,
                                               children: [
-                                                AppStatusBadge(label: a.severity.stageLabel, color: fg, backgroundColor: bg),
+                                                AppStatusBadge(
+                                                  label: _stageBadgeLabel(a),
+                                                  color: fg,
+                                                  backgroundColor: bg,
+                                                ),
                                                 AppStatusBadge(
                                                   label: typeLabel,
                                                   color: AppColors.textSecondary,
-                                                  backgroundColor: AppColors.background,
+                                                  backgroundColor: AppColors.surfaceSubtle,
                                                 ),
+                                                if (a.category.isNotEmpty)
+                                                  AppStatusBadge(
+                                                    label: a.category,
+                                                    color: AppColors.info,
+                                                    backgroundColor: AppColors.infoSoft,
+                                                  ),
                                               ],
                                             ),
-                                            const SizedBox(height: 8),
-                                            Text(a.title,
-                                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                                            const SizedBox(height: 6),
+                                            Text(a.title, style: AppTextStyles.itemPrimary),
                                             const SizedBox(height: 2),
-                                            Text(a.detail,
-                                                style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+                                            Text(a.detail, style: AppTextStyles.bodySecondary),
                                           ],
                                         ),
                                       ),
                                       const SizedBox(width: 12),
-                                      if (bread != null) ...[
-                                        if (bread.status == kIndustrialStatusAtivo) ...[
-                                          OutlinedButton(
-                                            onPressed: () => ref
-                                                .read(industrialBreadServiceProvider)
-                                                .updateStatus(bread, kIndustrialStatusReduzido),
-                                            child: const Text('Preço Reduzido'),
-                                          ),
-                                          const SizedBox(width: 8),
-                                        ],
-                                        FilledButton(
-                                          onPressed: () => ref
-                                              .read(industrialBreadServiceProvider)
-                                              .updateStatus(bread, kIndustrialStatusRetirado),
-                                          child: const Text('Retirar'),
+                                      AppTonalButton(
+                                        label: a.isHandledInPipeline ? 'Alterar Estado' : 'Definir Estado',
+                                        icon: Icons.assignment_turned_in_outlined,
+                                        color: btnColor,
+                                        backgroundColor: btnBg,
+                                        onPressed: () => _showDefineStateDialog(a),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+
+              // ABA 2: VALIDADES & ROTINA (Ações tonais por etapa)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Ações diretas de validade: Carrinho Desconto → Preço Reduzido → Vendido (0 perda) ou Perda Ind.',
+                          style: AppTextStyles.bodySecondary,
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: _exportingPdf ? null : _exportNearExpiryPdf,
+                        icon: _exportingPdf
+                            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.picture_as_pdf_outlined, size: 17, color: AppColors.diaRed),
+                        label: const Text('Relatório PDF (Vencimento)'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: validityAndRoutine.isEmpty
+                        ? const AppEmptyState(
+                            icon: Icons.verified_outlined,
+                            title: 'Nenhum alerta de validade ou rotina',
+                            subtitle: 'Pães industriais, pacotes pós-aberto e lavagem de óleo em dia.',
+                          )
+                        : ListView.separated(
+                            itemCount: validityAndRoutine.length,
+                            separatorBuilder: (_, _) => const SizedBox(height: 8),
+                            itemBuilder: (_, i) {
+                              final a = validityAndRoutine[i];
+                              final (fg, bg) = _severityColors(a.severity);
+                              final batch = a.itemType == 'industrial' ? breadMap[a.itemId] : null;
+                              final oilTask = a.itemType == 'oil_wash' ? taskMap[a.itemId] : null;
+
+                              return Card(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 4,
+                                              children: [
+                                                AppStatusBadge(
+                                                  label: a.severity.stageLabel,
+                                                  color: fg,
+                                                  backgroundColor: bg,
+                                                ),
+                                                if (batch?.status == kIndustrialStatusCarrinho)
+                                                  const AppStatusBadge(
+                                                    label: 'NO CARRINHO DESCONTO',
+                                                    color: AppColors.info,
+                                                    backgroundColor: AppColors.infoSoft,
+                                                  ),
+                                                if (batch?.status == kIndustrialStatusReduzido)
+                                                  const AppStatusBadge(
+                                                    label: 'PREÇO REDUZIDO',
+                                                    color: AppColors.urgentOrange,
+                                                    backgroundColor: AppColors.urgentOrangeSoft,
+                                                  ),
+                                                if (a.category.isNotEmpty)
+                                                  AppStatusBadge(
+                                                    label: a.category,
+                                                    color: AppColors.textSecondary,
+                                                    backgroundColor: AppColors.surfaceSubtle,
+                                                  ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 6),
+                                            Text(a.title, style: AppTextStyles.itemPrimary),
+                                            const SizedBox(height: 2),
+                                            Text(a.detail, style: AppTextStyles.bodySecondary),
+                                          ],
                                         ),
-                                      ] else if (a.itemType == 'post_open')
-                                        OutlinedButton.icon(
-                                          onPressed: () async {
-                                            final ok = await confirmDeleteDialog(
-                                              context,
-                                              title: 'Finalizar Pacote Aberto?',
-                                              message: 'Marcar "${a.title}" como finalizado/descartado?',
-                                            );
-                                            if (ok) {
-                                              await ref.read(inventoryServiceProvider).finishOpenPackage(a.itemId);
-                                            }
-                                          },
-                                          icon: const Icon(Icons.check_circle_outline, size: 17),
-                                          label: const Text('Finalizar Pacote'),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      if (batch != null)
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 6,
+                                          children: [
+                                            if (batch.status == kIndustrialStatusAtivo)
+                                              AppTonalButton(
+                                                label: 'Carrinho Desc.',
+                                                icon: Icons.shopping_cart_outlined,
+                                                color: AppColors.info,
+                                                backgroundColor: AppColors.infoSoft,
+                                                compact: true,
+                                                onPressed: () => ref
+                                                    .read(industrialBreadServiceProvider)
+                                                    .updateStatus(batch, kIndustrialStatusCarrinho),
+                                              ),
+                                            if (batch.status == kIndustrialStatusAtivo ||
+                                                batch.status == kIndustrialStatusCarrinho)
+                                              AppTonalButton(
+                                                label: 'Preço Reduzido',
+                                                icon: Icons.local_offer_outlined,
+                                                color: AppColors.urgentOrange,
+                                                backgroundColor: AppColors.urgentOrangeSoft,
+                                                compact: true,
+                                                onPressed: () => ref
+                                                    .read(industrialBreadServiceProvider)
+                                                    .updateStatus(batch, kIndustrialStatusReduzido),
+                                              ),
+                                            AppTonalButton(
+                                              label: 'Vendido',
+                                              icon: Icons.check,
+                                              color: AppColors.success,
+                                              backgroundColor: AppColors.successSoft,
+                                              compact: true,
+                                              onPressed: () => ref
+                                                  .read(industrialBreadServiceProvider)
+                                                  .finalizeBatchOutcome(
+                                                    batch: batch,
+                                                    soldQty: batch.quantity,
+                                                    lossQty: 0,
+                                                  ),
+                                            ),
+                                            AppTonalButton(
+                                              label: 'Encerrar / Perda',
+                                              icon: Icons.delete_outline,
+                                              color: AppColors.danger,
+                                              backgroundColor: AppColors.dangerSoft,
+                                              compact: true,
+                                              onPressed: () => _showIndustrialFinalizeDialog(batch),
+                                            ),
+                                          ],
                                         )
-                                      else if (widget.onNavigate != null)
-                                        OutlinedButton.icon(
-                                          onPressed: () => widget.onNavigate!(6),
-                                          icon: const Icon(Icons.cleaning_services_outlined, size: 17),
-                                          label: const Text('Abrir Limpeza'),
+                                      else if (a.itemType == 'post_open')
+                                        AppTonalButton(
+                                          label: 'Finalizar Pacote',
+                                          icon: Icons.check,
+                                          color: AppColors.success,
+                                          backgroundColor: AppColors.successSoft,
+                                          onPressed: () =>
+                                              ref.read(inventoryServiceProvider).finishOpenPackage(a.itemId),
+                                        )
+                                      else if (oilTask != null)
+                                        AppTonalButton(
+                                          label: 'Concluir Lavagem',
+                                          icon: Icons.cleaning_services_outlined,
+                                          color: AppColors.success,
+                                          backgroundColor: AppColors.successSoft,
+                                          onPressed: () => ref.read(cleaningServiceProvider).logTaskStatus(
+                                                task: oilTask,
+                                                scheduledDateIso: formatIsoDate(DateTime.now()),
+                                                status: kCleaningStatusDone,
+                                              ),
                                         ),
                                     ],
                                   ),
@@ -929,60 +1054,57 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
                 ],
               ),
 
-              // ABA 3: PIPELINE DE PEDIDOS (Somente Estoque)
+              // ABA 3: PIPELINE DE PEDIDOS (Abertos: Aviso & Pedido)
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Expanded(
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: [
-                            ChoiceChip(
-                              label: Text('Todos (${openPipeline.length})'),
-                              selected: _pipelineFilter == 'todos',
-                              onSelected: (_) => setState(() => _pipelineFilter = 'todos'),
-                            ),
-                            ChoiceChip(
-                              label: const Text('Aviso'),
-                              selected: _pipelineFilter == kAlertStatusAviso,
-                              onSelected: (_) => setState(() => _pipelineFilter = kAlertStatusAviso),
-                            ),
-                            ChoiceChip(
-                              label: const Text('Pedido'),
-                              selected: _pipelineFilter == kAlertStatusPedido,
-                              onSelected: (_) => setState(() => _pipelineFilter = kAlertStatusPedido),
-                            ),
-                          ],
-                        ),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          ChoiceChip(
+                            label: Text('Abertos (${openPipeline.length})'),
+                            selected: _pipelineFilter == 'abertos',
+                            onSelected: (_) => setState(() => _pipelineFilter = 'abertos'),
+                          ),
+                          ChoiceChip(
+                            label: const Text('Aviso'),
+                            selected: _pipelineFilter == kAlertStatusAviso,
+                            onSelected: (_) => setState(() => _pipelineFilter = kAlertStatusAviso),
+                          ),
+                          ChoiceChip(
+                            label: const Text('Pedido Enviado'),
+                            selected: _pipelineFilter == kAlertStatusPedido,
+                            onSelected: (_) => setState(() => _pipelineFilter = kAlertStatusPedido),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
+                      const Spacer(),
                       FilledButton.icon(
                         onPressed: _showManualOrderDialog,
-                        icon: const Icon(Icons.add, size: 18),
-                        label: const Text('Novo Pedido Manual'),
+                        icon: const Icon(Icons.add, size: 17),
+                        label: const Text('Pedido Manual'),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   Expanded(
-                    child: filteredPipe.isEmpty
+                    child: filteredPipeline.isEmpty
                         ? const AppEmptyState(
-                            icon: Icons.local_shipping_outlined,
-                            title: 'Pipeline de pedidos vazio',
-                            subtitle: 'Envie alertas de estoque ou crie um pedido manual acima.',
+                            icon: Icons.shopping_cart_outlined,
+                            title: 'Nenhum pedido em aberto neste filtro',
+                            subtitle: 'Use "Definir Estado" na aba Estoque ou crie um Pedido Manual.',
                           )
                         : ListView.separated(
-                            itemCount: filteredPipe.length,
+                            itemCount: filteredPipeline.length,
                             separatorBuilder: (_, _) => const SizedBox(height: 8),
                             itemBuilder: (_, i) {
-                              final item = filteredPipe[i];
+                              final item = filteredPipeline[i];
                               final isPedido = item.status == kAlertStatusPedido;
                               return Card(
                                 child: Padding(
-                                  padding: const EdgeInsets.all(14),
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                                   child: Row(
                                     children: [
                                       Expanded(
@@ -991,54 +1113,47 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
                                           children: [
                                             Wrap(
                                               spacing: 6,
+                                              crossAxisAlignment: WrapCrossAlignment.center,
                                               children: [
                                                 AppStatusBadge(
-                                                  label: isPedido ? 'PEDIDO' : 'AVISO',
+                                                  label: isPedido ? 'PEDIDO ENVIADO' : 'EM AVISO',
                                                   color: isPedido ? AppColors.info : AppColors.warning,
                                                   backgroundColor:
                                                       isPedido ? AppColors.infoSoft : AppColors.warningSoft,
                                                 ),
                                                 Text(
                                                   dtFmt.format(item.updatedAt),
-                                                  style: const TextStyle(
-                                                    fontSize: 12,
-                                                    color: AppColors.textSecondary,
-                                                  ),
+                                                  style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5),
                                                 ),
                                               ],
                                             ),
                                             const SizedBox(height: 6),
-                                            Text(item.message,
-                                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                                            Text(item.message, style: AppTextStyles.itemPrimary),
                                           ],
                                         ),
                                       ),
-                                      const SizedBox(width: 12),
-                                      FilledButton.icon(
-                                        style: FilledButton.styleFrom(backgroundColor: AppColors.success),
+                                      const SizedBox(width: 10),
+                                      AppTonalButton(
+                                        label: 'Recebido',
+                                        icon: Icons.check,
+                                        color: AppColors.success,
+                                        backgroundColor: AppColors.successSoft,
+                                        compact: true,
                                         onPressed: () =>
                                             ref.read(alertsServiceProvider).markReceivedAndResolve(item.id),
-                                        icon: const Icon(Icons.check, size: 17),
-                                        label: const Text('Recebido'),
                                       ),
-                                      const SizedBox(width: 8),
+                                      const SizedBox(width: 6),
                                       OutlinedButton(
-                                        onPressed: () => _showForceResolveDialog(item),
-                                        child: const Text('Forçar'),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      IconButton(
-                                        tooltip: 'Editar item',
-                                        onPressed: () => _showEditPipelineEntryDialog(item),
-                                        icon: const Icon(Icons.edit_outlined, color: AppColors.info),
+                                        onPressed: () => _showEditPipelineDialog(item),
+                                        child: const Text('Editar'),
                                       ),
                                       IconButton(
-                                        tooltip: 'Excluir',
+                                        tooltip: 'Excluir do pipeline',
                                         onPressed: () async {
                                           final ok = await confirmDeleteDialog(
                                             context,
-                                            title: 'Excluir do Pipeline?',
-                                            message: 'Remover "${item.message}" do Pipeline?',
+                                            title: 'Excluir registro?',
+                                            message: 'Remover este item do Pipeline de Pedidos?',
                                           );
                                           if (ok) {
                                             await ref.read(alertsServiceProvider).deleteAlert(item.id);
@@ -1062,55 +1177,95 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
                 children: [
                   Row(
                     children: [
-                      Text(
-                        'Histórico de Pedidos Resolvidos (${resolved.length})',
-                        style: Theme.of(context).textTheme.titleMedium,
+                      const Expanded(
+                        child: Text(
+                          'Itens resolvidos (Recebido ou Forçar Resolução). Ficam ocultos dos alertas ativos até nova movimentação ou Reabrir.',
+                          style: AppTextStyles.bodySecondary,
+                        ),
                       ),
-                      const Spacer(),
-                      if (resolved.isNotEmpty)
+                      if (resolvedList.isNotEmpty)
                         OutlinedButton.icon(
                           onPressed: () async {
                             final ok = await confirmDeleteDialog(
                               context,
                               title: 'Limpar Resolvidos?',
-                              message: 'Apagar todos os ${resolved.length} registros resolvidos?',
+                              message:
+                                  'Apagar todos os ${resolvedList.length} itens resolvidos? Itens que ainda estiverem zerados voltarão a alertar.',
                             );
                             if (ok) {
                               await ref.read(alertsServiceProvider).clearResolved();
                             }
                           },
                           icon: const Icon(Icons.delete_sweep_outlined, size: 17, color: AppColors.danger),
-                          label: const Text('Limpar Resolvidos', style: TextStyle(color: AppColors.danger)),
+                          label: const Text('Limpar Histórico'),
                         ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   Expanded(
-                    child: resolved.isEmpty
+                    child: resolvedList.isEmpty
                         ? const AppEmptyState(
-                            icon: Icons.check_circle_outline,
-                            title: 'Nenhum pedido resolvido',
+                            icon: Icons.history,
+                            title: 'Nenhum alerta resolvido ainda',
                           )
                         : ListView.separated(
-                            itemCount: resolved.length,
+                            itemCount: resolvedList.length,
                             separatorBuilder: (_, _) => const SizedBox(height: 8),
                             itemBuilder: (_, i) {
-                              final item = resolved[i];
+                              final item = resolvedList[i];
+                              final isForced = (item.resolutionReason ?? '').startsWith('Forçado:');
                               return Card(
                                 child: ListTile(
-                                  leading: const Icon(Icons.check_circle, color: AppColors.success),
-                                  title: Text(item.message,
-                                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
-                                  subtitle: Text(
-                                    'Motivo: ${item.resolutionReason ?? "Resolvido"} • ${dtFmt.format(item.resolvedAt ?? item.updatedAt)}',
-                                    style: const TextStyle(fontSize: 12),
+                                  title: Row(
+                                    children: [
+                                      AppStatusBadge(
+                                        label: isForced ? 'RESOLUÇÃO FORÇADA' : 'RECEBIDO • RESOLVIDO',
+                                        color: isForced ? AppColors.warning : AppColors.success,
+                                        backgroundColor:
+                                            isForced ? AppColors.warningSoft : AppColors.successSoft,
+                                        fontSize: 10.5,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          item.message,
+                                          style: AppTextStyles.itemPrimary.copyWith(fontSize: 13.5),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  subtitle: Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      '${item.resolutionReason ?? "Resolvido"} • ${dtFmt.format(item.resolvedAt ?? item.updatedAt)}',
+                                      style: AppTextStyles.bodySecondary,
+                                    ),
                                   ),
                                   trailing: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
+                                      AppTonalButton(
+                                        label: 'Reabrir',
+                                        icon: Icons.replay,
+                                        color: AppColors.info,
+                                        backgroundColor: AppColors.infoSoft,
+                                        compact: true,
+                                        onPressed: () async {
+                                          await ref.read(alertsServiceProvider).reopenAlert(item.id);
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              const SnackBar(
+                                                content: Text('Alerta reaberto e enviado de volta ao Pipeline.'),
+                                                backgroundColor: AppColors.info,
+                                              ),
+                                            );
+                                          }
+                                        },
+                                      ),
                                       IconButton(
-                                        tooltip: 'Editar ou Reabrir',
-                                        onPressed: () => _showEditPipelineEntryDialog(item),
+                                        tooltip: 'Editar',
+                                        onPressed: () => _showEditPipelineDialog(item),
                                         icon: const Icon(Icons.edit_outlined, color: AppColors.info),
                                       ),
                                       IconButton(
@@ -1118,8 +1273,8 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> with SingleTickerPr
                                         onPressed: () async {
                                           final ok = await confirmDeleteDialog(
                                             context,
-                                            title: 'Excluir registro?',
-                                            message: 'Remover "${item.message}" dos Resolvidos?',
+                                            title: 'Remover resolvido?',
+                                            message: 'Apagar este registro resolvido?',
                                           );
                                           if (ok) {
                                             await ref.read(alertsServiceProvider).deleteAlert(item.id);

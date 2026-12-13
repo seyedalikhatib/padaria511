@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../core/calendar/sp_holidays_calendar.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/database/app_database.dart';
 import '../../domain/services/daily_context_service.dart';
@@ -31,17 +32,14 @@ class _DailyContextStripState extends ConsumerState<DailyContextStrip> {
     super.dispose();
   }
 
-  String _selectedDateIso() {
-    final target = DateTime.now().subtract(Duration(days: _dayOffset));
-    return formatIsoDate(target);
-  }
+ DateTime _selectedDate() => DateTime.now().subtract(Duration(days: _dayOffset));
 
   String _dayChipLabel(int offset, DateTime now) {
     if (offset == 0) return 'Hoje';
     if (offset == 1) return 'Ontem';
     final dt = now.subtract(Duration(days: offset));
     final dow = DateFormat('EEE', 'pt_BR').format(dt).replaceAll('.', '');
-    return '$dow ${DateFormat('dd/MM').format(dt)}';
+    return '$dow${DateFormat('dd/MM').format(dt)}';
   }
 
   bool _hasCustomContext(DailyContext? ctx) {
@@ -53,15 +51,26 @@ class _DailyContextStripState extends ConsumerState<DailyContextStrip> {
   }
 
   (Color, Color, IconData) _weatherStyle(String weather) => switch (weather) {
-        kWeatherChuva => (AppColors.info, AppColors.infoSoft, Icons.grain),
-        kWeatherTempestade => (AppColors.danger, AppColors.dangerSoft, Icons.thunderstorm_outlined),
-        _ => (AppColors.success, AppColors.successSoft, Icons.wb_sunny_outlined),
+        kWeatherChuva => (AppColors.weatherChuva, AppColors.weatherChuvaSoft, Icons.grain),
+        kWeatherTempestade => (
+            AppColors.weatherTempestade,
+            AppColors.weatherTempestadeSoft,
+            Icons.thunderstorm_outlined,
+          ),
+        kWeatherFerias => (
+            AppColors.calendarFerias,
+            AppColors.calendarFeriasSoft,
+            Icons.beach_access_outlined,
+          ),
+        _ => (AppColors.weatherNormal, AppColors.weatherNormalSoft, Icons.wb_sunny_outlined),
       };
 
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    final dateIso = _selectedDateIso();
+    final selectedDt = _selectedDate();
+    final dateIso = formatIsoDate(selectedDt);
+    final specialDay = SpHolidaysCalendar.getSpecialDay(selectedDt);
     final allContexts = ref.watch(allDailyContextsStreamProvider).valueOrNull ?? [];
     final ctxMap = {for (final c in allContexts) c.dateIso: c};
     final ctx = ctxMap[dateIso];
@@ -99,10 +108,19 @@ class _DailyContextStripState extends ConsumerState<DailyContextStrip> {
                   const SizedBox(width: 8),
                   const Text(
                     'Diário da Padaria',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                    style: AppTextStyles.itemPrimary,
                   ),
                   const Spacer(),
                   AppStatusBadge(label: weatherLabel, color: wColor, backgroundColor: wBg, fontSize: 11),
+                  if (specialDay != null) ...[
+                    const SizedBox(width: 6),
+                    const AppStatusBadge(
+                      label: 'Feriado SP',
+                      color: AppColors.calendarFeriado,
+                      backgroundColor: AppColors.calendarFeriadoSoft,
+                      fontSize: 10.5,
+                    ),
+                  ],
                   if (eveningDiscount) ...[
                     const SizedBox(width: 6),
                     const AppStatusBadge(
@@ -125,7 +143,7 @@ class _DailyContextStripState extends ConsumerState<DailyContextStrip> {
                   Icon(
                     _expanded ? Icons.expand_less : Icons.expand_more,
                     size: 20,
-                    color: AppColors.textSecondary,
+                    color: AppColors.textMuted,
                   ),
                 ],
               ),
@@ -140,9 +158,18 @@ class _DailyContextStripState extends ConsumerState<DailyContextStrip> {
                 itemCount: 5,
                 separatorBuilder: (_, _) => const SizedBox(width: 6),
                 itemBuilder: (_, offset) {
-                  final iso = formatIsoDate(now.subtract(Duration(days: offset)));
+                  final dt = now.subtract(Duration(days: offset));
+                  final iso = formatIsoDate(dt);
                   final selected = _dayOffset == offset;
-                  final hasData = _hasCustomContext(ctxMap[iso]);
+                  final dayCtx = ctxMap[iso];
+                  final hasData = _hasCustomContext(dayCtx) || SpHolidaysCalendar.isSpecialDay(dt);
+                  final dotColor = selected
+                      ? Colors.white
+                      : (dayCtx != null && dayCtx.weather != kWeatherNormal)
+                          ? _weatherStyle(dayCtx.weather).$1
+                          : SpHolidaysCalendar.isSpecialDay(dt)
+                              ? AppColors.calendarFeriado
+                              : AppColors.diaRed;
                   return ChoiceChip(
                     visualDensity: VisualDensity.compact,
                     label: Row(
@@ -154,10 +181,7 @@ class _DailyContextStripState extends ConsumerState<DailyContextStrip> {
                           Container(
                             width: 6,
                             height: 6,
-                            decoration: BoxDecoration(
-                              color: selected ? Colors.white : AppColors.diaRed,
-                              shape: BoxShape.circle,
-                            ),
+                            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
                           ),
                         ],
                       ],
@@ -175,17 +199,43 @@ class _DailyContextStripState extends ConsumerState<DailyContextStrip> {
             // Painel expansível de edição do contexto daquele dia
             if (_expanded) ...[
               const Divider(height: 18),
+              if (specialDay != null) ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: AppStatusBadge(
+                    icon: Icons.event_outlined,
+                    label: '${specialDay.typeLabel}:${specialDay.name}',
+                    color: AppColors.calendarFeriado,
+                    backgroundColor: AppColors.calendarFeriadoSoft,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const Text('Clima:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  const Text('Clima / Contexto:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                   ...kWeatherLabels.entries.map((e) {
+                    final (c, bg, ic) = _weatherStyle(e.key);
+                    final isSel = weather == e.key;
                     return ChoiceChip(
                       visualDensity: VisualDensity.compact,
-                      label: Text(e.value, style: const TextStyle(fontSize: 12)),
-                      selected: weather == e.key,
+                      showCheckmark: false,
+                      selectedColor: c,
+                      backgroundColor: bg,
+                      side: BorderSide(color: c.withValues(alpha: 0.4)),
+                      avatar: Icon(ic, size: 15, color: isSel ? Colors.white : c),
+                      label: Text(
+                        e.value,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: isSel ? Colors.white : c,
+                        ),
+                      ),
+                      selected: isSel,
                       onSelected: (_) => ref.read(dailyContextServiceProvider).saveContext(
                             dateIso: dateIso,
                             weather: e.key,

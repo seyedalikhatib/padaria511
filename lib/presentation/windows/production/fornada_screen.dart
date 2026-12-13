@@ -58,9 +58,10 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
     return kPromoNormal;
   }
 
-  /// Calcula a média de venda das últimas 4 ocorrências do mesmo dia da semana por produto
+  /// Calcula a média de venda das últimas 4 ocorrências do mesmo dia da semana (desde o Dia Zero 07/12/2026)
   Map<String, ({int samples, double avgVenda})> _computeWeekdayAverages({
     required int weekday,
+    required DateTime dayZero,
     required List<FornadaEntry> allFornadas,
     required List<PerdaEntry> allPerdas,
   }) {
@@ -68,7 +69,8 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
     final bakedByProdDate = <String, Map<String, int>>{};
     for (final f in allFornadas) {
       if (f.entryDate == todayIso) continue;
-      if (parseIsoDate(f.entryDate).weekday != weekday) continue;
+      final dt = parseIsoDate(f.entryDate);
+      if (dt.isBefore(dayZero) || dt.weekday != weekday) continue;
       bakedByProdDate.putIfAbsent(f.productId, () => {});
       bakedByProdDate[f.productId]![f.entryDate] =
           (bakedByProdDate[f.productId]![f.entryDate] ?? 0) + f.retailPacksQty;
@@ -76,7 +78,8 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
 
     final lostByProdDate = <String, Map<String, int>>{};
     for (final p in allPerdas) {
-      if (parseIsoDate(p.originDate).weekday != weekday) continue;
+      final dt = parseIsoDate(p.originDate);
+      if (dt.isBefore(dayZero) || dt.weekday != weekday) continue;
       lostByProdDate.putIfAbsent(p.productId, () => {});
       lostByProdDate[p.productId]![p.originDate] =
           (lostByProdDate[p.productId]![p.originDate] ?? 0) + p.retailPacksQty;
@@ -135,14 +138,14 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${product.scaleCode} | ${product.name} |${product.brand}',
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                      '${product.scaleCode} | ${product.name} | ${product.brand}',
+                      style: AppTextStyles.itemPrimary,
                     ),
                     const SizedBox(height: 4),
                     Text(
                       '$unitsPerPack unid./pacote (${packs * unitsPerPack} un. total) • Validade: ${product.shelfLifeHours ~/ 24} dia(s)'
                       '${alreadyBakedToday > 0 ? " • Já lançado no dia: $alreadyBakedToday pct" : ""}',
-                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                      style: AppTextStyles.bodySecondary,
                     ),
                     WeekdayGuardrailBanner(
                       product: product,
@@ -271,7 +274,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        'Baixa automática no Inventário: -$embText${kPackagingLabels[product.packagingType] ?? product.packagingType}',
+                        'Baixa automática no Inventário: -$embText ${kPackagingLabels[product.packagingType] ?? product.packagingType}',
                         style: const TextStyle(fontSize: 12.5, color: AppColors.info, fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -347,7 +350,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                   children: [
                     Text(
                       '${product?.scaleCode ?? ""} | ${product?.name ?? "Produto"} (${product?.brand ?? ""})',
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                      style: AppTextStyles.itemPrimary,
                     ),
                     if (isPF) ...[
                       const SizedBox(height: 12),
@@ -429,7 +432,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                     const SizedBox(height: 10),
                     const Text(
                       'A diferença de embalagens será ajustada automaticamente no Inventário.',
-                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                      style: AppTextStyles.bodySecondary,
                     ),
                   ],
                 ),
@@ -500,6 +503,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
     final allFornadas = ref.watch(allFornadaStreamProvider).valueOrNull ?? [];
     final allPerdas = ref.watch(allPerdaStreamProvider).valueOrNull ?? [];
     final guardrailEnabled = ref.watch(weekdayGuardrailEnabledProvider);
+    final dayZero = ref.watch(registryDayZeroProvider);
     final highLossFlags = ref.watch(highLossSkuFlagsProvider);
     final dayEntries = entriesAsync.valueOrNull ?? [];
 
@@ -513,6 +517,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
     final weekdayAvgs = guardrailEnabled
         ? _computeWeekdayAverages(
             weekday: _selectedDate.weekday,
+            dayZero: dayZero,
             allFornadas: allFornadas,
             allPerdas: allPerdas,
           )
@@ -529,7 +534,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                 const SizedBox(width: 10),
                 Text(
                   'Data da Fornada: ${dateFmt.format(_selectedDate)}',
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                  style: AppTextStyles.itemPrimary,
                 ),
                 const SizedBox(width: 12),
                 OutlinedButton(
@@ -551,7 +556,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                       totalBandejas > 0
                           ? 'Total do dia: $totalPacks pct • $totalBandejas bandejas (PF)'
                           : 'Total do dia: $totalPacks pct',
-                      style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.diaRed),
+                      style: AppTextStyles.metricNumber(color: AppColors.metricFornada, fontSize: 14),
                     );
                   },
                   loading: () => const SizedBox.shrink(),
@@ -566,7 +571,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Esquerda: Seleção estrita Categoria -> SubCategoria -> Produto + Total assado no dia + Média dia
+              // Esquerda: Seleção Categoria -> SubCategoria -> Produto
               Expanded(
                 flex: 3,
                 child: productsAsync.when(
@@ -594,7 +599,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                     final filtered = active.where((p) {
                       if (_hideOutOfStock && p.isOutOfStock) return false;
                       if (query.isNotEmpty) {
-                        return '${p.scaleCode} ${p.name}${p.brand}'.toLowerCase().contains(query);
+                        return '${p.scaleCode} ${p.name} ${p.brand}'.toLowerCase().contains(query);
                       }
                       if (p.category != _selectedCategory) return false;
                       if (_selectedSubCategory != null && p.subCategory != _selectedSubCategory) return false;
@@ -701,47 +706,29 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                                                 ? ' (${bandejasToday}b)'
                                                 : '';
                                         final targetTxt = hasTarget
-                                            ? ' • Média $dowShort:${_fmtEmb(wdAvg.avgVenda)}'
+                                            ? ' • Média $dowShort: ${_fmtEmb(wdAvg.avgVenda)}'
                                             : '';
-                                        final dayBadgeLabel = '$dayPrefix:$bakedToday pct$bandejasTxt$targetTxt';
+                                        final dayBadgeLabel = '$dayPrefix: $bakedToday pct$bandejasTxt$targetTxt';
 
                                         final (Color badgeColor, Color badgeBg) = hitTarget
                                             ? (AppColors.warning, AppColors.warningSoft)
                                             : bakedToday > 0
-                                                ? (AppColors.success, AppColors.successSoft)
-                                                : (AppColors.textSecondary, AppColors.background);
+                                                ? (AppColors.metricVenda, AppColors.metricVendaSoft)
+                                                : (AppColors.textSecondary, AppColors.surfaceSubtle);
 
                                         return ListTile(
                                           dense: true,
                                           contentPadding:
                                               const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                          leading: Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                                            decoration: BoxDecoration(
-                                              color: AppColors.background,
-                                              borderRadius: BorderRadius.circular(4),
-                                              border: Border.all(color: AppColors.border),
-                                            ),
-                                            child: Text(
-                                              prod.scaleCode,
-                                              style: const TextStyle(
-                                                fontFamily: 'Consolas',
-                                                fontWeight: FontWeight.w700,
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          ),
-                                          title: Text(
-                                            prod.name,
-                                            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
-                                          ),
+                                          leading: AppCodeChip(code: prod.scaleCode),
+                                          title: Text(prod.name, style: AppTextStyles.itemPrimary),
                                           subtitle: Column(
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
                                               const SizedBox(height: 2),
                                               Text(
-                                                '${prod.brand} •${prod.unitsPerPack} unid./pct',
-                                                style: const TextStyle(fontSize: 11.5),
+                                                '${prod.brand} • ${prod.unitsPerPack} unid./pct',
+                                                style: AppTextStyles.bodySecondary,
                                               ),
                                               const SizedBox(height: 4),
                                               Wrap(
@@ -759,24 +746,27 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                                                     const AppStatusBadge(
                                                       label: 'ESGOTADO',
                                                       color: AppColors.textSecondary,
-                                                      backgroundColor: AppColors.background,
+                                                      backgroundColor: AppColors.surfaceSubtle,
                                                       fontSize: 10,
                                                     ),
                                                   if (highLoss != null)
                                                     AppStatusBadge(
                                                       label: 'Alta Perda ${highLoss.lossPercent.toStringAsFixed(0)}%',
-                                                      color: AppColors.danger,
-                                                      backgroundColor: AppColors.dangerSoft,
+                                                      color: AppColors.metricPerda,
+                                                      backgroundColor: AppColors.metricPerdaSoft,
                                                       fontSize: 10,
                                                     ),
                                                 ],
                                               ),
                                             ],
                                           ),
-                                          trailing: FilledButton.icon(
+                                          trailing: AppTonalButton(
+                                            label: 'Lançar',
+                                            icon: Icons.add,
+                                            color: AppColors.diaRed,
+                                            backgroundColor: AppColors.diaRedSoft,
+                                            compact: true,
                                             onPressed: () => _showLogFornadaDialog(prod, sessions, dayEntries),
-                                            icon: const Icon(Icons.add, size: 16),
-                                            label: const Text('Lançar'),
                                           ),
                                         );
                                       },
@@ -800,7 +790,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Sessões do Dia (Agrupamento 2h)', style: Theme.of(context).textTheme.titleMedium),
+                        const Text('Sessões do Dia (Agrupamento 2h)', style: AppTextStyles.sectionTitle),
                         const Divider(height: 18),
                         Expanded(
                           child: sessionsAsync.when(
@@ -834,7 +824,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
 
                                   return Container(
                                     decoration: BoxDecoration(
-                                      color: AppColors.background,
+                                      color: AppColors.surfaceSubtle,
                                       borderRadius: BorderRadius.circular(10),
                                       border: Border.all(color: AppColors.border),
                                     ),
@@ -845,8 +835,8 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                                         Row(
                                           children: [
                                             Text(
-                                              'Fornada #${session.sessionNumber} •${timeFmt.format(session.startedAt)}',
-                                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                                              'Fornada #${session.sessionNumber} • ${timeFmt.format(session.startedAt)}',
+                                              style: AppTextStyles.itemPrimary.copyWith(fontSize: 13.5),
                                             ),
                                             const Spacer(),
                                             if (bandejasSum > 0)
@@ -886,18 +876,12 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                                                     ),
                                                     Text(
                                                       '${entry.retailPacksQty} pct',
-                                                      style: const TextStyle(
-                                                        fontWeight: FontWeight.w700,
-                                                        fontSize: 12.5,
-                                                      ),
+                                                      style: AppTextStyles.metricNumber(fontSize: 12.5),
                                                     ),
                                                     if (showBandejas)
                                                       Text(
                                                         ' (${entry.bandejasQty}b)',
-                                                        style: const TextStyle(
-                                                          fontSize: 12,
-                                                          color: AppColors.textSecondary,
-                                                        ),
+                                                        style: AppTextStyles.bodySecondary,
                                                       ),
                                                     IconButton(
                                                       tooltip: 'Editar fornada',
@@ -914,7 +898,7 @@ class _FornadaScreenState extends ConsumerState<FornadaScreen> {
                                                           context,
                                                           title: 'Remover Fornada?',
                                                           message:
-                                                              'Deseja remover ${entry.retailPacksQty} pct de${prod?.name ?? "Produto"}? A embalagem será estornada.',
+                                                              'Deseja remover ${entry.retailPacksQty} pct de ${prod?.name ?? "Produto"}? A embalagem será estornada.',
                                                         );
                                                         if (ok) {
                                                           await ref

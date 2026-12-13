@@ -28,7 +28,7 @@ class _AndroidIndustrialScreenState extends ConsumerState<AndroidIndustrialScree
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
   final _searchCtrl = TextEditingController();
-  String _filter = 'ativos'; // ativos, urgentes, retirados
+  String _filter = 'ativos'; // ativos, urgentes, carrinho, reduzidos, vendidos, retirados
   String _brandFilter = 'Todas';
   DateTime _perdaDate = DateTime.now();
   bool _exportingPdf = false;
@@ -151,6 +151,210 @@ class _AndroidIndustrialScreenState extends ConsumerState<AndroidIndustrialScree
     }
   }
 
+  /// Atalho 1-toque para encerrar como Vendido (0 perda)
+  Future<void> _markBatchSoldZeroLoss(IndustrialBread batch) async {
+    HapticFeedback.mediumImpact();
+    await ref.read(industrialBreadServiceProvider).finalizeBatchOutcome(
+          batch: batch,
+          soldQty: batch.quantity,
+          lossQty: 0,
+        );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${batch.name} encerrado como Vendido (0 perda)!'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    }
+  }
+
+  /// Encerramento explícito no celular: Vendido (0 perda), Perda Total ou Parcial (Vendido + Perda Ind.)
+  Future<void> _showFinalizeBatchSheet(IndustrialBread batch, {int initialMode = 1}) async {
+    int mode = initialMode; // 0 = Vendido (0 perda), 1 = Perda Total, 2 = Parcial
+    final maxQ = batch.quantity.clamp(1, 9999);
+    int lossQty = mode == 2 ? 1 : maxQ;
+    String cause = kIndustrialCauseVencido;
+    DateTime loggedDate = DateTime.now();
+    final notesCtrl = TextEditingController();
+    final fmt = DateFormat('dd/MM/yyyy');
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) {
+          final effLoss = mode == 0
+              ? 0
+              : mode == 1
+                  ? maxQ
+                  : lossQty.clamp(1, maxQ);
+          final effSold = mode == 0
+              ? maxQ
+              : mode == 1
+                  ? 0
+                  : (maxQ - effLoss).clamp(0, maxQ);
+          final needsNote = mode != 0 && cause == 'Outro' && notesCtrl.text.trim().isEmpty;
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Encerrar — ${batch.name}',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                  Text(
+                    '${batch.brand} • $maxQ un. • DV ${fmt.format(parseIsoDate(batch.expiryDate))}',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Vendido (0 perda)'),
+                        selected: mode == 0,
+                        onSelected: (_) => setS(() => mode = 0),
+                      ),
+                      ChoiceChip(
+                        label: Text('Perda Total ($maxQ)'),
+                        selected: mode == 1,
+                        onSelected: (_) => setS(() => mode = 1),
+                      ),
+                      if (maxQ > 1)
+                        ChoiceChip(
+                          label: const Text('Parcial'),
+                          selected: mode == 2,
+                          onSelected: (_) => setS(() {
+                            mode = 2;
+                            lossQty = 1;
+                          }),
+                        ),
+                    ],
+                  ),
+                  if (mode == 2) ...[
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Perdidas (Vendidas: $effSold):',
+                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                        ),
+                        AppThumbStepper(
+                          value: lossQty.clamp(1, maxQ),
+                          min: 1,
+                          max: maxQ,
+                          onChanged: (v) => setS(() => lossQty = v),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (mode != 0) ...[
+                    const SizedBox(height: 10),
+                    InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: 'Causa da Perda Ind.',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: cause,
+                          isExpanded: true,
+                          items: kIndustrialPerdaCauses
+                              .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) setS(() => cause = v);
+                          },
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text('Data da Perda: ${fmt.format(loggedDate)}',
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                        ),
+                        OutlinedButton(
+                          onPressed: () async {
+                            final picked = await showDatePicker(
+                              context: ctx,
+                              initialDate: loggedDate,
+                              firstDate: DateTime.now().subtract(const Duration(days: 60)),
+                              lastDate: DateTime.now(),
+                              locale: const Locale('pt', 'BR'),
+                            );
+                            if (picked != null) setS(() => loggedDate = picked);
+                          },
+                          child: const Text('Data'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: notesCtrl,
+                      onChanged: (_) => setS(() {}),
+                      decoration: InputDecoration(
+                        labelText: cause == 'Outro' ? 'Descreva o motivo *' : 'Observação (opcional)',
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: mode == 0 ? AppColors.success : AppColors.diaRed,
+                      ),
+                      onPressed: !needsNote
+                          ? () async {
+                              await ref.read(industrialBreadServiceProvider).finalizeBatchOutcome(
+                                    batch: batch,
+                                    soldQty: effSold,
+                                    lossQty: effLoss,
+                                    lossCause: cause,
+                                    loggedDateIso: formatIsoDate(loggedDate),
+                                    notes: notesCtrl.text,
+                                  );
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              if (mounted) {
+                                final msg = effLoss == 0
+                                    ? '${batch.name} encerrado como Vendido (0 perda)!'
+                                    : effSold > 0
+                                        ? 'Parcial: $effSold vend. + $effLoss perda em Perda Ind.'
+                                        : 'Perda Ind. registrada: -$effLoss un. de ${batch.name}.';
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(msg),
+                                    backgroundColor: effLoss == 0 ? AppColors.success : AppColors.warning,
+                                  ),
+                                );
+                              }
+                            }
+                          : null,
+                      icon: Icon(mode == 0 ? Icons.check_circle_outline : Icons.delete_outline),
+                      label: Text(mode == 0 ? 'Confirmar Vendido (0 perda)' : 'Confirmar Encerramento'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<IndustrialCatalogItem?> _showCatalogSheet({
     IndustrialCatalogItem? existing,
     String? prefillBarcode,
@@ -270,9 +474,7 @@ class _AndroidIndustrialScreenState extends ConsumerState<AndroidIndustrialScree
     return saved;
   }
 
-  /// Criar ou Editar um lote DV na prateleira com:
-  /// - Botão Escanear Código de Barras direto no sheet (busca no banco, lista lotes ativos para editar ou adicionar nova DV)
-  /// - Botões "Salvar" e "Salvar e Escanear Próximo" para auditoria contínua de corredor
+  /// Criar ou Editar um lote DV na prateleira com scanner direto + auditoria contínua
   Future<void> _showBatchSheet({
     IndustrialBread? existingBatch,
     IndustrialCatalogItem? preselected,
@@ -428,12 +630,11 @@ class _AndroidIndustrialScreenState extends ConsumerState<AndroidIndustrialScree
             selectedItem = brandItems.isNotEmpty ? brandItems.first : null;
           }
 
-          // Lotes ativos já existentes na prateleira para o produto selecionado
           final allBreads = ref.read(industrialBreadsStreamProvider).valueOrNull ?? [];
           final existingShelfLots = selectedItem == null
               ? const <IndustrialBread>[]
               : allBreads.where((b) {
-                  if (b.status == kIndustrialStatusRetirado) return false;
+                  if (isIndustrialBatchClosed(b.status)) return false;
                   final sameCat = b.catalogId != null && b.catalogId == selectedItem!.id;
                   final sameName = b.brand.toUpperCase() == selectedItem!.brand.toUpperCase() &&
                       b.name.toLowerCase() == selectedItem!.name.toLowerCase();
@@ -602,8 +803,6 @@ class _AndroidIndustrialScreenState extends ConsumerState<AndroidIndustrialScree
                       ),
                     ),
                   ],
-
-                  // Lotes ativos já na prateleira — toque em qualquer lote para editar ou mantenha "Novo Lote" para outra DV
                   if (existingShelfLots.isNotEmpty) ...[
                     const SizedBox(height: 10),
                     Container(
@@ -620,7 +819,7 @@ class _AndroidIndustrialScreenState extends ConsumerState<AndroidIndustrialScree
                           Row(
                             children: [
                               Text(
-                                'Na prateleira (${existingShelfLots.length} lote(s))',
+                                'Lotes ativos (${existingShelfLots.length})',
                                 style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
                               ),
                               const Spacer(),
@@ -677,7 +876,6 @@ class _AndroidIndustrialScreenState extends ConsumerState<AndroidIndustrialScree
                       ),
                     ),
                   ],
-
                   const SizedBox(height: 14),
                   Row(
                     children: [
@@ -723,19 +921,35 @@ class _AndroidIndustrialScreenState extends ConsumerState<AndroidIndustrialScree
                     const SizedBox(height: 12),
                     Wrap(
                       spacing: 6,
+                      runSpacing: 6,
                       children: [
                         ChoiceChip(
-                          label: const Text('Ativo'),
+                          visualDensity: VisualDensity.compact,
+                          label: const Text('Prateleira', style: TextStyle(fontSize: 12)),
                           selected: status == kIndustrialStatusAtivo,
                           onSelected: (_) => setS(() => status = kIndustrialStatusAtivo),
                         ),
                         ChoiceChip(
-                          label: const Text('Preço Reduzido'),
+                          visualDensity: VisualDensity.compact,
+                          label: const Text('Carrinho Desc.', style: TextStyle(fontSize: 12)),
+                          selected: status == kIndustrialStatusCarrinho,
+                          onSelected: (_) => setS(() => status = kIndustrialStatusCarrinho),
+                        ),
+                        ChoiceChip(
+                          visualDensity: VisualDensity.compact,
+                          label: const Text('Preço Reduzido', style: TextStyle(fontSize: 12)),
                           selected: status == kIndustrialStatusReduzido,
                           onSelected: (_) => setS(() => status = kIndustrialStatusReduzido),
                         ),
                         ChoiceChip(
-                          label: const Text('Retirado'),
+                          visualDensity: VisualDensity.compact,
+                          label: const Text('Vendido', style: TextStyle(fontSize: 12)),
+                          selected: status == kIndustrialStatusVendido,
+                          onSelected: (_) => setS(() => status = kIndustrialStatusVendido),
+                        ),
+                        ChoiceChip(
+                          visualDensity: VisualDensity.compact,
+                          label: const Text('Retirado', style: TextStyle(fontSize: 12)),
                           selected: status == kIndustrialStatusRetirado,
                           onSelected: (_) => setS(() => status = kIndustrialStatusRetirado),
                         ),
@@ -793,35 +1007,6 @@ class _AndroidIndustrialScreenState extends ConsumerState<AndroidIndustrialScree
         catalog: ref.read(industrialCatalogStreamProvider).valueOrNull ?? localCatalog,
         brands: ref.read(industrialBrandsProvider),
         autoScanOnOpen: true,
-      );
-    }
-  }
-
-  /// Retira lote da prateleira e oferece registro direto em Perda Ind.
-  Future<void> _retireAndPromptPerda(IndustrialBread batch) async {
-    final service = ref.read(industrialBreadServiceProvider);
-    await service.updateStatus(batch, kIndustrialStatusRetirado);
-    if (!mounted) return;
-
-    final wantLog = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Registrar em Perda Ind.?'),
-        content: Text(
-          'Lote "${batch.name}" (${batch.quantity} un.) marcado como Retirado.\nDeseja lançar também na aba Perda Ind.?',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Agora não')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Registrar Perda Ind.')),
-        ],
-      ),
-    );
-
-    if (wantLog == true && mounted) {
-      await _showLogIndustrialPerdaSheet(
-        fromBatch: batch,
-        catalog: ref.read(industrialCatalogStreamProvider).valueOrNull ?? [],
-        brands: ref.read(industrialBrandsProvider),
       );
     }
   }
@@ -1054,6 +1239,36 @@ class _AndroidIndustrialScreenState extends ConsumerState<AndroidIndustrialScree
     );
   }
 
+  Widget? _buildStageBadge(String status) {
+    return switch (status) {
+      kIndustrialStatusCarrinho => const AppStatusBadge(
+          label: 'CARRINHO DESCONTO',
+          color: AppColors.info,
+          backgroundColor: AppColors.infoSoft,
+          fontSize: 10.5,
+        ),
+      kIndustrialStatusReduzido => const AppStatusBadge(
+          label: 'PREÇO REDUZIDO',
+          color: AppColors.warning,
+          backgroundColor: AppColors.warningSoft,
+          fontSize: 10.5,
+        ),
+      kIndustrialStatusVendido => const AppStatusBadge(
+          label: 'VENDIDO (0 PERDA)',
+          color: AppColors.success,
+          backgroundColor: AppColors.successSoft,
+          fontSize: 10.5,
+        ),
+      kIndustrialStatusRetirado => const AppStatusBadge(
+          label: 'RETIRADO / PERDA',
+          color: AppColors.danger,
+          backgroundColor: AppColors.dangerSoft,
+          fontSize: 10.5,
+        ),
+      _ => null,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final breadsAsync = ref.watch(industrialBreadsStreamProvider);
@@ -1061,6 +1276,11 @@ class _AndroidIndustrialScreenState extends ConsumerState<AndroidIndustrialScree
     final perdaIndAsync = ref.watch(industrialPerdaStreamProvider);
     final brands = ref.watch(industrialBrandsProvider);
     final brFmt = DateFormat('dd/MM/yyyy');
+
+    final allBreads = breadsAsync.valueOrNull ?? [];
+    final cartCount = allBreads.where((b) => b.status == kIndustrialStatusCarrinho).length;
+    final reducedCount = allBreads.where((b) => b.status == kIndustrialStatusReduzido).length;
+    final soldCount = allBreads.where((b) => b.status == kIndustrialStatusVendido).length;
 
     final perdaDateIso = formatIsoDate(_perdaDate);
     final todayIso = formatIsoDate(DateTime.now());
@@ -1127,7 +1347,7 @@ class _AndroidIndustrialScreenState extends ConsumerState<AndroidIndustrialScree
           child: TabBarView(
             controller: _tabController,
             children: [
-              // ABA 1: Prateleira (DV)
+              // ABA 1: Prateleira & Fluxo de Desconto (4 etapas)
               breadsAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => Center(child: Text('Erro: $e')),
@@ -1135,8 +1355,11 @@ class _AndroidIndustrialScreenState extends ConsumerState<AndroidIndustrialScree
                   final q = _searchCtrl.text.trim().toLowerCase();
                   final filtered = all.where((b) {
                     final days = _daysUntil(b.expiryDate);
-                    if (_filter == 'ativos' && b.status == kIndustrialStatusRetirado) return false;
-                    if (_filter == 'urgentes' && (b.status == kIndustrialStatusRetirado || days > 2)) return false;
+                    if (_filter == 'ativos' && isIndustrialBatchClosed(b.status)) return false;
+                    if (_filter == 'urgentes' && (isIndustrialBatchClosed(b.status) || days > 2)) return false;
+                    if (_filter == 'carrinho' && b.status != kIndustrialStatusCarrinho) return false;
+                    if (_filter == 'reduzidos' && b.status != kIndustrialStatusReduzido) return false;
+                    if (_filter == 'vendidos' && b.status != kIndustrialStatusVendido) return false;
                     if (_filter == 'retirados' && b.status != kIndustrialStatusRetirado) return false;
                     if (_brandFilter != 'Todas' && b.brand.toUpperCase() != _brandFilter) return false;
                     if (q.isNotEmpty && !'${b.barcode} ${b.name} ${b.brand}'.toLowerCase().contains(q)) return false;
@@ -1153,24 +1376,50 @@ class _AndroidIndustrialScreenState extends ConsumerState<AndroidIndustrialScree
                           onChanged: (_) => setState(() {}),
                         ),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Row(
+                      SizedBox(
+                        height: 38,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
                           children: [
                             ChoiceChip(
-                              label: const Text('Prateleira'),
+                              visualDensity: VisualDensity.compact,
+                              label: const Text('Prateleira', style: TextStyle(fontSize: 12)),
                               selected: _filter == 'ativos',
                               onSelected: (_) => setState(() => _filter = 'ativos'),
                             ),
                             const SizedBox(width: 6),
                             ChoiceChip(
-                              label: const Text('Urgentes ≤2d'),
+                              visualDensity: VisualDensity.compact,
+                              label: const Text('Urgentes ≤2d', style: TextStyle(fontSize: 12)),
                               selected: _filter == 'urgentes',
                               onSelected: (_) => setState(() => _filter = 'urgentes'),
                             ),
                             const SizedBox(width: 6),
                             ChoiceChip(
-                              label: const Text('Retirados'),
+                              visualDensity: VisualDensity.compact,
+                              label: Text('Carrinho ($cartCount)', style: const TextStyle(fontSize: 12)),
+                              selected: _filter == 'carrinho',
+                              onSelected: (_) => setState(() => _filter = 'carrinho'),
+                            ),
+                            const SizedBox(width: 6),
+                            ChoiceChip(
+                              visualDensity: VisualDensity.compact,
+                              label: Text('Reduzido ($reducedCount)', style: const TextStyle(fontSize: 12)),
+                              selected: _filter == 'reduzidos',
+                              onSelected: (_) => setState(() => _filter = 'reduzidos'),
+                            ),
+                            const SizedBox(width: 6),
+                            ChoiceChip(
+                              visualDensity: VisualDensity.compact,
+                              label: Text('Vendidos ($soldCount)', style: const TextStyle(fontSize: 12)),
+                              selected: _filter == 'vendidos',
+                              onSelected: (_) => setState(() => _filter = 'vendidos'),
+                            ),
+                            const SizedBox(width: 6),
+                            ChoiceChip(
+                              visualDensity: VisualDensity.compact,
+                              label: const Text('Retirados', style: TextStyle(fontSize: 12)),
                               selected: _filter == 'retirados',
                               onSelected: (_) => setState(() => _filter = 'retirados'),
                             ),
@@ -1179,7 +1428,7 @@ class _AndroidIndustrialScreenState extends ConsumerState<AndroidIndustrialScree
                       ),
                       if (brands.isNotEmpty)
                         SizedBox(
-                          height: 40,
+                          height: 38,
                           child: ListView(
                             scrollDirection: Axis.horizontal,
                             padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1213,16 +1462,22 @@ class _AndroidIndustrialScreenState extends ConsumerState<AndroidIndustrialScree
                                 itemBuilder: (_, i) {
                                   final b = filtered[i];
                                   final days = _daysUntil(b.expiryDate);
-                                  final color = days < 0
-                                      ? AppColors.danger
-                                      : days <= 2
-                                          ? AppColors.warning
-                                          : AppColors.success;
-                                  final bg = days < 0
-                                      ? AppColors.dangerSoft
-                                      : days <= 2
-                                          ? AppColors.warningSoft
-                                          : AppColors.successSoft;
+                                  final isClosed = isIndustrialBatchClosed(b.status);
+                                  final color = b.status == kIndustrialStatusVendido
+                                      ? AppColors.success
+                                      : days < 0
+                                          ? AppColors.danger
+                                          : days <= 2
+                                              ? AppColors.warning
+                                              : AppColors.success;
+                                  final bg = b.status == kIndustrialStatusVendido
+                                      ? AppColors.successSoft
+                                      : days < 0
+                                          ? AppColors.dangerSoft
+                                          : days <= 2
+                                              ? AppColors.warningSoft
+                                              : AppColors.successSoft;
+                                  final stageBadge = _buildStageBadge(b.status);
 
                                   return Card(
                                     child: Padding(
@@ -1244,31 +1499,43 @@ class _AndroidIndustrialScreenState extends ConsumerState<AndroidIndustrialScree
                                             ],
                                           ),
                                           const SizedBox(height: 4),
-                                          Text(
-                                            '${b.brand} • ${b.quantity} un.${b.status == kIndustrialStatusReduzido ? " • PREÇO REDUZIDO" : ""}',
-                                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 4,
+                                            crossAxisAlignment: WrapCrossAlignment.center,
+                                            children: [
+                                              Text(
+                                                '${b.brand} • ${b.quantity} un.',
+                                                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                              ),
+                                              if (stageBadge != null) stageBadge,
+                                            ],
                                           ),
                                           const SizedBox(height: 8),
+
+                                          // Controles de quantidade + editar/excluir
                                           Row(
                                             children: [
-                                              IconButton(
-                                                visualDensity: VisualDensity.compact,
-                                                onPressed: b.quantity > 0
-                                                    ? () {
-                                                        HapticFeedback.lightImpact();
-                                                        ref.read(industrialBreadServiceProvider).adjustQuantity(b, -1);
-                                                      }
-                                                    : null,
-                                                icon: const Icon(Icons.remove_circle_outline, size: 22),
-                                              ),
-                                              IconButton(
-                                                visualDensity: VisualDensity.compact,
-                                                onPressed: () {
-                                                  HapticFeedback.lightImpact();
-                                                  ref.read(industrialBreadServiceProvider).adjustQuantity(b, 1);
-                                                },
-                                                icon: const Icon(Icons.add_circle_outline, size: 22),
-                                              ),
+                                              if (!isClosed) ...[
+                                                IconButton(
+                                                  visualDensity: VisualDensity.compact,
+                                                  onPressed: b.quantity > 0
+                                                      ? () {
+                                                          HapticFeedback.lightImpact();
+                                                          ref.read(industrialBreadServiceProvider).adjustQuantity(b, -1);
+                                                        }
+                                                      : null,
+                                                  icon: const Icon(Icons.remove_circle_outline, size: 22),
+                                                ),
+                                                IconButton(
+                                                  visualDensity: VisualDensity.compact,
+                                                  onPressed: () {
+                                                    HapticFeedback.lightImpact();
+                                                    ref.read(industrialBreadServiceProvider).adjustQuantity(b, 1);
+                                                  },
+                                                  icon: const Icon(Icons.add_circle_outline, size: 22),
+                                                ),
+                                              ],
                                               IconButton(
                                                 tooltip: 'Editar lote DV',
                                                 visualDensity: VisualDensity.compact,
@@ -1279,39 +1546,6 @@ class _AndroidIndustrialScreenState extends ConsumerState<AndroidIndustrialScree
                                                 ),
                                                 icon: const Icon(Icons.edit_outlined, size: 20, color: AppColors.info),
                                               ),
-                                              const Spacer(),
-                                              if (b.status == kIndustrialStatusAtivo)
-                                                OutlinedButton(
-                                                  style: OutlinedButton.styleFrom(
-                                                    visualDensity: VisualDensity.compact,
-                                                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                                                  ),
-                                                  onPressed: () => ref
-                                                      .read(industrialBreadServiceProvider)
-                                                      .updateStatus(b, kIndustrialStatusReduzido),
-                                                  child: const Text('Reduzir', style: TextStyle(fontSize: 12)),
-                                                ),
-                                              const SizedBox(width: 6),
-                                              if (b.status != kIndustrialStatusRetirado)
-                                                FilledButton(
-                                                  style: FilledButton.styleFrom(
-                                                    visualDensity: VisualDensity.compact,
-                                                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                                                  ),
-                                                  onPressed: () => _retireAndPromptPerda(b),
-                                                  child: const Text('Retirar', style: TextStyle(fontSize: 12)),
-                                                )
-                                              else
-                                                OutlinedButton(
-                                                  style: OutlinedButton.styleFrom(
-                                                    visualDensity: VisualDensity.compact,
-                                                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                                                  ),
-                                                  onPressed: () => ref
-                                                      .read(industrialBreadServiceProvider)
-                                                      .updateStatus(b, kIndustrialStatusAtivo),
-                                                  child: const Text('Reativar', style: TextStyle(fontSize: 12)),
-                                                ),
                                               IconButton(
                                                 visualDensity: VisualDensity.compact,
                                                 onPressed: () async {
@@ -1328,6 +1562,110 @@ class _AndroidIndustrialScreenState extends ConsumerState<AndroidIndustrialScree
                                                 icon: const Icon(Icons.delete_outline,
                                                     size: 20, color: AppColors.danger),
                                               ),
+                                            ],
+                                          ),
+
+                                          // Botões do fluxo de 4 etapas
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 6,
+                                            children: [
+                                              if (b.status == kIndustrialStatusAtivo) ...[
+                                                OutlinedButton.icon(
+                                                  style: OutlinedButton.styleFrom(
+                                                    visualDensity: VisualDensity.compact,
+                                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                                  ),
+                                                  onPressed: () {
+                                                    HapticFeedback.selectionClick();
+                                                    ref
+                                                        .read(industrialBreadServiceProvider)
+                                                        .updateStatus(b, kIndustrialStatusCarrinho);
+                                                  },
+                                                  icon: const Icon(Icons.shopping_cart_outlined, size: 15),
+                                                  label: const Text('Carrinho Desc.', style: TextStyle(fontSize: 12)),
+                                                ),
+                                                OutlinedButton(
+                                                  style: OutlinedButton.styleFrom(
+                                                    visualDensity: VisualDensity.compact,
+                                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                                  ),
+                                                  onPressed: () => ref
+                                                      .read(industrialBreadServiceProvider)
+                                                      .updateStatus(b, kIndustrialStatusReduzido),
+                                                  child: const Text('Reduzir', style: TextStyle(fontSize: 12)),
+                                                ),
+                                                FilledButton(
+                                                  style: FilledButton.styleFrom(
+                                                    visualDensity: VisualDensity.compact,
+                                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                                  ),
+                                                  onPressed: () => _showFinalizeBatchSheet(b, initialMode: 1),
+                                                  child: const Text('Perda', style: TextStyle(fontSize: 12)),
+                                                ),
+                                              ] else if (b.status == kIndustrialStatusCarrinho) ...[
+                                                FilledButton(
+                                                  style: FilledButton.styleFrom(
+                                                    backgroundColor: AppColors.warning,
+                                                    visualDensity: VisualDensity.compact,
+                                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                                  ),
+                                                  onPressed: () => ref
+                                                      .read(industrialBreadServiceProvider)
+                                                      .updateStatus(b, kIndustrialStatusReduzido),
+                                                  child: const Text('Aplicar Desconto', style: TextStyle(fontSize: 12)),
+                                                ),
+                                                FilledButton(
+                                                  style: FilledButton.styleFrom(
+                                                    backgroundColor: AppColors.success,
+                                                    visualDensity: VisualDensity.compact,
+                                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                                  ),
+                                                  onPressed: () => _markBatchSoldZeroLoss(b),
+                                                  child: const Text('Vendido', style: TextStyle(fontSize: 12)),
+                                                ),
+                                                OutlinedButton(
+                                                  style: OutlinedButton.styleFrom(
+                                                    visualDensity: VisualDensity.compact,
+                                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                                  ),
+                                                  onPressed: () => _showFinalizeBatchSheet(b, initialMode: 1),
+                                                  child: const Text('Perda', style: TextStyle(fontSize: 12)),
+                                                ),
+                                              ] else if (b.status == kIndustrialStatusReduzido) ...[
+                                                FilledButton.icon(
+                                                  style: FilledButton.styleFrom(
+                                                    backgroundColor: AppColors.success,
+                                                    visualDensity: VisualDensity.compact,
+                                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                                  ),
+                                                  onPressed: () => _markBatchSoldZeroLoss(b),
+                                                  icon: const Icon(Icons.check, size: 15),
+                                                  label: const Text('Vendido (0 perda)', style: TextStyle(fontSize: 12)),
+                                                ),
+                                                FilledButton(
+                                                  style: FilledButton.styleFrom(
+                                                    visualDensity: VisualDensity.compact,
+                                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                                  ),
+                                                  onPressed: () => _showFinalizeBatchSheet(
+                                                    b,
+                                                    initialMode: b.quantity > 1 ? 2 : 1,
+                                                  ),
+                                                  child: const Text('Encerrar / Perda', style: TextStyle(fontSize: 12)),
+                                                ),
+                                              ] else
+                                                OutlinedButton.icon(
+                                                  style: OutlinedButton.styleFrom(
+                                                    visualDensity: VisualDensity.compact,
+                                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                                  ),
+                                                  onPressed: () => ref
+                                                      .read(industrialBreadServiceProvider)
+                                                      .updateStatus(b, kIndustrialStatusAtivo),
+                                                  icon: const Icon(Icons.replay, size: 15),
+                                                  label: const Text('Reativar', style: TextStyle(fontSize: 12)),
+                                                ),
                                             ],
                                           ),
                                         ],

@@ -9,6 +9,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../../core/calendar/sp_holidays_calendar.dart';
 import '../../data/database/app_database.dart';
+import 'app_settings_service.dart';
 import 'daily_context_service.dart';
 import 'inventory_service.dart';
 import 'production_service.dart';
@@ -26,7 +27,7 @@ const List<String> kWeekdayFullNames = [
 /// Parâmetros da consulta do Planejador
 class PlannerQuery {
   final String targetDateIso;
-  final String expectedWeather; // normal, chuva, tempestade
+  final String expectedWeather; // normal, chuva, tempestade, ferias
   final bool expectEveningDiscount; // Sim/Não para itens de 24h
 
   const PlannerQuery({
@@ -57,7 +58,7 @@ class BakingProfile {
   final int bakeMinutes;
   final int coolingMinutes;
   final int packMinutes;
-  final int sortPriority; // Menor = assa primeiro (maior temperatura primeiro)
+  final int sortPriority;
 
   const BakingProfile({
     required this.groupCode,
@@ -107,7 +108,7 @@ class PlannerPlanSnapshot {
   final DateTime targetDate;
   final CalendarSpecialDay? specialDay;
   final int completedOperationalDays;
-  final bool isLearningComplete; // true após >= 7 dias concluídos
+  final bool isLearningComplete; // true após >= 7 dias concluídos a partir do Dia Zero
   final double weatherMultiplierApplied;
   final String weatherNote;
   final List<BakingSuggestionItem> suggestions;
@@ -185,7 +186,7 @@ class ShiftSchedulePlan {
 
 final plannerServiceProvider = Provider<PlannerService>((ref) => PlannerService());
 
-/// Provider reativo do Planejador EWMA (regra de 1 semana + isolamento de feriados/clima/anomalias/promo)
+/// Provider reativo do Planejador EWMA (Dia Zero 07/12/2026 + isolamento de feriados/clima/férias/anomalias)
 final plannerSnapshotProvider =
     Provider.family<AsyncValue<PlannerPlanSnapshot>, PlannerQuery>((ref, query) {
   final productsAsync = ref.watch(productsStreamProvider);
@@ -193,6 +194,7 @@ final plannerSnapshotProvider =
   final fornadasAsync = ref.watch(allFornadaStreamProvider);
   final perdasAsync = ref.watch(allPerdaStreamProvider);
   final contextsAsync = ref.watch(allDailyContextsStreamProvider);
+  final dayZero = ref.watch(registryDayZeroProvider);
 
   if (productsAsync.isLoading ||
       consumablesAsync.isLoading ||
@@ -216,42 +218,48 @@ final plannerSnapshotProvider =
 
   final now = DateTime.now();
   final todayIso = formatIsoDate(now);
+  final dayZeroIso = formatIsoDate(dayZero);
   final ctxMap = {for (final c in allContexts) c.dateIso: c};
 
-  // 1. Dias concluídos (datas anteriores a hoje com alguma fornada)
+  // 1. Dias concluídos a partir do Dia Zero (07/12/2026)
   final completedDates = <String>{};
   for (final f in allFornadas) {
+    if (f.entryDate.compareTo(dayZeroIso) < 0) continue;
     if (f.entryDate.compareTo(todayIso) < 0) {
       completedDates.add(f.entryDate);
     }
   }
   final isLearningComplete = completedDates.length >= 7;
 
-  // 2. Agrupa Fornada normal (exclui promos/descontos) e Perda por produto|data
-  // Também mede velocidade de 2ª fornada matinal (sinal zero-tap de alta demanda)
+  // 2. Agrupa Fornada normal e Perda por produto|data (ignorando registros anteriores ao Dia Zero)
   final normalFornadaByKey = <String, int>{};
   final normalBandejasByKey = <String, int>{};
   final morningWavesByKey = <String, int>{};
   final perdaByKey = <String, int>{};
 
-  // Totais diários para calcular multiplicador real de clima (Normal vs Chuva / Tempestade)
-  final totalVendaByWeather = <String, double>{kWeatherNormal: 0, kWeatherChuva: 0, kWeatherTempestade: 0};
+  final totalVendaByWeather = <String, double>{
+    kWeatherNormal: 0,
+    kWeatherChuva: 0,
+    kWeatherTempestade: 0,
+    kWeatherFerias: 0,
+  };
   final totalDaysByWeather = <String, Set<String>>{
     kWeatherNormal: <String>{},
     kWeatherChuva: <String>{},
     kWeatherTempestade: <String>{},
+    kWeatherFerias: <String>{},
   };
   final dailyFornadaAll = <String, int>{};
   final dailyPerdaAll = <String, int>{};
 
   for (final f in allFornadas) {
-    if (f.entryDate.compareTo(todayIso) >= 0) continue; // apenas dias concluídos
+    if (f.entryDate.compareTo(dayZeroIso) < 0) continue;
+    if (f.entryDate.compareTo(todayIso) >= 0) continue;
     final ctx = ctxMap[f.entryDate];
-    if (ctx?.isAnomaly == true) continue; // isola dias quebrados/anômalos
+    if (ctx?.isAnomaly == true) continue;
 
     dailyFornadaAll[f.entryDate] = (dailyFornadaAll[f.entryDate] ?? 0) + f.retailPacksQty;
 
-    // Ignora entradas marcadas com Desconto Loja / Promoção Empresa / Desconto Tarde na base normal
     if (f.promoType != kPromoNormal || f.isPromo) continue;
 
     final key = '${f.productId}|${f.entryDate}';
@@ -263,13 +271,13 @@ final plannerSnapshotProvider =
   }
 
   for (final l in allPerdas) {
+    if (l.originDate.compareTo(dayZeroIso) < 0) continue;
     if (l.originDate.compareTo(todayIso) >= 0) continue;
     final ctx = ctxMap[l.originDate];
     if (ctx?.isAnomaly == true) continue;
 
     dailyPerdaAll[l.originDate] = (dailyPerdaAll[l.originDate] ?? 0) + l.retailPacksQty;
 
-    // Isola perdas de qualidade CD da previsão de demanda
     if (l.cause == kCauseDefeito || l.cause == kCauseEquipamento) continue;
     final key = '${l.productId}|${l.originDate}';
     perdaByKey[key] = (perdaByKey[key] ?? 0) + l.retailPacksQty;
@@ -284,12 +292,12 @@ final plannerSnapshotProvider =
     totalDaysByWeather[key]!.add(dateIso);
   }
 
-  // 3. Multiplicador de Clima (Chuva / Tempestade) baseado no histórico real da loja
+  // 3. Multiplicador de Clima / Contexto (Chuva / Tempestade / Férias) baseado no histórico real
   double weatherMult = 1.0;
   String weatherNote = 'Clima Normal (1,00×)';
   if (query.expectedWeather != kWeatherNormal) {
     final normalDays = totalDaysByWeather[kWeatherNormal]!.length;
-    final targetWDays = totalDaysByWeather[query.expectedWeather]!.length;
+    final targetWDays = totalDaysByWeather[query.expectedWeather]?.length ?? 0;
     final label = kWeatherLabels[query.expectedWeather] ?? query.expectedWeather;
 
     if (normalDays >= 3 && targetWDays >= 2) {
@@ -301,13 +309,15 @@ final plannerSnapshotProvider =
         weatherNote = '$label: ${pctDelta >= 0 ? "+$pctDelta%" : "$pctDelta%"} (baseado em $targetWDays dia[s])';
       }
     } else {
-      // Fator conservador inicial enquanto ainda não há dias suficientes de chuva/tempestade
-      weatherMult = query.expectedWeather == kWeatherTempestade ? 0.80 : 0.90;
+      weatherMult = switch (query.expectedWeather) {
+        kWeatherTempestade => 0.80,
+        kWeatherFerias => 0.85,
+        _ => 0.90,
+      };
       weatherNote = '$label: ajuste inicial ${(weatherMult * 100).round()}% (coletando histórico)';
     }
   }
 
-  // Mapa rápido de embalagens disponíveis
   double packagingAvailable(String packagingType) {
     final key = packagingType.toLowerCase();
     for (final c in consumables) {
@@ -340,7 +350,7 @@ final plannerSnapshotProvider =
           avgVenda: 0,
           avgLossPct: 0,
           sampleDays: 0,
-          adjustmentNote: 'Aprendendo (${completedDates.length}/7 dias)',
+          adjustmentNote: 'Aprendendo (${completedDates.length}/7 dias desde ${DateFormat('dd/MM').format(dayZero)})',
           hasFreezerStock: hasStock,
           availablePackagingQty: availEmb,
           packagingLabel: embLabel,
@@ -349,7 +359,6 @@ final plannerSnapshotProvider =
       continue;
     }
 
-    // Coleta histórico elegível para este produto
     final matchedDates = <String>[];
     for (final key in normalFornadaByKey.keys) {
       if (!key.startsWith('${prod.id}|')) continue;
@@ -358,7 +367,6 @@ final plannerSnapshotProvider =
       final ctx = ctxMap[dateIso];
       final isSpecial = SpHolidaysCalendar.isSpecialDay(dt);
 
-      // Isola feriados de dias normais
       if (isTargetSpecial) {
         if (!isSpecial && dt.weekday != targetWeekday) continue;
       } else {
@@ -366,16 +374,16 @@ final plannerSnapshotProvider =
         if (dt.weekday != targetWeekday) continue;
       }
 
-      // Isola tempestades da base normal quando planejando dia normal/chuva
       if (query.expectedWeather != kWeatherTempestade && ctx?.weather == kWeatherTempestade) {
         continue;
       }
+      if (query.expectedWeather != kWeatherFerias && ctx?.weather == kWeatherFerias) {
+        continue;
+      }
 
-      // Para itens de 24h, prioriza dias com a mesma condição de Desconto Noturno quando disponíveis
       matchedDates.add(dateIso);
     }
 
-    // Se houver dias específicos com o mesmo status de Desconto Noturno (para 24h), filtra por eles
     List<String> finalDates = matchedDates;
     bool filteredByEveningDiscount = false;
     if (is24h && matchedDates.isNotEmpty) {
@@ -388,7 +396,6 @@ final plannerSnapshotProvider =
       }
     }
 
-    // Ordena do mais recente para o mais antigo para aplicar EWMA
     finalDates.sort((a, b) => b.compareTo(a));
     final recentDates = finalDates.take(8).toList();
 
@@ -407,7 +414,6 @@ final plannerSnapshotProvider =
       final sold = (baked - lost).clamp(0, 99999);
       final band = normalBandejasByKey[key] ?? 0;
 
-      // EWMA: semana mais recente tem peso 1.0, cada semana anterior decai 0.72x
       final w = math.pow(0.72, i).toDouble();
       weightedVenda += sold * w;
       weightedFornada += baked * w;
@@ -424,7 +430,6 @@ final plannerSnapshotProvider =
     final avgFornada = weightSum > 0 ? weightedFornada / weightSum : 0.0;
     final avgLossPct = weightedFornada > 0 ? (weightedPerda / weightedFornada) * 100.0 : 0.0;
 
-    // Faixa saudável de perda (Princípio Newsvendor): 24h = 3-7%, 48h+ = 0-4%
     final lowBand = is24h ? 3.0 : 0.0;
     final highBand = is24h ? 10.0 : 6.0;
 
@@ -651,13 +656,11 @@ class PlannerService {
       final prof = profileByGroup[gCode]!;
       final items = byGroup[gCode]!;
 
-      // Tempo de estabilização térmica quando cai a temperatura do forno
       if (prevTemp != null && prof.tempC < prevTemp) {
         cursorMin += 5;
       }
       prevTemp = prof.tempC;
 
-      // Quebra em fornadas de no máximo 4 bandejas
       final totalBandejas = items.fold<int>(0, (s, e) => s + e.bandejas).clamp(1, 40);
       final chunks = (totalBandejas / 4).ceil();
 
@@ -688,7 +691,7 @@ class PlannerService {
           ),
         );
 
-        cursorMin = bakeEnd + 3; // 3 min de troca de bandejas no forno
+        cursorMin = bakeEnd + 3;
       }
     }
 

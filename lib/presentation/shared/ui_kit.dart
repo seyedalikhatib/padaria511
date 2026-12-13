@@ -26,7 +26,7 @@ class AppStatusBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: backgroundColor,
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
+        border: Border.all(color: color.withValues(alpha: 0.30)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -42,10 +42,210 @@ class AppStatusBadge extends StatelessWidget {
               fontWeight: FontWeight.w700,
               color: color,
               height: 1.1,
+              fontFeatures: AppTextStyles.tabular,
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Botão tonal semântico para ações de linha (evita fadiga de botões vermelhos repetidos)
+class AppTonalButton extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final Color color;
+  final Color backgroundColor;
+  final VoidCallback? onPressed;
+  final bool compact;
+
+  const AppTonalButton({
+    super.key,
+    required this.label,
+    this.icon,
+    required this.color,
+    required this.backgroundColor,
+    required this.onPressed,
+    this.compact = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = onPressed == null;
+    final fg = disabled ? AppColors.textMuted : color;
+    final bg = disabled ? AppColors.background : backgroundColor;
+
+    return TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: fg,
+        backgroundColor: bg,
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 10 : 12,
+          vertical: compact ? 7 : 9,
+        ),
+        minimumSize: Size(0, compact ? 34 : 38),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        side: BorderSide(color: disabled ? AppColors.border : color.withValues(alpha: 0.28)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: compact ? 15 : 16, color: fg),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: compact ? 12 : 12.5,
+              fontWeight: FontWeight.w700,
+              color: fg,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Pílula monoespaçada multiplataforma para Código Balança (412360) e EAN-13
+class AppCodeChip extends StatelessWidget {
+  final String code;
+  final double fontSize;
+
+  const AppCodeChip({
+    super.key,
+    required this.code,
+    this.fontSize = 11.5,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Text(
+        code,
+        style: AppTextStyles.codePill(fontSize: fontSize),
+      ),
+    );
+  }
+}
+
+/// Estilo do marcador da legenda de gráficos
+enum AppLegendStyle { solidLine, dashedLine, bandPin }
+
+/// Item de legenda de gráfico com correspondência exata de cor e forma
+class AppLegendPill extends StatelessWidget {
+  final String label;
+  final Color color;
+  final Color? backgroundColor;
+  final AppLegendStyle style;
+
+  const AppLegendPill({
+    super.key,
+    required this.label,
+    required this.color,
+    this.backgroundColor,
+    this.style = AppLegendStyle.bandPin,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = backgroundColor ?? color.withValues(alpha: 0.12);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (style == AppLegendStyle.solidLine)
+            Container(
+              width: 14,
+              height: 3,
+              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
+            )
+          else if (style == AppLegendStyle.dashedLine)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(width: 6, height: 2.5, color: color),
+                const SizedBox(width: 2.5),
+                Container(width: 6, height: 2.5, color: color),
+              ],
+            )
+          else
+            Container(
+              width: 9,
+              height: 9,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 1.5),
+              ),
+            ),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: color,
+              height: 1.1,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Cabeçalho padronizado de seção / card de gráfico
+class AppSectionHeader extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+
+  const AppSectionHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: AppTextStyles.sectionTitle),
+              if (subtitle != null && subtitle!.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(subtitle!, style: AppTextStyles.bodySecondary),
+              ],
+            ],
+          ),
+        ),
+        if (trailing != null) ...[
+          const SizedBox(width: 12),
+          trailing!,
+        ],
+      ],
     );
   }
 }
@@ -83,9 +283,11 @@ class AppSearchBar extends StatelessWidget {
             controller: controller,
             focusNode: focusNode,
             onChanged: onChanged,
+            style: const TextStyle(fontSize: 13.5, color: AppColors.textPrimary),
             decoration: InputDecoration(
               hintText: hintText,
-              prefixIcon: const Icon(Icons.search, size: 20, color: AppColors.textSecondary),
+              hintStyle: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+              prefixIcon: const Icon(Icons.search, size: 19, color: AppColors.textMuted),
               suffixIcon: value.text.isNotEmpty
                   ? IconButton(
                       tooltip: 'Limpar busca',
@@ -151,20 +353,20 @@ class AppEmptyState extends StatelessWidget {
                     color: AppColors.background,
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Icon(icon, size: 28, color: AppColors.textSecondary),
+                  child: Icon(icon, size: 28, color: AppColors.textMuted),
                 ),
                 const SizedBox(height: 12),
                 Text(
                   title,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: AppTextStyles.sectionTitle,
                 ),
                 if (subtitle != null) ...[
                   const SizedBox(height: 6),
                   Text(
                     subtitle!,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                    style: AppTextStyles.bodySecondary,
                   ),
                 ],
                 if (actionLabel != null && onAction != null) ...[
@@ -255,8 +457,8 @@ class AppThumbStepper extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               SizedBox(
-                width: 42,
-                height: 40,
+                width: 44,
+                height: 42,
                 child: IconButton(
                   padding: EdgeInsets.zero,
                   onPressed: value > min ? () => _update(value - 1) : null,
@@ -267,18 +469,18 @@ class AppThumbStepper extends StatelessWidget {
                 onTap: () => _promptDirectInput(context),
                 borderRadius: BorderRadius.circular(6),
                 child: Container(
-                  constraints: const BoxConstraints(minWidth: 44),
+                  constraints: const BoxConstraints(minWidth: 46),
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                   alignment: Alignment.center,
                   child: Text(
                     '$value',
-                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                    style: AppTextStyles.metricNumber(fontSize: 17),
                   ),
                 ),
               ),
               SizedBox(
-                width: 42,
-                height: 40,
+                width: 44,
+                height: 42,
                 child: IconButton(
                   padding: EdgeInsets.zero,
                   onPressed: value < max ? () => _update(value + 1) : null,
