@@ -1,7 +1,7 @@
 ; Padaria 511 - Script do Instalador Windows (Inno Setup 6)
 #define MyAppName "Padaria 511"
 #ifndef MyAppVersion
-  #define MyAppVersion "2.4.0"
+  #define MyAppVersion "3.0.0"
 #endif
 #define MyAppPublisher "Padaria 511 - Loja 511"
 #define MyAppExeName "padaria_511.exe"

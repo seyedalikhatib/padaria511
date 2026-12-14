@@ -19,7 +19,7 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
   DateTime _selectedDate = DateTime.now();
-  String _batchMode = 'vencendo'; // 'vencendo' (Vencendo hoje) | 'do_dia' (Fornadas do dia)
+  String _batchMode = 'vencendo'; // 'vencendo' | 'do_dia'
   bool _showAllOverride = false;
   String _categoryFilter = 'Todas';
   final _searchCtrl = TextEditingController();
@@ -58,9 +58,6 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
     if (picked != null && mounted) setState(() => _selectedDate = picked);
   }
 
-  /// Calcula os lotes elegíveis para a data selecionada no topo:
-  /// - 'vencendo': fornadas que vencem exatamente na data selecionada (conforme shelfLifeHours: 24h->-1d, 48h->-2d, 72h->-3d, 96h->-4d)
-  /// - 'do_dia': fornadas assadas na própria data selecionada (queimada, queda, defeito, etc.)
   List<EligiblePerdaBatch> _buildEligibleBatches({
     required List<Product> products,
     required List<FornadaEntry> allFornadas,
@@ -100,15 +97,12 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
       final parts = entry.key.split('|');
       final prod = prodMap[parts[0]];
       if (prod == null) continue;
-      final originDate = parts[1];
-      final baked = entry.value;
-      final lost = perdaByKey[entry.key] ?? 0;
       batches.add(
         EligiblePerdaBatch(
           product: prod,
-          originDate: originDate,
-          fornadaPacks: baked,
-          alreadyLostPacks: lost,
+          originDate: parts[1],
+          fornadaPacks: entry.value,
+          alreadyLostPacks: perdaByKey[entry.key] ?? 0,
         ),
       );
     }
@@ -150,147 +144,137 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
           final needsNote = cause == 'Outro' && notesCtrl.text.trim().isEmpty;
           final isDefect = cause == kCauseDefeito;
 
-          return Padding(
-            padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${product.scaleCode} | ${product.name}',
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+          return AppBottomSheetShell(
+            title: '${product.scaleCode} | ${product.name}',
+            subtitle:
+                '${product.brand} • Registro: ${brFmt.format(_selectedDate)} • Origem: ${brFmt.format(parseIsoDate(effectiveOrigin))}',
+            footer: SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton.icon(
+                onPressed: !needsNote
+                    ? () async {
+                        await ref.read(productionServiceProvider).logPerda(
+                              product: product,
+                              originDateIso: effectiveOrigin,
+                              loggedDateIso: selectedIso,
+                              causeDateIso: selectedIso,
+                              openPackageId: isDefect ? selectedOpenPkgId : null,
+                              retailPacksQty: qty,
+                              unitsPerPack: isPF ? unitsPerPack : null,
+                              cause: cause,
+                              notes: notesCtrl.text,
+                            );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Perda registrada: -$qty pct de ${product.name} ($cause).'),
+                              backgroundColor: AppColors.warning,
+                            ),
+                          );
+                        }
+                      }
+                    : null,
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Confirmar Perda'),
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Causa da Perda',
+                    border: OutlineInputBorder(),
+                    isDense: true,
                   ),
-                  Text(
-                    '${product.brand} • Registro: ${brFmt.format(_selectedDate)} • Origem: ${brFmt.format(parseIsoDate(effectiveOrigin))}',
-                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: cause,
+                      isExpanded: true,
+                      items: kPerdaCauses.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                      onChanged: (v) {
+                        if (v != null) setS(() => cause = v);
+                      },
+                    ),
                   ),
-                  const SizedBox(height: 12),
+                ),
+                if (isDefect && productOpenPackages.isNotEmpty) ...[
+                  const SizedBox(height: 10),
                   InputDecorator(
                     decoration: const InputDecoration(
-                      labelText: 'Causa da Perda',
+                      labelText: 'Pacote Aberto (Rastreio CD)',
                       border: OutlineInputBorder(),
                       isDense: true,
                     ),
                     child: DropdownButtonHideUnderline(
                       child: DropdownButton<String>(
-                        value: cause,
+                        value: selectedOpenPkgId,
                         isExpanded: true,
-                        items: kPerdaCauses.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-                        onChanged: (v) {
-                          if (v != null) setS(() => cause = v);
-                        },
-                      ),
-                    ),
-                  ),
-                  if (isDefect && productOpenPackages.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    InputDecorator(
-                      decoration: const InputDecoration(
-                        labelText: 'Pacote Aberto (Rastreio CD)',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          value: selectedOpenPkgId,
-                          isExpanded: true,
-                          items: productOpenPackages
-                              .map((pkg) => DropdownMenuItem(
-                                    value: pkg.id,
-                                    child: Text(
-                                      'Aberto ${brFmt.format(pkg.openedAt)}'
-                                      '${pkg.cdReceivedDate != null ? " • CD ${pkg.cdReceivedDate}" : ""}',
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ))
-                              .toList(),
-                          onChanged: (v) => setS(() => selectedOpenPkgId = v),
-                        ),
-                      ),
-                    ),
-                  ],
-                  if (isPF) ...[
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      children: kPaoFrancesPackOptions.map((opt) {
-                        return ChoiceChip(
-                          label: Text('$opt un./emb.'),
-                          selected: unitsPerPack == opt,
-                          onSelected: (_) => setS(() => unitsPerPack = opt),
-                        );
-                      }).toList(),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: Text(
-                          maxCap != null && cause == kCauseVencida
-                              ? 'Pacotes (máx. $maxCap):'
-                              : 'Pacotes perdidos:',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      AppThumbStepper(
-                        value: qty,
-                        min: 1,
-                        max: (maxCap != null && maxCap > 0 && cause == kCauseVencida) ? maxCap : 999,
-                        label: product.name,
-                        onChanged: (v) => setS(() => qty = v),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: notesCtrl,
-                    onChanged: (_) => setS(() {}),
-                    decoration: InputDecoration(
-                      labelText: cause == 'Outro' ? 'Descreva o motivo *' : 'Observação (opcional)',
-                      border: const OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 46,
-                    child: FilledButton.icon(
-                      onPressed: !needsNote
-                          ? () async {
-                              await ref.read(productionServiceProvider).logPerda(
-                                    product: product,
-                                    originDateIso: effectiveOrigin,
-                                    loggedDateIso: selectedIso,
-                                    causeDateIso: selectedIso,
-                                    openPackageId: isDefect ? selectedOpenPkgId : null,
-                                    retailPacksQty: qty,
-                                    unitsPerPack: isPF ? unitsPerPack : null,
-                                    cause: cause,
-                                    notes: notesCtrl.text,
-                                  );
-                              if (ctx.mounted) Navigator.pop(ctx);
-                              if (mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Perda registrada: -$qty pct de ${product.name} ($cause).'),
-                                    backgroundColor: AppColors.warning,
+                        items: productOpenPackages
+                            .map((pkg) => DropdownMenuItem(
+                                  value: pkg.id,
+                                  child: Text(
+                                    'Aberto ${brFmt.format(pkg.openedAt)}'
+                                    '${pkg.cdReceivedDate != null ? " • CD ${pkg.cdReceivedDate}" : ""}',
+                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                );
-                              }
-                            }
-                          : null,
-                      icon: const Icon(Icons.delete_outline),
-                      label: const Text('Confirmar Perda'),
+                                ))
+                            .toList(),
+                        onChanged: (v) => setS(() => selectedOpenPkgId = v),
+                      ),
                     ),
                   ),
                 ],
-              ),
+                if (isPF) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    children: kPaoFrancesPackOptions.map((opt) {
+                      return ChoiceChip(
+                        label: Text('$opt un./emb.'),
+                        selected: unitsPerPack == opt,
+                        onSelected: (_) => setS(() => unitsPerPack = opt),
+                      );
+                    }).toList(),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Text(
+                        maxCap != null && cause == kCauseVencida
+                            ? 'Pacotes (máx. $maxCap):'
+                            : 'Pacotes perdidos:',
+                        style: AppTextStyles.itemPrimary,
+                      ),
+                    ),
+                    AppThumbStepper(
+                      value: qty,
+                      min: 1,
+                      max: (maxCap != null && maxCap > 0 && cause == kCauseVencida) ? maxCap : 999,
+                      label: product.name,
+                      onChanged: (v) => setS(() => qty = v),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: notesCtrl,
+                  onChanged: (_) => setS(() {}),
+                  decoration: InputDecoration(
+                    labelText: cause == 'Outro' ? 'Descreva o motivo *' : 'Observação (opcional)',
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ],
             ),
           );
         },
@@ -315,10 +299,9 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
 
     return Column(
       children: [
-        // Barra de Data com stepper rápido < > + Data + Todos
         Container(
           color: AppColors.surface,
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           child: Row(
             children: [
               IconButton(
@@ -335,7 +318,7 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.delete_outline, size: 16, color: AppColors.diaRed),
+                      const Icon(Icons.delete_outline, size: 16, color: AppColors.metricPerda),
                       const SizedBox(width: 4),
                       Text(
                         DateFormat('dd/MM/yyyy (EEE)', 'pt_BR').format(_selectedDate),
@@ -377,7 +360,6 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
           child: TabBarView(
             controller: _tabController,
             children: [
-              // ABA 1: Lançar Perda (Vencendo hoje vs Fornadas do dia, ou Todos)
               productsAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => Center(child: Text('Erro: $e')),
@@ -387,7 +369,12 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
                   return Column(
                     children: [
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                        padding: const EdgeInsets.fromLTRB(
+                          AppLayout.mobileHorizontalPadding,
+                          10,
+                          AppLayout.mobileHorizontalPadding,
+                          6,
+                        ),
                         child: AppSearchBar(
                           controller: _searchCtrl,
                           hintText: 'Buscar código, nome ou marca...',
@@ -396,7 +383,12 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
                       ),
                       if (!_showAllOverride)
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                          padding: const EdgeInsets.fromLTRB(
+                            AppLayout.mobileHorizontalPadding,
+                            0,
+                            AppLayout.mobileHorizontalPadding,
+                            6,
+                          ),
                           child: Row(
                             children: [
                               Expanded(
@@ -431,7 +423,9 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
                         height: 38,
                         child: ListView(
                           scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppLayout.mobileHorizontalPadding,
+                          ),
                           children: ['Todas', ...kProductCategories].map((c) {
                             return Padding(
                               padding: const EdgeInsets.only(right: 6),
@@ -462,7 +456,6 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
                 },
               ),
 
-              // ABA 2: Registradas — mostra ESTRITAMENTE as perdas registradas na data selecionada no topo
               dayPerdasAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => Center(child: Text('Erro: $e')),
@@ -482,47 +475,52 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
                     children: [
                       Container(
                         width: double.infinity,
-                        color: AppColors.dangerSoft,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        color: AppColors.metricPerdaSoft,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppLayout.mobileHorizontalPadding,
+                          vertical: 8,
+                        ),
                         child: Text(
-                          'Perdas de ${DateFormat('dd/MM/yyyy').format(_selectedDate)}: -$dayTotalLost pct (${entries.length} registro(s))',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12.5,
-                            color: AppColors.danger,
-                          ),
+                          'Perdas de ${DateFormat('dd/MM/yyyy').format(_selectedDate)}: -$dayTotalLost pct (${entries.length} registro[s])',
+                          style: AppTextStyles.metricNumber(fontSize: 12.5, color: AppColors.metricPerda),
                         ),
                       ),
                       Expanded(
                         child: ListView.separated(
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.fromLTRB(
+                            AppLayout.mobileHorizontalPadding,
+                            10,
+                            AppLayout.mobileHorizontalPadding,
+                            24,
+                          ),
                           itemCount: entries.length,
                           separatorBuilder: (_, _) => const SizedBox(height: 6),
                           itemBuilder: (_, i) {
                             final e = entries[i];
                             final prod = prodMap[e.productId];
                             final isPF = isPaoFrancesProduct(prod);
-                            final uppTxt = (isPF && e.unitsPerPack != null) ? ' • ${e.unitsPerPack} un./emb.' : '';
+                            final uppTxt =
+                                (isPF && e.unitsPerPack != null) ? ' • ${e.unitsPerPack} un./emb.' : '';
                             return Card(
                               child: ListTile(
                                 dense: true,
                                 title: Text(
                                   '${prod?.scaleCode ?? ""} | ${prod?.name ?? "Produto"}',
-                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                                  style: AppTextStyles.itemPrimary.copyWith(fontSize: 13.5),
                                 ),
                                 subtitle: Text(
                                   '${e.cause} • Origem ${brShort.format(parseIsoDate(e.originDate))}$uppTxt'
                                   '${e.notes != null ? "\nObs.: ${e.notes}" : ""}',
-                                  style: const TextStyle(fontSize: 12),
+                                  style: AppTextStyles.bodySecondary,
                                 ),
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Text(
                                       '-${e.retailPacksQty} pct',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        color: AppColors.danger,
+                                      style: AppTextStyles.metricNumber(
+                                        fontSize: 13,
+                                        color: AppColors.metricPerda,
                                       ),
                                     ),
                                     IconButton(
@@ -531,13 +529,15 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
                                         final ok = await confirmDeleteDialog(
                                           context,
                                           title: 'Remover Perda?',
-                                          message: 'Remover -${e.retailPacksQty} pct de ${prod?.name ?? "Produto"}?',
+                                          message:
+                                              'Remover -${e.retailPacksQty} pct de ${prod?.name ?? "Produto"}?',
                                         );
                                         if (ok) {
                                           await ref.read(productionServiceProvider).deletePerdaEntry(e.id);
                                         }
                                       },
-                                      icon: const Icon(Icons.delete_outline, size: 19, color: AppColors.danger),
+                                      icon: const Icon(Icons.delete_outline,
+                                          size: 19, color: AppColors.danger),
                                     ),
                                   ],
                                 ),
@@ -591,7 +591,12 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.fromLTRB(
+        AppLayout.mobileHorizontalPadding,
+        4,
+        AppLayout.mobileHorizontalPadding,
+        24,
+      ),
       itemCount: batches.length,
       separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (_, i) {
@@ -599,16 +604,35 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
         final prodOpens = allOpenPkgs.where((o) => o.productId == b.product.id).take(6).toList();
         return ListTile(
           dense: true,
-          contentPadding: const EdgeInsets.symmetric(vertical: 2),
-          title: Text(
-            '${brShort.format(parseIsoDate(b.originDate))} • ${b.product.name}',
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+          contentPadding: const EdgeInsets.symmetric(vertical: 3),
+          title: Row(
+            children: [
+              AppStatusBadge(
+                label: brShort.format(parseIsoDate(b.originDate)),
+                color: AppColors.info,
+                backgroundColor: AppColors.infoSoft,
+                fontSize: 10.5,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  b.product.name,
+                  style: AppTextStyles.itemPrimary.copyWith(fontSize: 13.5),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
           ),
           subtitle: Text(
             '${b.product.brand} • Fornada: ${b.fornadaPacks} • Rest.: ${b.remainingPacks} pct',
-            style: const TextStyle(fontSize: 12),
+            style: AppTextStyles.bodySecondary,
           ),
-          trailing: FilledButton(
+          trailing: AppTonalButton(
+            label: 'Perda',
+            icon: Icons.delete_outline,
+            color: AppColors.metricPerda,
+            backgroundColor: AppColors.metricPerdaSoft,
+            compact: true,
             onPressed: b.remainingPacks > 0 || _batchMode == 'do_dia'
                 ? () => _showLogPerdaSheet(
                       product: b.product,
@@ -617,7 +641,6 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
                       productOpenPackages: prodOpens,
                     )
                 : null,
-            child: const Text('Perda'),
           ),
         );
       },
@@ -639,7 +662,12 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
     }).toList();
 
     return ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.fromLTRB(
+        AppLayout.mobileHorizontalPadding,
+        4,
+        AppLayout.mobileHorizontalPadding,
+        24,
+      ),
       itemCount: filtered.length,
       separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (_, i) {
@@ -650,19 +678,32 @@ class _AndroidPerdaScreenState extends ConsumerState<AndroidPerdaScreen>
 
         return ListTile(
           dense: true,
-          contentPadding: const EdgeInsets.symmetric(vertical: 2),
-          title: Text(
-            '${prod.scaleCode} | ${prod.name}',
-            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+          contentPadding: const EdgeInsets.symmetric(vertical: 3),
+          title: Row(
+            children: [
+              AppCodeChip(code: prod.scaleCode, fontSize: 11),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  prod.name,
+                  style: AppTextStyles.itemPrimary.copyWith(fontSize: 13.5),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
           ),
-          subtitle: Text(prod.brand, style: const TextStyle(fontSize: 12)),
-          trailing: FilledButton(
+          subtitle: Text(prod.brand, style: AppTextStyles.bodySecondary),
+          trailing: AppTonalButton(
+            label: 'Perda',
+            icon: Icons.delete_outline,
+            color: AppColors.metricPerda,
+            backgroundColor: AppColors.metricPerdaSoft,
+            compact: true,
             onPressed: () => _showLogPerdaSheet(
               product: prod,
               defaultOriginDateIso: defaultOrigin,
               productOpenPackages: prodOpens,
             ),
-            child: const Text('Perda'),
           ),
         );
       },

@@ -2,12 +2,16 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import '../../../core/theme/app_theme.dart';
 import '../../../data/database/database_provider.dart';
+import '../../../domain/services/app_settings_service.dart';
 import '../../../domain/services/export_archive_service.dart';
 import '../../../domain/services/google_drive_sync_service.dart';
+import '../../../domain/services/production_service.dart';
 import '../../../domain/services/sync_engine_service.dart';
+import '../../shared/ui_kit.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   final String itemFilePath;
@@ -100,7 +104,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             children: [
               const Text(
                 'Cole o Client ID e Client Secret (tipo "App para computador / Desktop") criados no Google Cloud Console. Salvo apenas localmente em data/google_oauth_config.json.',
-                style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                style: AppTextStyles.bodySecondary,
               ),
               const SizedBox(height: 12),
               TextField(
@@ -212,36 +216,57 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  Future<void> _pickDayZero(DateTime currentDayZero) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: currentDayZero,
+      firstDate: DateTime(2025, 1, 1),
+      lastDate: DateTime.now(),
+      locale: const Locale('pt', 'BR'),
+    );
+    if (picked == null) return;
+    await ref.read(appSettingsServiceProvider).setRegistryDayZero(formatIsoDate(picked));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Dia Zero de Assados & POP-14 atualizado para ${DateFormat('dd/MM/yyyy').format(picked)}.'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final dataFolder = p.dirname(widget.itemFilePath);
     final rootFolder = p.dirname(dataFolder);
     final summaryAsync = ref.watch(catalogSummaryProvider);
+    final dayZero = ref.watch(registryDayZeroProvider);
+    final guardrailOn = ref.watch(weekdayGuardrailEnabledProvider);
+    final syncStatus = ref.watch(syncStatusProvider);
     final exportService = ref.read(exportArchiveServiceProvider);
     final syncEngine = ref.read(syncEngineServiceProvider);
     final fileManager = ref.read(itemFileManagerProvider);
+    final brFmt = DateFormat('dd/MM/yyyy');
 
     return ListView(
       children: [
-        // 0. Sincronização Google Drive (1-Clique) + Manual JSON (Windows <-> Android)
+        // 0. Sincronização Google Drive (1-Clique) + Manual JSON
         Card(
           child: Padding(
             padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    const Icon(Icons.cloud_sync_outlined, color: AppColors.diaRed, size: 22),
-                    const SizedBox(width: 8),
-                    Text('Sincronização Android ↔ Windows (Google Drive & JSON)',
-                        style: Theme.of(context).textTheme.titleMedium),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Sincronize em 1 clique com a pasta isolada padaria_511_data/ no Google Drive (com limpeza automática de backups > 30 dias) ou use arquivos .json offline.',
-                  style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                AppSectionHeader(
+                  title: 'Sincronização Android ↔ Windows (Google Drive & JSON)',
+                  subtitle:
+                      'Sincronize em 1 clique com padaria_511_data/ no Google Drive (limpeza > 30d) ou use arquivos .json offline.',
+                  trailing: AppStatusBadge(
+                    label: syncStatus.shortLabel,
+                    color: syncStatus.needsAttention ? AppColors.warning : AppColors.success,
+                    backgroundColor: syncStatus.needsAttention ? AppColors.warningSoft : AppColors.successSoft,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 Wrap(
@@ -264,17 +289,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       icon: const Icon(Icons.key_outlined, size: 18),
                       label: const Text('Configurar Google Drive'),
                     ),
-                    OutlinedButton.icon(
+                    AppTonalButton(
+                      label: 'Exportar Sync (.json)',
+                      icon: Icons.upload_file_outlined,
+                      color: AppColors.info,
+                      backgroundColor: AppColors.infoSoft,
                       onPressed: _busy
                           ? null
                           : () => _runTask(syncEngine.exportManualSyncFile, 'Arquivo de Sync (.json) salvo:'),
-                      icon: const Icon(Icons.upload_file_outlined, size: 18, color: AppColors.info),
-                      label: const Text('Exportar Sync (.json)'),
                     ),
-                    OutlinedButton.icon(
+                    AppTonalButton(
+                      label: 'Importar & Mesclar (.json)',
+                      icon: Icons.download_outlined,
+                      color: AppColors.success,
+                      backgroundColor: AppColors.successSoft,
                       onPressed: _busy ? null : _importManualJson,
-                      icon: const Icon(Icons.download_outlined, size: 18, color: AppColors.success),
-                      label: const Text('Importar & Mesclar (.json)'),
                     ),
                     TextButton.icon(
                       onPressed: _busy
@@ -298,50 +327,114 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
         const SizedBox(height: 16),
 
-        // 1. Relatórios PDF & Exportações (Excel / CSV)
+        // 1. Dia Zero Analítico (Assados & POP-14) e Guardrail da Fornada
         Card(
           child: Padding(
             padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                AppSectionHeader(
+                  title: 'Dia Zero de Análises & Regras Operacionais',
+                  subtitle:
+                      'Define a data inicial considerada em Gráficos, Planejador EWMA, Guardrails e POP-14 sem apagar registros antigos.',
+                  trailing: AppStatusBadge(
+                    icon: Icons.flag_outlined,
+                    label: 'Dia Zero: ${brFmt.format(dayZero)}',
+                    color: AppColors.info,
+                    backgroundColor: AppColors.infoSoft,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: const Text(
+                    'Nota: O Dia Zero global aplica-se somente à Padaria Fp (Assados) e POP-14. '
+                    'Pães Industriais não usam Dia Zero global — cada produto industrial inicia automaticamente na data do seu 1º recebimento de caminhão do CD.',
+                    style: AppTextStyles.bodySecondary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
                   children: [
-                    const Icon(Icons.file_download_outlined, color: AppColors.diaRed, size: 22),
-                    const SizedBox(width: 8),
-                    Text('Relatórios PDF & Exportação de Dados', style: Theme.of(context).textTheme.titleMedium),
+                    OutlinedButton.icon(
+                      onPressed: () => _pickDayZero(dayZero),
+                      icon: const Icon(Icons.calendar_today, size: 16),
+                      label: Text('Alterar Dia Zero (${brFmt.format(dayZero)})'),
+                    ),
+                    if (formatIsoDate(dayZero) != kDefaultRegistryDayZeroIso)
+                      TextButton(
+                        onPressed: () =>
+                            ref.read(appSettingsServiceProvider).setRegistryDayZero(kDefaultRegistryDayZeroIso),
+                        child: const Text('Restaurar 07/12/2026'),
+                      ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Gere PDFs prontos para impressão (Corporativo ou Equipe 3-Freezers) ou exporte as tabelas brutas para Excel (.xlsx) e CSV.',
-                  style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                const Divider(height: 22),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Aviso de Média por Dia da Semana na Fornada', style: AppTextStyles.itemPrimary),
+                  subtitle: const Text(
+                    'Exibe a média das últimas 4 semanas ao lançar Fornada para evitar excesso de produção.',
+                    style: AppTextStyles.bodySecondary,
+                  ),
+                  value: guardrailOn,
+                  onChanged: (v) => ref.read(appSettingsServiceProvider).setWeekdayGuardrailEnabled(v),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 2. Relatórios PDF & Exportações (Excel / CSV)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const AppSectionHeader(
+                  title: 'Relatórios PDF & Exportação de Dados',
+                  subtitle:
+                      'Gere PDFs prontos para impressão (Corporativo ou Equipe 3-Freezers) ou exporte as tabelas brutas para Excel (.xlsx) e CSV.',
                 ),
                 const SizedBox(height: 14),
                 Wrap(
                   spacing: 10,
                   runSpacing: 10,
                   children: [
-                    FilledButton.icon(
+                    AppTonalButton(
+                      label: 'Inventário Corporativo (PDF)',
+                      icon: Icons.picture_as_pdf_outlined,
+                      color: AppColors.diaRed,
+                      backgroundColor: AppColors.diaRedSoft,
                       onPressed: _busy
                           ? null
                           : () => _runTask(
                                 exportService.exportCorporateInventoryPdf,
                                 'PDF Corporativo salvo:',
                               ),
-                      icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-                      label: const Text('Inventário Corporativo (PDF)'),
                     ),
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(backgroundColor: AppColors.info),
+                    AppTonalButton(
+                      label: 'Inventário Equipe 3-Freezers (PDF)',
+                      icon: Icons.kitchen_outlined,
+                      color: AppColors.info,
+                      backgroundColor: AppColors.infoSoft,
                       onPressed: _busy
                           ? null
                           : () => _runTask(
                                 exportService.exportTeamFreezerInventoryPdf,
                                 'PDF Equipe 3-Freezers salvo:',
                               ),
-                      icon: const Icon(Icons.kitchen_outlined, size: 18),
-                      label: const Text('Inventário Equipe 3-Freezers (PDF)'),
                     ),
                     OutlinedButton.icon(
                       onPressed: _busy
@@ -376,36 +469,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
         const SizedBox(height: 16),
 
-        // 2. Sincronização 2-Vias (itens_produtos.txt) & Pasta Local
+        // 3. Sincronização 2-Vias (itens_produtos.txt) & Pasta Local
         Card(
           child: Padding(
             padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    const Icon(Icons.sync_outlined, color: AppColors.info, size: 22),
-                    const SizedBox(width: 8),
-                    Text('Catálogo Mestre & Sincronização 2-Vias (itens_produtos.txt)',
-                        style: Theme.of(context).textTheme.titleMedium),
-                  ],
+                const AppSectionHeader(
+                  title: 'Catálogo Mestre & Sincronização 2-Vias (itens_produtos.txt)',
+                  subtitle: 'Backups pré-migração SQLite são gravados automaticamente em data/backups/.',
                 ),
                 const SizedBox(height: 10),
-                const Text('Caminho do arquivo sincronizado:', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                const SizedBox(height: 2),
+                const Text('CAMINHO DO ARQUIVO SINCRONIZADO', style: AppTextStyles.microHeader),
+                const SizedBox(height: 3),
                 SelectableText(
                   widget.itemFilePath,
-                  style: const TextStyle(fontFamily: 'Consolas', fontSize: 13, fontWeight: FontWeight.w600),
+                  style: AppTextStyles.codePill(fontSize: 12.5),
                 ),
                 const SizedBox(height: 10),
                 summaryAsync.when(
                   loading: () => const SizedBox.shrink(),
-                  error: (_, __) => const SizedBox.shrink(),
+                  error: (_, _) => const SizedBox.shrink(),
                   data: (stats) => Text(
-                    'Banco SQLite: ${stats['productsTotal']} produtos (${stats['productsActive']} ativos) • '
+                    'Banco SQLite (Schema v9): ${stats['productsTotal']} produtos (${stats['productsActive']} ativos) • '
                     '${stats['consumables']} consumíveis • ${stats['cleaningTasks']} tarefas POP-14.',
-                    style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                    style: AppTextStyles.bodySecondary,
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -447,25 +536,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
         const SizedBox(height: 16),
 
-        // 3. Arquivamento 30 Dias (Backup JSON)
+        // 4. Arquivamento 30 Dias (Backup JSON)
         Card(
           child: Padding(
             padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    const Icon(Icons.archive_outlined, color: AppColors.warning, size: 22),
-                    const SizedBox(width: 8),
-                    Text('Arquivamento Automático (30 Dias) & Backup JSON',
-                        style: Theme.of(context).textTheme.titleMedium),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Salva registros de Fornada, Perda, Limpeza POP-14 e Alertas Resolvidos com mais de 30 dias em um arquivo JSON na pasta arquivos/.',
-                  style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                const AppSectionHeader(
+                  title: 'Arquivamento Automático (30 Dias) & Backup JSON',
+                  subtitle:
+                      'Salva registros de Fornada, Perda, Limpeza POP-14 e Alertas Resolvidos com mais de 30 dias na pasta arquivos/.',
                 ),
                 const SizedBox(height: 8),
                 CheckboxListTile(
@@ -481,11 +562,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 Wrap(
                   spacing: 10,
                   children: [
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(backgroundColor: AppColors.warning),
+                    AppTonalButton(
+                      label: 'Arquivar Registros > 30 Dias',
+                      icon: Icons.inventory_outlined,
+                      color: AppColors.warning,
+                      backgroundColor: AppColors.warningSoft,
                       onPressed: _busy ? null : _runArchive,
-                      icon: const Icon(Icons.inventory_outlined, size: 18),
-                      label: const Text('Arquivar Registros > 30 Dias'),
                     ),
                     TextButton.icon(
                       onPressed: () => _openFolder(p.join(rootFolder, 'arquivos')),

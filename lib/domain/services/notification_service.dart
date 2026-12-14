@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 import '../../data/database/app_database.dart';
+import 'industrial_bread_service.dart';
 
 class NotificationService {
   NotificationService._();
@@ -75,7 +76,7 @@ class NotificationService {
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         );
       } catch (e) {
-        debugPrint('Padaria511 Notification schedule skipped ($id): $e');
+        debugPrint('Padaria511 Notification schedule skipped ($id):$e');
       }
     }
   }
@@ -85,8 +86,8 @@ class NotificationService {
     return DateTime(int.parse(parts[0]), int.parse(parts[1]), int.parse(parts[2]));
   }
 
-  /// Reagenda todos os alarmes Android:
-  /// 1) 06:00 — Pães Industriais vencidos + lotes entrando em Preço Reduzido (DV <= 2d)
+  /// Reagenda todos os alarmes Android (v3.0.0):
+  /// 1) 06:00 — Pães Industriais: Vencidos (48h), Críticos (≤1d) e Urgentes (≤3d sem etiqueta)
   /// 2) 11:00 — Tarefas diárias de Limpeza POP-14 pendentes
   /// 3) Semanal (padrão Seg 09:00) — Conferência Semanal de Inventário
   Future<void> rescheduleAll(AppDatabase db) async {
@@ -106,57 +107,69 @@ class NotificationService {
     final isoFmt = DateFormat('yyyy-MM-dd');
 
     // -------------------------------------------------------------------------
-    // 1. ALARME 06:00 — Pães Industriais: VENCIDOS + PREÇO REDUZIDO (DV <= 2d)
+    // 1. ALARME 06:00 — Pães Industriais: Vencidos (48h) + Crítico (≤1d) + Urgente (≤3d)
     // -------------------------------------------------------------------------
     final allIndustrial = await db.select(db.industrialBreads).get();
     final activeIndustrial = allIndustrial
-        .where((b) => b.status != 'retirado' && b.status != 'vendido' && b.quantity > 0)
+        .where((b) => !isIndustrialBatchClosed(b.status) && b.quantity > 0)
         .toList();
+
     for (int i = 0; i < _scheduleHorizonDays; i++) {
       final targetDay = todayDate.add(Duration(days: i));
       final fireTime = tz.TZDateTime(tz.local, targetDay.year, targetDay.month, targetDay.day, 6, 0);
       if (!fireTime.isAfter(now)) continue;
 
-      final expiredOnDay = activeIndustrial.where((b) {
-        final exp = _parseIso(b.expiryDate);
-        return exp.isBefore(targetDay);
-      }).toList();
+      final expiredOnDay = <IndustrialBread>[];
+      final critical1dOnDay = <IndustrialBread>[];
+      final urgent3dOnDay = <IndustrialBread>[];
 
-      final reduceOnDay = activeIndustrial.where((b) {
-        if (b.status != 'ativo') return false;
-        final exp = _parseIso(b.expiryDate);
-        final diff = exp.difference(targetDay).inDays;
-        return diff >= 0 && diff <= 2;
-      }).toList();
+      for (final b in activeIndustrial) {
+        final stage = classifyIndustrialWarning(b, now: targetDay);
+        if (stage == IndustrialWarningStage.vencidoAguardando) {
+          expiredOnDay.add(b);
+        } else if (stage == IndustrialWarningStage.critico1d) {
+          critical1dOnDay.add(b);
+        } else if (stage == IndustrialWarningStage.urgente3d &&
+            b.status != kIndustrialStatusEtiquetado) {
+          urgent3dOnDay.add(b);
+        }
+      }
 
-      if (expiredOnDay.isEmpty && reduceOnDay.isEmpty) continue;
+      if (expiredOnDay.isEmpty && critical1dOnDay.isEmpty && urgent3dOnDay.isEmpty) continue;
 
       final parts = <String>[];
       if (expiredOnDay.isNotEmpty) {
         final expUnits = expiredOnDay.fold<int>(0, (s, b) => s + b.quantity);
         final names = expiredOnDay.take(2).map((b) => b.name).join(', ');
         final extra = expiredOnDay.length > 2 ? ' +${expiredOnDay.length - 2}' : '';
-        parts.add('Vencidos (${expiredOnDay.length} lote(s), $expUnits un.): $names$extra — retirar.');
+        parts.add('Vencidos (${expiredOnDay.length} lote(s),$expUnits un.): $names$extra — baixar em 48h.');
       }
-      if (reduceOnDay.isNotEmpty) {
-        final redUnits = reduceOnDay.fold<int>(0, (s, b) => s + b.quantity);
-        final names = reduceOnDay.take(2).map((b) => b.name).join(', ');
-        final extra = reduceOnDay.length > 2 ? ' +${reduceOnDay.length - 2}' : '';
-        parts.add('Preço Reduzido hoje (${reduceOnDay.length} lote(s), $redUnits un.): $names$extra.');
+      if (critical1dOnDay.isNotEmpty) {
+        final critUnits = critical1dOnDay.fold<int>(0, (s, b) => s + b.quantity);
+        final names = critical1dOnDay.take(2).map((b) => b.name).join(', ');
+        final extra = critical1dOnDay.length > 2 ? ' +${critical1dOnDay.length - 2}' : '';
+        parts.add('Crítico ≤1d (${critical1dOnDay.length} lote(s),$critUnits un.): $names$extra.');
       }
+      if (urgent3dOnDay.isNotEmpty) {
+        final urgUnits = urgent3dOnDay.fold<int>(0, (s, b) => s + b.quantity);
+        final names = urgent3dOnDay.take(2).map((b) => b.name).join(', ');
+        final extra = urgent3dOnDay.length > 2 ? ' +${urgent3dOnDay.length - 2}' : '';
+        parts.add('Etiquetar ≤3d (${urgent3dOnDay.length} lote(s),$urgUnits un.): $names$extra.');
+      }
+
       final body = parts.join(' ');
-      final title = expiredOnDay.isNotEmpty && reduceOnDay.isNotEmpty
-          ? 'Padaria 511 • Industriais: Retirar + Reduzir'
-          : expiredOnDay.isNotEmpty
-              ? 'Padaria 511 • Industriais Vencidos'
-              : 'Padaria 511 • Industriais: Preço Reduzido Hoje';
+      final title = expiredOnDay.isNotEmpty
+          ? 'Padaria 511 • Industriais Vencidos (Baixa 48h)'
+          : critical1dOnDay.isNotEmpty
+              ? 'Padaria 511 • Industriais Crítico (≤1d)'
+              : 'Padaria 511 • Industriais: Etiquetar Desconto (≤3d)';
 
       final details = NotificationDetails(
         android: AndroidNotificationDetails(
           _industrialChannelId,
-          'Pães Industriais — DV & Preço Reduzido (06:00)',
+          'Pães Industriais — DV & Desconto (06:00)',
           channelDescription:
-              'Aviso às 06:00 para pães industriais vencidos ou que entram em Preço Reduzido (DV ≤ 2d).',
+              'Aviso às 06:00 para pães industriais vencidos (48h), críticos (≤1d) ou urgentes (≤3d).',
           importance: Importance.high,
           priority: Priority.high,
           styleInformation: BigTextStyleInformation(body),
@@ -238,7 +251,6 @@ class NotificationService {
       } catch (_) {}
     }
 
-    // Encontra o próximo dia da semana configurado (próximas 2 ocorrências)
     int daysUntilTarget = (auditWeekday - todayDate.weekday) % 7;
     if (daysUntilTarget < 0) daysUntilTarget += 7;
     var candidateDay = todayDate.add(Duration(days: daysUntilTarget));
@@ -252,7 +264,6 @@ class NotificationService {
       final fireDay = candidateDay.add(Duration(days: w * 7));
       final fireTime = tz.TZDateTime(tz.local, fireDay.year, fireDay.month, fireDay.day, auditHour, 0);
 
-      // Se já fez conferência nos últimos 5 dias antes deste disparo, pula este ciclo
       if (lastAuditDate != null && fireDay.difference(lastAuditDate).inDays < 6) {
         continue;
       }

@@ -1,12 +1,12 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import '../../core/theme/app_theme.dart';
 import '../../data/database/database_provider.dart';
 import '../../domain/services/alerts_service.dart';
 import '../../domain/services/google_drive_sync_service.dart';
+import '../shared/ui_kit.dart';
 import 'alerts/alerts_screen.dart';
 import 'analytics/analytics_screen.dart';
 import 'cleaning/cleaning_screen.dart';
@@ -42,25 +42,23 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
   int _invSwitchTick = 0;
   bool _sidebarCollapsed = false;
   bool _isReloading = false;
-  bool _isSyncingDrive = false;
-  DateTime? _lastSyncAt;
 
   static const List<_NavItem> _navItems = [
-    // Grupo 1: Operação (idêntico ao Android!)
+    // Grupo 1: Operação (idêntico ao Android)
     _NavItem('Painel', Icons.dashboard_outlined, 'Resumo operacional da Loja 511', 'OPERAÇÃO'),
     _NavItem('Padaria Fp', Icons.local_fire_department_outlined, 'Fornada, Perda e Venda (produção própria)', 'OPERAÇÃO'),
-    _NavItem('Pães Industriais', Icons.bakery_dining_outlined, 'Prateleira (DV), Perda Ind. e Catálogo por Marca', 'OPERAÇÃO'),
-    _NavItem('Inventário', Icons.inventory_2_outlined, '3 Freezers, Consumíveis e Conferência Semanal', 'OPERAÇÃO'),
+    _NavItem('Pães Industriais', Icons.bakery_dining_outlined, 'Perto de Vencimento, Receber Caminhão CD, Prateleira e Catálogo', 'OPERAÇÃO'),
+    _NavItem('Inventário', Icons.inventory_2_outlined, '3 Freezers, Rendimento, Consumíveis e Conferência Semanal', 'OPERAÇÃO'),
 
     // Grupo 2: Rotina & Alertas
     _NavItem('Limpeza', Icons.cleaning_services_outlined, 'POP-14 Loja 511 e auditoria PDF', 'ROTINA & ALERTAS'),
-    _NavItem('Alertas', Icons.notifications_active_outlined, 'Estoque crítico, pedidos e validades', 'ROTINA & ALERTAS'),
+    _NavItem('Alertas', Icons.notifications_active_outlined, 'Estoque crítico (Rendimento), pedidos e validades', 'ROTINA & ALERTAS'),
 
     // Grupo 3: Análise & Sistema
-    _NavItem('Análises', Icons.bar_chart_outlined, 'Gráficos fl_chart: Padrão Venda × Perda e Burn-Rate', 'ANÁLISE & SISTEMA'),
-    _NavItem('Planejador', Icons.schedule_outlined, 'Sugestão e Ordem de Fornada (180°C → 145°C → 130°C)', 'ANÁLISE & SISTEMA'),
+    _NavItem('Análises', Icons.bar_chart_outlined, 'Tendência, Clima/Calor/Igreja, Perdas 3 Vias e Industriais', 'ANÁLISE & SISTEMA'),
+    _NavItem('Planejador', Icons.schedule_outlined, 'Sugestão EWMA e Ordem de Fornada (180°C → 145°C → 130°C)', 'ANÁLISE & SISTEMA'),
     _NavItem('Leitor de Etiquetas', Icons.document_scanner_outlined, 'Upload em lote de fotos (Barcode + OCR offline)', 'ANÁLISE & SISTEMA'),
-    _NavItem('Configurações', Icons.settings_outlined, 'PDFs, Excel/CSV, itens_produtos.txt e Google Drive', 'ANÁLISE & SISTEMA'),
+    _NavItem('Configurações', Icons.settings_outlined, 'Dia Zero, PDFs, Excel/CSV, itens_produtos.txt e Google Drive', 'ANÁLISE & SISTEMA'),
   ];
 
   Future<void> _reloadItemFile() async {
@@ -92,12 +90,10 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
   }
 
   Future<void> _syncGoogleDriveQuick() async {
-    if (_isSyncingDrive) return;
-    setState(() => _isSyncingDrive = true);
+    if (ref.read(syncStatusProvider).isSyncing) return;
     try {
       final res = await ref.read(googleDriveSyncServiceProvider).syncNow(pruneOldDriveBackups: true);
       if (mounted) {
-        setState(() => _lastSyncAt = res.syncedAt);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -116,8 +112,6 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
           ),
         );
       }
-    } finally {
-      if (mounted) setState(() => _isSyncingDrive = false);
     }
   }
 
@@ -153,11 +147,9 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
   Widget build(BuildContext context) {
     final bootstrapAsync = ref.watch(appBootstrapProvider);
     final liveAlertsCount = ref.watch(liveAlertsProvider).valueOrNull?.length ?? 0;
+    final syncStatus = ref.watch(syncStatusProvider);
     final currentNav = _navItems[_selectedIndex];
     final showFileTools = _selectedIndex == 3 || _selectedIndex == 9; // Inventário ou Configurações
-    final syncLabel = _lastSyncAt != null
-        ? 'Drive ${DateFormat('HH:mm').format(_lastSyncAt!)}'
-        : 'Sincronizar Drive';
 
     return Scaffold(
       body: bootstrapAsync.when(
@@ -410,51 +402,17 @@ class _WindowsShellState extends ConsumerState<WindowsShell> {
                                 : const Icon(Icons.description_outlined, size: 17),
                             label: const Text('Recarregar .txt'),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 10),
                         ],
                         Tooltip(
-                          message: 'Sincronizar banco SQLite com Google Drive (padaria_511_data/)',
-                          child: InkWell(
-                            onTap: _isSyncingDrive ? null : _syncGoogleDriveQuick,
-                            borderRadius: BorderRadius.circular(20),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: _lastSyncAt != null ? AppColors.successSoft : AppColors.background,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: _lastSyncAt != null
-                                      ? AppColors.success.withValues(alpha: 0.35)
-                                      : AppColors.border,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (_isSyncingDrive)
-                                    const SizedBox(
-                                      width: 15,
-                                      height: 15,
-                                      child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.diaRed),
-                                    )
-                                  else
-                                    Icon(
-                                      _lastSyncAt != null ? Icons.cloud_done_outlined : Icons.cloud_sync_outlined,
-                                      size: 17,
-                                      color: _lastSyncAt != null ? AppColors.success : AppColors.textPrimary,
-                                    ),
-                                  const SizedBox(width: 7),
-                                  Text(
-                                    _isSyncingDrive ? 'Sincronizando...' : syncLabel,
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: _lastSyncAt != null ? AppColors.success : AppColors.textPrimary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                          message: syncStatus.hasUnsyncedChanges
+                              ? 'Há alterações locais ainda não enviadas ao Google Drive — clique para sincronizar'
+                              : 'Sincronizar banco SQLite com Google Drive (padaria_511_data/)',
+                          child: AppSyncStatusPill(
+                            label: syncStatus.shortLabel,
+                            isSyncing: syncStatus.isSyncing,
+                            needsAttention: syncStatus.needsAttention,
+                            onTap: _syncGoogleDriveQuick,
                           ),
                         ),
                       ],

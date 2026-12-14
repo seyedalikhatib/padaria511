@@ -1,0 +1,3936 @@
+===== FILE: lib\data\database\app_database.dart =====
+import 'dart:io';
+import 'dart:math' as math;
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+part 'app_database.g.dart';
+
+/// 1. Catálogo de Produtos da Padaria (Single Source of Truth no Inventário)
+class Products extends Table {
+  TextColumn get id => text()(); // ID determinístico ou UUID
+  TextColumn get scaleCode => text()(); // Código Balança (ex: 412360)
+  TextColumn get name => text()();
+  TextColumn get brand => text()();
+  TextColumn get category => text()(); // Pães Franceses, Pão de Queijo, Baguetes, etc.
+  TextColumn get subCategory => text().withDefault(const Constant(''))();
+  TextColumn get postOpenCode => text().nullable()(); // Código Pós Aberto
+  IntColumn get postOpenValidityDays => integer().withDefault(const Constant(15))();
+  IntColumn get shelfLifeHours => integer().withDefault(const Constant(24))(); // 24, 48, 72, 96
+  IntColumn get unitsPerPack => integer().withDefault(const Constant(1))();
+  TextColumn get packagingType => text()(); // pao_frances, salgados, celofane, donuts, bolo
+  RealColumn get packagingFraction => real().withDefault(const Constant(1.0))(); // 0.5 ou 1.0
+  TextColumn get barcode => text().nullable()(); // EAN-13 para itens de unidade fixa
+  IntColumn get bagWeightGrams => integer().nullable()(); // Peso do pacote fechado (previsão)
+
+  // Instruções de Assamento & Preparo
+  TextColumn get bakingGroup => text().nullable()(); // 1, 2, 2b, 3, 4, 5, 6
+  IntColumn get thawMinutes => integer().withDefault(const Constant(0))();
+  IntColumn get bakeMinutes => integer().withDefault(const Constant(0))();
+  IntColumn get bakeTempC => integer().withDefault(const Constant(180))();
+  IntColumn get steamCount => integer().withDefault(const Constant(0))();
+  IntColumn get coolingMinutes => integer().withDefault(const Constant(15))();
+  IntColumn get packMinutes => integer().withDefault(const Constant(1))();
+
+  // Estoque nos 3 Freezers (Pacotes Fechados)
+  IntColumn get qtyPadariaFechados => integer().withDefault(const Constant(0))();
+  IntColumn get qtyReservaBranco => integer().withDefault(const Constant(0))();
+  IntColumn get qtyReservaVidro => integer().withDefault(const Constant(0))();
+
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  BoolColumn get isOutOfStock => boolean().withDefault(const Constant(false))(); // v7: Esgotado
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 2. Recebimentos & Lotes Fechados nos Freezers (CD / Reserva Branco / Reserva Vidro — com DV do fabricante)
+class CdReceipts extends Table {
+  TextColumn get id => text()(); // UUID
+  TextColumn get productId => text().references(Products, #id)();
+  TextColumn get receivedDate => text()(); // YYYY-MM-DD
+  TextColumn get expiryDate => text().nullable()(); // v8: DV do fabricante (YYYY-MM-DD) para PVPS / FEFO
+  TextColumn get destinationFreezer => text().withDefault(const Constant('branco'))(); // padaria, branco, vidro
+  IntColumn get sealedPacksQty => integer()();
+  IntColumn get remainingSealedQty => integer()();
+  TextColumn get batchNote => text().nullable()();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 3. Pacotes Abertos no Freezer da Padaria (Controle Pós-Aberto + Rastreio CD)
+class OpenPackages extends Table {
+  TextColumn get id => text()(); // UUID
+  TextColumn get productId => text().references(Products, #id)();
+  DateTimeColumn get openedAt => dateTime()();
+  DateTimeColumn get expiresAt => dateTime()();
+  TextColumn get cdReceiptId => text().nullable()();
+  TextColumn get cdReceivedDate => text().nullable()();
+  BoolColumn get isFinished => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get finishedAt => dateTime().nullable()();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 4. Consumíveis (Embalagens, Preparo, Higienização, Sanitização)
+class Consumables extends Table {
+  TextColumn get id => text()(); // ID determinístico ou UUID
+  TextColumn get name => text()();
+  TextColumn get category => text()(); // Embalagens, Preparo, Higienização, Sanitização
+  IntColumn get priorityTier => integer().withDefault(const Constant(2))(); // 1 ou 2
+  RealColumn get sealedQty => real().withDefault(const Constant(0.0))(); // double p/ 0.5 celofane
+  TextColumn get unitLabel => text().withDefault(const Constant('unid'))();
+  TextColumn get postOpenCode => text().nullable()(); // ex: 33482 (Óleo de Soja)
+  IntColumn get postOpenValidityDays => integer().nullable()(); // ex: 30 dias
+  TextColumn get barcode => text().nullable()(); // v8: EAN-13 (ex: 8480017170323 Lava Louças DIA)
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 5. Registro de Abertura de Consumíveis (Velocidade de Consumo / Burn Rate)
+class ConsumableOpenLogs extends Table {
+  TextColumn get id => text()(); // UUID
+  TextColumn get consumableId => text().references(Consumables, #id)();
+  DateTimeColumn get openedAt => dateTime()();
+  TextColumn get contentAmount => text()(); // ex: "5L", "1 L", "100 unid"
+  TextColumn get notes => text().nullable()();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 6. Sessões de Assamento (Agrupamento Silencioso de 2 Horas)
+class BakingSessions extends Table {
+  TextColumn get id => text()(); // UUID
+  TextColumn get sessionDate => text()(); // YYYY-MM-DD
+  DateTimeColumn get startedAt => dateTime()();
+  IntColumn get sessionNumber => integer()(); // 1, 2, 3...
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 7. Registros de Fornada (v6: adiciona unitsPerPack para Pão Francês 2 vs 3 un./embalagem)
+class FornadaEntries extends Table {
+  TextColumn get id => text()(); // UUID
+  TextColumn get sessionId => text().references(BakingSessions, #id)();
+  TextColumn get productId => text().references(Products, #id)();
+  IntColumn get retailPacksQty => integer()(); // Pacotes colocados na vitrine
+  IntColumn get bandejasQty => integer().withDefault(const Constant(0))(); // Limite forno: 4 bandejas
+  IntColumn get unitsPerPack => integer().nullable()(); // null = padrão do produto (PF: 2 ou 3)
+  TextColumn get entryDate => text()(); // YYYY-MM-DD
+  BoolColumn get isPromo => boolean().withDefault(const Constant(false))();
+  TextColumn get promoType => text().withDefault(const Constant('normal'))();
+  TextColumn get shiftTag => text().withDefault(const Constant('manha'))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 8. Registros de Perda (Padaria Fp — Assados)
+class PerdaEntries extends Table {
+  TextColumn get id => text()(); // UUID
+  TextColumn get productId => text().references(Products, #id)();
+  TextColumn get originDate => text()(); // Data da Fornada (Vencida) ou Data da Causa
+  TextColumn get loggedDate => text()(); // Data do registro/descarte (YYYY-MM-DD)
+  TextColumn get causeDate => text().nullable()();
+  TextColumn get openPackageId => text().nullable()();
+  IntColumn get retailPacksQty => integer()();
+  IntColumn get unitsPerPack => integer().nullable()();
+  TextColumn get cause => text().withDefault(const Constant('Vencida'))();
+  TextColumn get notes => text().nullable()();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 9. Catálogo Permanente de Pães Industriais
+@DataClassName('IndustrialCatalogItem')
+class IndustrialCatalog extends Table {
+  TextColumn get id => text()(); // UUID
+  TextColumn get barcode => text().withDefault(const Constant(''))(); // EAN-13
+  TextColumn get name => text()();
+  TextColumn get brand => text().withDefault(const Constant(''))();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 10. Lotes de Pães Industriais na Prateleira (Controle de DV)
+class IndustrialBreads extends Table {
+  TextColumn get id => text()(); // UUID
+  TextColumn get catalogId => text().nullable()();
+  TextColumn get barcode => text()();
+  TextColumn get name => text()();
+  TextColumn get brand => text().withDefault(const Constant(''))();
+  IntColumn get quantity => integer()();
+  IntColumn get initialQty => integer().nullable()();
+  TextColumn get expiryDate => text()(); // DV: YYYY-MM-DD
+  TextColumn get status => text().withDefault(const Constant('ativo'))(); // ativo, reduzido, retirado
+  TextColumn get reducedAt => text().nullable()();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 11. Tarefas de Limpeza (POP-14 Adaptado Loja 511)
+class CleaningTasks extends Table {
+  TextColumn get id => text()(); // ID determinístico ou UUID
+  TextColumn get equipment => text()();
+  TextColumn get frequency => text()(); // diaria, semanal, quinzenal, mensal
+  TextColumn get triggerTime => text()();
+  TextColumn get toolsAndChemicals => text()();
+  TextColumn get procedureText => text()();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 12. Histórico de Limpeza (Auditoria PDF)
+class CleaningLogs extends Table {
+  TextColumn get id => text()(); // UUID
+  TextColumn get taskId => text().references(CleaningTasks, #id)();
+  TextColumn get scheduledDate => text()(); // YYYY-MM-DD
+  TextColumn get status => text()(); // concluido, atrasado, folga
+  TextColumn get delayNote => text().nullable()();
+  DateTimeColumn get loggedAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 13. Alertas e Pipeline de Pedidos (com justificativa de resolução)
+class StockAlerts extends Table {
+  TextColumn get id => text()(); // UUID
+  TextColumn get itemId => text()();
+  TextColumn get itemType => text()(); // product, consumable, industrial, oil_wash
+  TextColumn get status => text().withDefault(const Constant('aviso'))(); // aviso, pedido, resolvido
+  RealColumn get daysRemainingEst => real().nullable()();
+  TextColumn get message => text()();
+  TextColumn get resolutionReason => text().nullable()();
+  DateTimeColumn get resolvedAt => dateTime().nullable()();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 14. Diário da Padaria — Contexto Diário
+@DataClassName('DailyContext')
+class DailyContexts extends Table {
+  TextColumn get id => text()(); // YYYY-MM-DD
+  TextColumn get dateIso => text()(); // YYYY-MM-DD
+  TextColumn get weather => text().withDefault(const Constant('normal'))();
+  BoolColumn get eveningSupervisorDiscount => boolean().withDefault(const Constant(false))();
+  BoolColumn get isAnomaly => boolean().withDefault(const Constant(false))();
+  TextColumn get anomalyReason => text().nullable()();
+  TextColumn get labNote => text().nullable()();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 15. Registros de Perda — Pães Industriais (v7: conta separada da Padaria Fp)
+@DataClassName('IndustrialPerdaEntry')
+class IndustrialPerdaEntries extends Table {
+  TextColumn get id => text()(); // UUID
+  TextColumn get catalogId => text().nullable()();
+  TextColumn get breadBatchId => text().nullable()();
+  TextColumn get barcode => text().withDefault(const Constant(''))();
+  TextColumn get name => text()();
+  TextColumn get brand => text().withDefault(const Constant(''))();
+  IntColumn get quantity => integer()();
+  TextColumn get cause => text().withDefault(const Constant('Vencido na prateleira'))();
+  TextColumn get expiryDate => text().nullable()(); // DV: YYYY-MM-DD
+  TextColumn get loggedDate => text()(); // YYYY-MM-DD
+  TextColumn get notes => text().nullable()();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 16. Conferência Semanal de Inventário — Log de Diferenças (v7)
+@DataClassName('InventoryAudit')
+class InventoryAudits extends Table {
+  TextColumn get id => text()(); // UUID
+  TextColumn get auditDate => text()(); // YYYY-MM-DD
+  TextColumn get itemType => text()(); // 'product' ou 'consumable'
+  TextColumn get itemId => text()();
+  TextColumn get itemName => text()();
+  RealColumn get previousQty => real()();
+  RealColumn get countedQty => real()();
+  RealColumn get differenceQty => real()(); // countedQty - previousQty
+  TextColumn get notes => text().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 17. Configurações & Feature Flags do App (v7)
+@DataClassName('AppSetting')
+class AppSettings extends Table {
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {key};
+}
+
+@DriftDatabase(tables: [
+  Products,
+  CdReceipts,
+  OpenPackages,
+  Consumables,
+  ConsumableOpenLogs,
+  BakingSessions,
+  FornadaEntries,
+  PerdaEntries,
+  IndustrialCatalog,
+  IndustrialBreads,
+  CleaningTasks,
+  CleaningLogs,
+  StockAlerts,
+  DailyContexts,
+  IndustrialPerdaEntries,
+  InventoryAudits,
+  AppSettings,
+])
+class AppDatabase extends _$AppDatabase {
+  AppDatabase() : super(_openConnection());
+
+  @override
+  int get schemaVersion => 8;
+
+  Future<void> _addColumnIfMissing(
+    Migrator m,
+    TableInfo<Table, dynamic> table,
+    GeneratedColumn column,
+  ) async {
+    final rows = await customSelect('PRAGMA table_info("${table.actualTableName}")').get();
+    final exists = rows.any((row) => row.read<String>('name') == column.name);
+    if (!exists) {
+      await m.addColumn(table, column);
+    }
+  }
+
+  /// Remove duplicatas idênticas de Products, Consumables, CleaningTasks e StockAlerts abertos,
+  /// remapeando todas as chaves estrangeiras com zero perda de histórico ou estoque.
+  Future<int> deduplicateCatalog() async {
+    int removed = 0;
+
+    await transaction(() async {
+      // 1. Deduplicar Products por (scaleCode + name + brand)
+      final allProducts = await select(products).get();
+      if (allProducts.length > 1) {
+        final fornadas = await select(fornadaEntries).get();
+        final perdas = await select(perdaEntries).get();
+        final receipts = await select(cdReceipts).get();
+        final opens = await select(openPackages).get();
+
+        final refCounts = <String, int>{};
+        for (final f in fornadas) {
+          refCounts[f.productId] = (refCounts[f.productId] ?? 0) + 1;
+        }
+        for (final r in perdas) {
+          refCounts[r.productId] = (refCounts[r.productId] ?? 0) + 1;
+        }
+        for (final c in receipts) {
+          refCounts[c.productId] = (refCounts[c.productId] ?? 0) + 1;
+        }
+        for (final o in opens) {
+          refCounts[o.productId] = (refCounts[o.productId] ?? 0) + 1;
+        }
+
+        final grouped = <String, List<Product>>{};
+        for (final prod in allProducts) {
+          final key =
+              '${prod.scaleCode.trim()}|${prod.name.trim().toLowerCase()}|${prod.brand.trim().toUpperCase()}';
+          grouped.putIfAbsent(key, () => []).add(prod);
+        }
+
+        for (final group in grouped.values) {
+          if (group.length <= 1) continue;
+
+          group.sort((a, b) {
+            final aStock = a.qtyPadariaFechados + a.qtyReservaBranco + a.qtyReservaVidro;
+            final bStock = b.qtyPadariaFechados + b.qtyReservaBranco + b.qtyReservaVidro;
+            final aRefs = refCounts[a.id] ?? 0;
+            final bRefs = refCounts[b.id] ?? 0;
+            final aUsed = (aStock > 0 || aRefs > 0) ? 1 : 0;
+            final bUsed = (bStock > 0 || bRefs > 0) ? 1 : 0;
+            if (aUsed != bUsed) return bUsed.compareTo(aUsed);
+            if (aRefs != bRefs) return bRefs.compareTo(aRefs);
+            if (aStock != bStock) return bStock.compareTo(aStock);
+            return b.updatedAt.compareTo(a.updatedAt);
+          });
+
+          final keep = group.first;
+          int pad = keep.qtyPadariaFechados;
+          int bra = keep.qtyReservaBranco;
+          int vid = keep.qtyReservaVidro;
+          String? barcode = keep.barcode;
+          bool anyStockOrBarcodeMerged = false;
+
+          for (final dup in group.skip(1)) {
+            if (dup.qtyPadariaFechados > pad) {
+              pad = dup.qtyPadariaFechados;
+              anyStockOrBarcodeMerged = true;
+            }
+            if (dup.qtyReservaBranco > bra) {
+              bra = dup.qtyReservaBranco;
+              anyStockOrBarcodeMerged = true;
+            }
+            if (dup.qtyReservaVidro > vid) {
+              vid = dup.qtyReservaVidro;
+              anyStockOrBarcodeMerged = true;
+            }
+            if ((barcode == null || barcode.isEmpty) && (dup.barcode != null && dup.barcode!.isNotEmpty)) {
+              barcode = dup.barcode;
+              anyStockOrBarcodeMerged = true;
+            }
+
+            await (update(cdReceipts)..where((t) => t.productId.equals(dup.id))).write(
+              CdReceiptsCompanion(productId: Value(keep.id)),
+            );
+            await (update(openPackages)..where((t) => t.productId.equals(dup.id))).write(
+              OpenPackagesCompanion(productId: Value(keep.id)),
+            );
+            await (update(fornadaEntries)..where((t) => t.productId.equals(dup.id))).write(
+              FornadaEntriesCompanion(productId: Value(keep.id)),
+            );
+            await (update(perdaEntries)..where((t) => t.productId.equals(dup.id))).write(
+              PerdaEntriesCompanion(productId: Value(keep.id)),
+            );
+            await (update(stockAlerts)
+                  ..where((t) => t.itemType.equals('product') & t.itemId.equals(dup.id)))
+                .write(StockAlertsCompanion(itemId: Value(keep.id)));
+            await (update(inventoryAudits)
+                  ..where((t) => t.itemType.equals('product') & t.itemId.equals(dup.id)))
+                .write(InventoryAuditsCompanion(itemId: Value(keep.id)));
+
+            await (delete(products)..where((t) => t.id.equals(dup.id))).go();
+            removed++;
+          }
+
+          if (anyStockOrBarcodeMerged) {
+            await (update(products)..where((t) => t.id.equals(keep.id))).write(
+              ProductsCompanion(
+                qtyPadariaFechados: Value(pad),
+                qtyReservaBranco: Value(bra),
+                qtyReservaVidro: Value(vid),
+                barcode: Value(barcode),
+                isOutOfStock: Value(pad + bra + vid == 0 ? keep.isOutOfStock : false),
+                updatedAt: Value(DateTime.now()),
+              ),
+            );
+          }
+        }
+      }
+
+      // 2. Deduplicar Consumables por (name + category) preservando barcode
+      final allCons = await select(consumables).get();
+      if (allCons.length > 1) {
+        final openLogs = await select(consumableOpenLogs).get();
+        final logCounts = <String, int>{};
+        for (final l in openLogs) {
+          logCounts[l.consumableId] = (logCounts[l.consumableId] ?? 0) + 1;
+        }
+
+        final grouped = <String, List<Consumable>>{};
+        for (final c in allCons) {
+          final key = '${c.name.trim().toLowerCase()}|${c.category.trim().toLowerCase()}';
+          grouped.putIfAbsent(key, () => []).add(c);
+        }
+
+        for (final group in grouped.values) {
+          if (group.length <= 1) continue;
+
+          group.sort((a, b) {
+            final aUsed = (a.sealedQty > 0 || (logCounts[a.id] ?? 0) > 0) ? 1 : 0;
+            final bUsed = (b.sealedQty > 0 || (logCounts[b.id] ?? 0) > 0) ? 1 : 0;
+            if (aUsed != bUsed) return bUsed.compareTo(aUsed);
+            final qtyCmp = b.sealedQty.compareTo(a.sealedQty);
+            if (qtyCmp != 0) return qtyCmp;
+            return b.updatedAt.compareTo(a.updatedAt);
+          });
+
+          final keep = group.first;
+          double maxQty = keep.sealedQty;
+          String? mergedBarcode = keep.barcode;
+
+          for (final dup in group.skip(1)) {
+            maxQty = math.max(maxQty, dup.sealedQty);
+            if ((mergedBarcode == null || mergedBarcode.isEmpty) &&
+                dup.barcode != null &&
+                dup.barcode!.isNotEmpty) {
+              mergedBarcode = dup.barcode;
+            }
+            await (update(consumableOpenLogs)..where((t) => t.consumableId.equals(dup.id))).write(
+              ConsumableOpenLogsCompanion(consumableId: Value(keep.id)),
+            );
+            await (update(stockAlerts)
+                  ..where((t) => t.itemType.equals('consumable') & t.itemId.equals(dup.id)))
+                .write(StockAlertsCompanion(itemId: Value(keep.id)));
+            await (update(inventoryAudits)
+                  ..where((t) => t.itemType.equals('consumable') & t.itemId.equals(dup.id)))
+                .write(InventoryAuditsCompanion(itemId: Value(keep.id)));
+
+            await (delete(consumables)..where((t) => t.id.equals(dup.id))).go();
+            removed++;
+          }
+
+          if (maxQty != keep.sealedQty || mergedBarcode != keep.barcode) {
+            await (update(consumables)..where((t) => t.id.equals(keep.id))).write(
+              ConsumablesCompanion(
+                sealedQty: Value(maxQty),
+                barcode: Value(mergedBarcode),
+                updatedAt: Value(DateTime.now()),
+              ),
+            );
+          }
+        }
+      }
+
+      // 3. Deduplicar CleaningTasks por (equipment + frequency)
+      final allTasks = await select(cleaningTasks).get();
+      if (allTasks.length > 1) {
+        final logs = await select(cleaningLogs).get();
+        final logCounts = <String, int>{};
+        for (final l in logs) {
+          logCounts[l.taskId] = (logCounts[l.taskId] ?? 0) + 1;
+        }
+
+        final grouped = <String, List<CleaningTask>>{};
+        for (final t in allTasks) {
+          final key = '${t.equipment.trim().toLowerCase()}|${t.frequency.trim().toLowerCase()}';
+          grouped.putIfAbsent(key, () => []).add(t);
+        }
+
+        for (final group in grouped.values) {
+          if (group.length <= 1) continue;
+
+          group.sort((a, b) {
+            final aLogs = logCounts[a.id] ?? 0;
+            final bLogs = logCounts[b.id] ?? 0;
+            if (aLogs != bLogs) return bLogs.compareTo(aLogs);
+            return b.updatedAt.compareTo(a.updatedAt);
+          });
+
+          final keep = group.first;
+          for (final dup in group.skip(1)) {
+            await (update(cleaningLogs)..where((t) => t.taskId.equals(dup.id))).write(
+              CleaningLogsCompanion(taskId: Value(keep.id)),
+            );
+            await (update(stockAlerts)
+                  ..where((t) => t.itemType.equals('oil_wash') & t.itemId.equals(dup.id)))
+                .write(StockAlertsCompanion(itemId: Value(keep.id)));
+
+            await (delete(cleaningTasks)..where((t) => t.id.equals(dup.id))).go();
+            removed++;
+          }
+        }
+      }
+
+      // 4. Deduplicar StockAlerts abertos para o mesmo itemType + itemId
+      final openAlerts =
+          await (select(stockAlerts)..where((t) => t.status.isNotValue('resolvido'))).get();
+      final groupedAlerts = <String, List<StockAlert>>{};
+      for (final a in openAlerts) {
+        final key = '${a.itemType}|${a.itemId}';
+        groupedAlerts.putIfAbsent(key, () => []).add(a);
+      }
+      for (final group in groupedAlerts.values) {
+        if (group.length <= 1) continue;
+        group.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+        for (final dup in group.skip(1)) {
+          await (delete(stockAlerts)..where((t) => t.id.equals(dup.id))).go();
+          removed++;
+        }
+      }
+    });
+
+    return removed;
+  }
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) async {
+          await m.createAll();
+        },
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.createTable(cdReceipts);
+            await _addColumnIfMissing(m, openPackages, openPackages.cdReceiptId);
+            await _addColumnIfMissing(m, openPackages, openPackages.cdReceivedDate);
+            await _addColumnIfMissing(m, perdaEntries, perdaEntries.causeDate);
+            await _addColumnIfMissing(m, perdaEntries, perdaEntries.openPackageId);
+          }
+          if (from < 3) {
+            await _addColumnIfMissing(m, stockAlerts, stockAlerts.resolutionReason);
+            await _addColumnIfMissing(m, stockAlerts, stockAlerts.resolvedAt);
+          }
+          if (from < 4) {
+            await m.createTable(industrialCatalog);
+            await m.createTable(dailyContexts);
+            await _addColumnIfMissing(m, fornadaEntries, fornadaEntries.isPromo);
+            await _addColumnIfMissing(m, fornadaEntries, fornadaEntries.shiftTag);
+            await _addColumnIfMissing(m, industrialBreads, industrialBreads.catalogId);
+            await _addColumnIfMissing(m, industrialBreads, industrialBreads.initialQty);
+            await _addColumnIfMissing(m, industrialBreads, industrialBreads.reducedAt);
+
+            final existingBreads = await select(industrialBreads).get();
+            final catalogKeyToId = <String, String>{};
+            final now = DateTime.now();
+
+            for (final b in existingBreads) {
+              final cleanBarcode = b.barcode.trim();
+              final cleanBrand = b.brand.trim().toUpperCase();
+              final cleanName = b.name.trim();
+              final key = cleanBarcode.isNotEmpty
+                  ? 'ean:$cleanBarcode'
+                  : 'nb:$cleanBrand|${cleanName.toLowerCase()}';
+
+              var catId = catalogKeyToId[key];
+              if (catId == null) {
+                catId = 'cat_${b.id}';
+                catalogKeyToId[key] = catId;
+                await into(industrialCatalog).insertOnConflictUpdate(
+                  IndustrialCatalogCompanion.insert(
+                    id: catId,
+                    barcode: Value(cleanBarcode),
+                    name: cleanName,
+                    brand: Value(cleanBrand),
+                    updatedAt: Value(now),
+                  ),
+                );
+              }
+
+              await (update(industrialBreads)..where((t) => t.id.equals(b.id))).write(
+                IndustrialBreadsCompanion(
+                  catalogId: Value(catId),
+                  initialQty: Value(b.quantity),
+                ),
+              );
+            }
+          }
+          if (from < 5) {
+            await _addColumnIfMissing(m, fornadaEntries, fornadaEntries.promoType);
+            await _addColumnIfMissing(m, dailyContexts, dailyContexts.anomalyReason);
+          }
+          if (from < 6) {
+            await _addColumnIfMissing(m, fornadaEntries, fornadaEntries.unitsPerPack);
+            await _addColumnIfMissing(m, perdaEntries, perdaEntries.unitsPerPack);
+          }
+          if (from < 7) {
+            await _addColumnIfMissing(m, products, products.isOutOfStock);
+            await m.createTable(industrialPerdaEntries);
+            await m.createTable(inventoryAudits);
+            await m.createTable(appSettings);
+          }
+          if (from < 8) {
+            await _addColumnIfMissing(m, cdReceipts, cdReceipts.expiryDate);
+            await _addColumnIfMissing(m, consumables, consumables.barcode);
+          }
+        },
+      );
+}
+
+LazyDatabase _openConnection() {
+  return LazyDatabase(() async {
+    final dir = await getApplicationDocumentsDirectory();
+    final dbFolder = Directory(p.join(dir.path, 'padaria_511', 'data'));
+    if (!await dbFolder.exists()) {
+      await dbFolder.create(recursive: true);
+    }
+    final file = File(p.join(dbFolder.path, 'padaria_511.sqlite'));
+    return NativeDatabase.createInBackground(file);
+  });
+}
+===== FILE: lib\data\database\database_provider.dart =====
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../domain/services/notification_service.dart';
+import '../files/item_file_manager.dart';
+import 'app_database.dart';
+
+typedef CatalogSummary = Map<String, int>;
+
+final appDatabaseProvider = Provider<AppDatabase>((ref) {
+  final db = AppDatabase();
+  ref.onDispose(db.close);
+  return db;
+});
+
+final itemFileManagerProvider = Provider<ItemFileManager>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  return ItemFileManager(db);
+});
+
+/// Inicializa o banco, deduplica catálogo, sincroniza itens_produtos.txt e agenda notificações locais (Android)
+final appBootstrapProvider = FutureProvider<String>((ref) async {
+  final db = ref.read(appDatabaseProvider);
+  final manager = ref.read(itemFileManagerProvider);
+  await manager.initializeAndSync();
+  await NotificationService.instance.initAndReschedule(db);
+  final file = await manager.getItemFile();
+  return file.path;
+});
+
+/// Contadores reativos para verificação rápida no Painel
+final catalogSummaryProvider = FutureProvider<CatalogSummary>((ref) async {
+  final db = ref.watch(appDatabaseProvider);
+  final products = await db.select(db.products).get();
+  final consumables = await db.select(db.consumables).get();
+  final cleaning = await db.select(db.cleaningTasks).get();
+  return {
+    'productsTotal': products.length,
+    'productsActive': products.where((p) => p.isActive).length,
+    'consumables': consumables.length,
+    'cleaningTasks': cleaning.length,
+  };
+});
+===== FILE: lib\domain\services\sync_engine_service.dart =====
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import '../../data/database/app_database.dart';
+import '../../data/database/database_provider.dart';
+import '../../data/files/item_file_manager.dart';
+import 'package:drift/drift.dart' show Value;
+
+typedef JsonMap = Map<String, dynamic>;
+
+class SyncMergeResult {
+  final int insertedOrUpdated;
+  final int skippedOlder;
+  final DateTime mergedAt;
+
+  const SyncMergeResult({
+    required this.insertedOrUpdated,
+    required this.skippedOlder,
+    required this.mergedAt,
+  });
+}
+
+final syncEngineServiceProvider = Provider<SyncEngineService>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final fileManager = ref.watch(itemFileManagerProvider);
+  return SyncEngineService(db, fileManager, ref);
+});
+
+class SyncEngineService {
+  final AppDatabase db;
+  final ItemFileManager fileManager;
+  final Ref ref;
+
+  SyncEngineService(this.db, this.fileManager, this.ref);
+
+  List<JsonMap> _readRows(JsonMap tables, String key) {
+    final list = tables[key];
+    if (list is! List) return const [];
+    return list.whereType().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  void _ensureDefault(JsonMap m, String key, dynamic fallback) {
+    if (!m.containsKey(key) || m[key] == null) {
+      m[key] = fallback;
+    }
+  }
+
+  String _productNaturalKey(String scaleCode, String name, String brand) =>
+      '${scaleCode.trim()}|${name.trim().toLowerCase()}|${brand.trim().toUpperCase()}';
+
+  String _consumableNaturalKey(String name, String category) =>
+      '${name.trim().toLowerCase()}|${category.trim().toLowerCase()}';
+
+  String _cleaningNaturalKey(String equipment, String frequency) =>
+      '${equipment.trim().toLowerCase()}|${frequency.trim().toLowerCase()}';
+
+  /// Serializa todas as 17 tabelas do SQLite (v8) em JSON pronto para sincronização
+  Future<String> buildSyncJson() async {
+    final payload = <String, dynamic>{
+      'app': 'padaria_511',
+      'schemaVersion': 8,
+      'exportedAt': DateTime.now().toUtc().toIso8601String(),
+      'platform': Platform.operatingSystem,
+      'tables': {
+        'products': (await db.select(db.products).get()).map((e) => e.toJson()).toList(),
+        'cdReceipts': (await db.select(db.cdReceipts).get()).map((e) => e.toJson()).toList(),
+        'openPackages': (await db.select(db.openPackages).get()).map((e) => e.toJson()).toList(),
+        'consumables': (await db.select(db.consumables).get()).map((e) => e.toJson()).toList(),
+        'consumableOpenLogs': (await db.select(db.consumableOpenLogs).get()).map((e) => e.toJson()).toList(),
+        'bakingSessions': (await db.select(db.bakingSessions).get()).map((e) => e.toJson()).toList(),
+        'fornadaEntries': (await db.select(db.fornadaEntries).get()).map((e) => e.toJson()).toList(),
+        'perdaEntries': (await db.select(db.perdaEntries).get()).map((e) => e.toJson()).toList(),
+        'industrialCatalog': (await db.select(db.industrialCatalog).get()).map((e) => e.toJson()).toList(),
+        'industrialBreads': (await db.select(db.industrialBreads).get()).map((e) => e.toJson()).toList(),
+        'cleaningTasks': (await db.select(db.cleaningTasks).get()).map((e) => e.toJson()).toList(),
+        'cleaningLogs': (await db.select(db.cleaningLogs).get()).map((e) => e.toJson()).toList(),
+        'stockAlerts': (await db.select(db.stockAlerts).get()).map((e) => e.toJson()).toList(),
+        'dailyContexts': (await db.select(db.dailyContexts).get()).map((e) => e.toJson()).toList(),
+        'industrialPerdaEntries':
+            (await db.select(db.industrialPerdaEntries).get()).map((e) => e.toJson()).toList(),
+        'inventoryAudits': (await db.select(db.inventoryAudits).get()).map((e) => e.toJson()).toList(),
+        'appSettings': (await db.select(db.appSettings).get()).map((e) => e.toJson()).toList(),
+      },
+    };
+    return const JsonEncoder.withIndent('  ').convert(payload);
+  }
+
+  /// Mescla JSON recebido por UUID + chave natural + updatedAt (compatível com backups v3..v8)
+  Future<SyncMergeResult> mergeSyncJson(String rawJson) async {
+    final decoded = jsonDecode(rawJson);
+    if (decoded is! Map<String, dynamic> || decoded['tables'] is! Map<String, dynamic>) {
+      throw const FormatException('Arquivo de sincronização inválido (formato Padaria 511 esperado).');
+    }
+
+    final tables = decoded['tables'] as Map<String, dynamic>;
+    int applied = 0;
+    int skipped = 0;
+
+    final productIdRemap = <String, String>{};
+    final consumableIdRemap = <String, String>{};
+    final cleaningTaskIdRemap = <String, String>{};
+
+    await db.transaction(() async {
+      // 1. Products
+      final localProducts = await db.select(db.products).get();
+      final existingProdById = {for (final r in localProducts) r.id: r};
+      final existingProdByKey = {
+        for (final r in localProducts) _productNaturalKey(r.scaleCode, r.name, r.brand): r,
+      };
+
+      for (final m in _readRows(tables, 'products')) {
+        _ensureDefault(m, 'isOutOfStock', false);
+        final incoming = Product.fromJson(m);
+        final key = _productNaturalKey(incoming.scaleCode, incoming.name, incoming.brand);
+        final existing = existingProdById[incoming.id] ?? existingProdByKey[key];
+
+        if (existing == null) {
+          await db.into(db.products).insertOnConflictUpdate(incoming);
+          existingProdById[incoming.id] = incoming;
+          existingProdByKey[key] = incoming;
+          applied++;
+        } else {
+          final remapped = existing.id != incoming.id;
+          if (remapped) productIdRemap[incoming.id] = existing.id;
+
+          if (incoming.updatedAt.isAfter(existing.updatedAt)) {
+            final toSave = incoming.copyWith(
+              id: existing.id,
+              qtyPadariaFechados: remapped
+                  ? math.max(existing.qtyPadariaFechados, incoming.qtyPadariaFechados)
+                  : incoming.qtyPadariaFechados,
+              qtyReservaBranco: remapped
+                  ? math.max(existing.qtyReservaBranco, incoming.qtyReservaBranco)
+                  : incoming.qtyReservaBranco,
+              qtyReservaVidro: remapped
+                  ? math.max(existing.qtyReservaVidro, incoming.qtyReservaVidro)
+                  : incoming.qtyReservaVidro,
+            );
+            await db.into(db.products).insertOnConflictUpdate(toSave);
+            existingProdById[existing.id] = toSave;
+            existingProdByKey[key] = toSave;
+            applied++;
+          } else {
+            skipped++;
+          }
+        }
+      }
+
+      // 2. CdReceipts (v8: suporta expiryDate nullable)
+      final existingCd = {for (final r in await db.select(db.cdReceipts).get()) r.id: r.updatedAt};
+      for (final m in _readRows(tables, 'cdReceipts')) {
+        final pid = m['productId']?.toString();
+        if (pid != null && productIdRemap.containsKey(pid)) m['productId'] = productIdRemap[pid];
+        if (!m.containsKey('expiryDate')) m['expiryDate'] = null;
+        final item = CdReceipt.fromJson(m);
+        final prev = existingCd[item.id];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.cdReceipts).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
+
+      // 3. OpenPackages
+      final existingOpen = {for (final r in await db.select(db.openPackages).get()) r.id: r.updatedAt};
+      for (final m in _readRows(tables, 'openPackages')) {
+        final pid = m['productId']?.toString();
+        if (pid != null && productIdRemap.containsKey(pid)) m['productId'] = productIdRemap[pid];
+        final item = OpenPackage.fromJson(m);
+        final prev = existingOpen[item.id];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.openPackages).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
+
+      // 4. Consumables (v8: suporta barcode nullable)
+      final localCons = await db.select(db.consumables).get();
+      final existingConsById = {for (final r in localCons) r.id: r};
+      final existingConsByKey = {
+        for (final r in localCons) _consumableNaturalKey(r.name, r.category): r,
+      };
+
+      for (final m in _readRows(tables, 'consumables')) {
+        if (!m.containsKey('barcode')) m['barcode'] = null;
+        final incoming = Consumable.fromJson(m);
+        final key = _consumableNaturalKey(incoming.name, incoming.category);
+        final existing = existingConsById[incoming.id] ?? existingConsByKey[key];
+
+        if (existing == null) {
+          await db.into(db.consumables).insertOnConflictUpdate(incoming);
+          existingConsById[incoming.id] = incoming;
+          existingConsByKey[key] = incoming;
+          applied++;
+        } else {
+          final remapped = existing.id != incoming.id;
+          if (remapped) consumableIdRemap[incoming.id] = existing.id;
+
+          if (incoming.updatedAt.isAfter(existing.updatedAt)) {
+           final toSave = incoming.copyWith(
+              id: existing.id,
+              sealedQty: remapped ? math.max(existing.sealedQty, incoming.sealedQty) : incoming.sealedQty,
+              barcode: Value(
+                (incoming.barcode == null || incoming.barcode!.isEmpty)
+                    ? existing.barcode
+                    : incoming.barcode,
+              ),
+            );
+            await db.into(db.consumables).insertOnConflictUpdate(toSave);
+            existingConsById[existing.id] = toSave;
+            existingConsByKey[key] = toSave;
+            applied++;
+          } else {
+            skipped++;
+          }
+        }
+      }
+
+      // 5. ConsumableOpenLogs
+      final existingConsLogs = {for (final r in await db.select(db.consumableOpenLogs).get()) r.id: r.updatedAt};
+      for (final m in _readRows(tables, 'consumableOpenLogs')) {
+        final cid = m['consumableId']?.toString();
+        if (cid != null && consumableIdRemap.containsKey(cid)) m['consumableId'] = consumableIdRemap[cid];
+        final item = ConsumableOpenLog.fromJson(m);
+        final prev = existingConsLogs[item.id];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.consumableOpenLogs).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
+
+      // 6. BakingSessions
+      final existingSess = {for (final r in await db.select(db.bakingSessions).get()) r.id: r.updatedAt};
+      for (final m in _readRows(tables, 'bakingSessions')) {
+        final item = BakingSession.fromJson(m);
+        final prev = existingSess[item.id];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.bakingSessions).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
+
+      // 7. FornadaEntries
+      final existingForn = {for (final r in await db.select(db.fornadaEntries).get()) r.id: r.updatedAt};
+      for (final m in _readRows(tables, 'fornadaEntries')) {
+        final pid = m['productId']?.toString();
+        if (pid != null && productIdRemap.containsKey(pid)) m['productId'] = productIdRemap[pid];
+        _ensureDefault(m, 'isPromo', false);
+        _ensureDefault(m, 'promoType', (m['isPromo'] == true) ? 'promocao_empresa' : 'normal');
+        _ensureDefault(m, 'shiftTag', 'manha');
+        final item = FornadaEntry.fromJson(m);
+        final prev = existingForn[item.id];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.fornadaEntries).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
+
+      // 8. PerdaEntries
+      final existingPerda = {for (final r in await db.select(db.perdaEntries).get()) r.id: r.updatedAt};
+      for (final m in _readRows(tables, 'perdaEntries')) {
+        final pid = m['productId']?.toString();
+        if (pid != null && productIdRemap.containsKey(pid)) m['productId'] = productIdRemap[pid];
+        _ensureDefault(m, 'cause', 'Vencida');
+        final item = PerdaEntry.fromJson(m);
+        final prev = existingPerda[item.id];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.perdaEntries).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
+
+      // 9. IndustrialCatalog
+      final existingIndCat = {for (final r in await db.select(db.industrialCatalog).get()) r.id: r.updatedAt};
+      for (final m in _readRows(tables, 'industrialCatalog')) {
+        _ensureDefault(m, 'barcode', '');
+        _ensureDefault(m, 'brand', '');
+        _ensureDefault(m, 'isActive', true);
+        final item = IndustrialCatalogItem.fromJson(m);
+        final prev = existingIndCat[item.id];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.industrialCatalog).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
+
+      // 10. IndustrialBreads
+      final existingInd = {for (final r in await db.select(db.industrialBreads).get()) r.id: r.updatedAt};
+      for (final m in _readRows(tables, 'industrialBreads')) {
+        _ensureDefault(m, 'barcode', '');
+        _ensureDefault(m, 'brand', '');
+        _ensureDefault(m, 'status', 'ativo');
+        final item = IndustrialBread.fromJson(m);
+        final prev = existingInd[item.id];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.industrialBreads).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
+
+      // 11. CleaningTasks
+      final localTasks = await db.select(db.cleaningTasks).get();
+      final existingTaskById = {for (final r in localTasks) r.id: r};
+      final existingTaskByKey = {
+        for (final r in localTasks) _cleaningNaturalKey(r.equipment, r.frequency): r,
+      };
+
+      for (final m in _readRows(tables, 'cleaningTasks')) {
+        final incoming = CleaningTask.fromJson(m);
+        final key = _cleaningNaturalKey(incoming.equipment, incoming.frequency);
+        final existing = existingTaskById[incoming.id] ?? existingTaskByKey[key];
+
+        if (existing == null) {
+          await db.into(db.cleaningTasks).insertOnConflictUpdate(incoming);
+          existingTaskById[incoming.id] = incoming;
+          existingTaskByKey[key] = incoming;
+          applied++;
+        } else {
+          if (existing.id != incoming.id) cleaningTaskIdRemap[incoming.id] = existing.id;
+          if (incoming.updatedAt.isAfter(existing.updatedAt)) {
+            final toSave = incoming.copyWith(id: existing.id);
+            await db.into(db.cleaningTasks).insertOnConflictUpdate(toSave);
+            existingTaskById[existing.id] = toSave;
+            existingTaskByKey[key] = toSave;
+            applied++;
+          } else {
+            skipped++;
+          }
+        }
+      }
+
+      // 12. CleaningLogs
+      final existingCleanLogs = {for (final r in await db.select(db.cleaningLogs).get()) r.id: r.updatedAt};
+      for (final m in _readRows(tables, 'cleaningLogs')) {
+        final tid = m['taskId']?.toString();
+        if (tid != null && cleaningTaskIdRemap.containsKey(tid)) m['taskId'] = cleaningTaskIdRemap[tid];
+        final item = CleaningLog.fromJson(m);
+        final prev = existingCleanLogs[item.id];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.cleaningLogs).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
+
+      // 13. StockAlerts
+      final existingAlerts = {for (final r in await db.select(db.stockAlerts).get()) r.id: r.updatedAt};
+      for (final m in _readRows(tables, 'stockAlerts')) {
+        final itemType = m['itemType']?.toString();
+        final itemId = m['itemId']?.toString();
+        if (itemId != null) {
+          if (itemType == 'product' && productIdRemap.containsKey(itemId)) {
+            m['itemId'] = productIdRemap[itemId];
+          } else if (itemType == 'consumable' && consumableIdRemap.containsKey(itemId)) {
+            m['itemId'] = consumableIdRemap[itemId];
+          } else if (itemType == 'oil_wash' && cleaningTaskIdRemap.containsKey(itemId)) {
+            m['itemId'] = cleaningTaskIdRemap[itemId];
+          }
+        }
+        final item = StockAlert.fromJson(m);
+        final prev = existingAlerts[item.id];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.stockAlerts).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
+
+      // 14. DailyContexts
+      final existingCtx = {for (final r in await db.select(db.dailyContexts).get()) r.id: r.updatedAt};
+      for (final m in _readRows(tables, 'dailyContexts')) {
+        _ensureDefault(m, 'weather', 'normal');
+        _ensureDefault(m, 'eveningSupervisorDiscount', false);
+        _ensureDefault(m, 'isAnomaly', false);
+        final item = DailyContext.fromJson(m);
+        final prev = existingCtx[item.id];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.dailyContexts).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
+
+      // 15. IndustrialPerdaEntries (v7)
+      final existingIndPerda = {
+        for (final r in await db.select(db.industrialPerdaEntries).get()) r.id: r.updatedAt,
+      };
+      for (final m in _readRows(tables, 'industrialPerdaEntries')) {
+        _ensureDefault(m, 'barcode', '');
+        _ensureDefault(m, 'brand', '');
+        _ensureDefault(m, 'cause', 'Vencido na prateleira');
+        final item = IndustrialPerdaEntry.fromJson(m);
+        final prev = existingIndPerda[item.id];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.industrialPerdaEntries).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
+
+      // 16. InventoryAudits (v7)
+      final existingAudits = {for (final r in await db.select(db.inventoryAudits).get()) r.id: r.updatedAt};
+      for (final m in _readRows(tables, 'inventoryAudits')) {
+        final itemType = m['itemType']?.toString();
+        final itemId = m['itemId']?.toString();
+        if (itemId != null) {
+          if (itemType == 'product' && productIdRemap.containsKey(itemId)) {
+            m['itemId'] = productIdRemap[itemId];
+          } else if (itemType == 'consumable' && consumableIdRemap.containsKey(itemId)) {
+            m['itemId'] = consumableIdRemap[itemId];
+          }
+        }
+        final item = InventoryAudit.fromJson(m);
+        final prev = existingAudits[item.id];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.inventoryAudits).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
+
+      // 17. AppSettings (v7)
+      final existingSettings = {for (final r in await db.select(db.appSettings).get()) r.key: r.updatedAt};
+      for (final m in _readRows(tables, 'appSettings')) {
+        final item = AppSetting.fromJson(m);
+        final prev = existingSettings[item.key];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.appSettings).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
+    });
+
+    final deduped = await db.deduplicateCatalog();
+
+    if (applied > 0 || deduped > 0) {
+      await fileManager.exportDatabaseToFile();
+      ref.invalidate(catalogSummaryProvider);
+    }
+
+    return SyncMergeResult(
+      insertedOrUpdated: applied,
+      skippedOlder: skipped,
+      mergedAt: DateTime.now(),
+    );
+  }
+
+  /// Exporta arquivo manual .json diretamente para a pasta Downloads (Android e Windows)
+  Future<String> exportManualSyncFile() async {
+    final stamp = DateFormat('yyyy-MM-dd_HHmm').format(DateTime.now());
+    final fileName = 'padaria_511_sync_$stamp.json';
+    final content = await buildSyncJson();
+
+    if (Platform.isAndroid) {
+      final publicDownloads = Directory('/storage/emulated/0/Download');
+      try {
+        if (await publicDownloads.exists()) {
+          final directFile = File(p.join(publicDownloads.path, fileName));
+          await directFile.writeAsString(content);
+          return directFile.path;
+        }
+      } catch (_) {}
+
+      final savedUri = await FilePicker.saveFile(
+        dialogTitle: 'Salvar backup na pasta Downloads',
+        fileName: fileName,
+        bytes: Uint8List.fromList(utf8.encode(content)),
+      );
+      if (savedUri == null) {
+        throw StateError('Exportação cancelada.');
+      }
+      return 'Downloads/$fileName';
+    }
+
+    final downloadsDir = await getDownloadsDirectory();
+    final targetDir = downloadsDir ??
+        Directory(p.join((await getApplicationDocumentsDirectory()).path, 'padaria_511', 'sync_manual'));
+    if (!await targetDir.exists()) {
+      await targetDir.create(recursive: true);
+    }
+
+    final outFile = File(p.join(targetDir.path, fileName));
+    await outFile.writeAsString(content);
+    return outFile.path;
+  }
+
+  Future<SyncMergeResult> importManualSyncFile(String filePath) async {
+    final file = File(filePath);
+    if (!await file.exists()) {
+      throw FileSystemException('Arquivo não encontrado.', filePath);
+    }
+    final raw = await file.readAsString();
+    return mergeSyncJson(raw);
+  }
+
+  Future<SyncMergeResult> importManualSyncBytes(Uint8List bytes) async {
+    final raw = utf8.decode(bytes);
+    return mergeSyncJson(raw);
+  }
+}
+===== FILE: lib\domain\services\google_drive_sync_service.dart =====
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:googleapis/drive/v3.dart' as drive;
+import 'package:googleapis_auth/auth_io.dart' as auth;
+import 'package:http/http.dart' as http;
+import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'sync_engine_service.dart';
+
+/// Remove espaços, quebras de linha, prefixos http(s):// e barras extras (comum ao copiar do WhatsApp)
+String sanitizeGoogleClientId(String raw) {
+  return raw
+      .trim()
+      .replaceAll(RegExp(r'\s+'), '')
+      .replaceFirst(RegExp(r'^https?://', caseSensitive: false), '')
+      .replaceAll(RegExp(r'/+$'), '');
+}
+
+class GoogleOAuthConfig {
+  final String desktopClientId;
+  final String desktopClientSecret;
+  final String androidServerClientId; // Web Client ID (Google Sign-In nativo Android)
+  final bool androidUseBrowserOAuth; // Fallback: usa o mesmo Client ID + Secret do Windows via Chrome
+
+  const GoogleOAuthConfig({
+    this.desktopClientId = '',
+    this.desktopClientSecret = '',
+    this.androidServerClientId = '',
+    this.androidUseBrowserOAuth = false,
+  });
+
+  bool get hasDesktopConfig =>
+      sanitizeGoogleClientId(desktopClientId).isNotEmpty && desktopClientSecret.trim().isNotEmpty;
+
+  bool get hasAndroidConfig => sanitizeGoogleClientId(androidServerClientId).isNotEmpty;
+
+  Map<String, dynamic> toJson() => {
+        'desktopClientId': sanitizeGoogleClientId(desktopClientId),
+        'desktopClientSecret': desktopClientSecret.trim(),
+        'androidServerClientId': sanitizeGoogleClientId(androidServerClientId),
+        'androidUseBrowserOAuth': androidUseBrowserOAuth,
+      };
+
+  factory GoogleOAuthConfig.fromJson(Map<String, dynamic> json) => GoogleOAuthConfig(
+        desktopClientId: sanitizeGoogleClientId((json['desktopClientId'] ?? '').toString()),
+        desktopClientSecret: (json['desktopClientSecret'] ?? '').toString().trim(),
+        androidServerClientId: sanitizeGoogleClientId((json['androidServerClientId'] ?? '').toString()),
+        androidUseBrowserOAuth: json['androidUseBrowserOAuth'] == true,
+      );
+}
+
+class DriveSyncSummary {
+  final int pulledAndMerged;
+  final int backupsCleaned;
+  final bool uploadedNewSnapshot;
+  final DateTime syncedAt;
+
+  const DriveSyncSummary({
+    required this.pulledAndMerged,
+    required this.backupsCleaned,
+    required this.uploadedNewSnapshot,
+    required this.syncedAt,
+  });
+}
+
+/// Cliente HTTP simples com Bearer Token (usado no Android após GoogleSignIn v7 authorizeScopes)
+class _BearerHttpClient extends http.BaseClient {
+  final String accessToken;
+  final http.Client _inner = http.Client();
+
+  _BearerHttpClient(this.accessToken);
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    request.headers['Authorization'] = 'Bearer $accessToken';
+    return _inner.send(request);
+  }
+
+  @override
+  void close() {
+    _inner.close();
+    super.close();
+  }
+}
+
+final googleDriveSyncServiceProvider = Provider<GoogleDriveSyncService>((ref) {
+  final engine = ref.watch(syncEngineServiceProvider);
+  return GoogleDriveSyncService(engine);
+});
+
+class GoogleDriveSyncService {
+  static const List<String> _scopes = [drive.DriveApi.driveFileScope];
+  static const String _rootFolderName = 'padaria_511_data';
+  static const String _syncSubfolder = 'sync';
+  static const String _backupsSubfolder = 'backups';
+  static const String _latestFileName = 'latest_sync.json';
+
+  final SyncEngineService syncEngine;
+  String? _initializedAndroidServerClientId;
+
+  GoogleDriveSyncService(this.syncEngine);
+
+  Future<Directory> _dataDir() async {
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = Directory(p.join(docs.path, 'padaria_511', 'data'));
+    if (!await dir.exists()) await dir.create(recursive: true);
+    return dir;
+  }
+
+  Future<File> _configFile() async =>
+      File(p.join((await _dataDir()).path, 'google_oauth_config.json'));
+
+  Future<File> _tokensFile() async =>
+      File(p.join((await _dataDir()).path, 'google_drive_tokens.json'));
+
+  Future<GoogleOAuthConfig> loadOAuthConfig() async {
+    final f = await _configFile();
+    if (!await f.exists()) return const GoogleOAuthConfig();
+    try {
+      final map = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+      return GoogleOAuthConfig.fromJson(map);
+    } catch (_) {
+      return const GoogleOAuthConfig();
+    }
+  }
+
+  Future<void> saveOAuthConfig(GoogleOAuthConfig config) async {
+    final f = await _configFile();
+    final sanitized = GoogleOAuthConfig.fromJson(config.toJson());
+    await f.writeAsString(const JsonEncoder.withIndent('  ').convert(sanitized.toJson()));
+    if (_initializedAndroidServerClientId != sanitized.androidServerClientId) {
+      _initializedAndroidServerClientId = null;
+    }
+  }
+
+  Future<void> disconnectAccount() async {
+    final tf = await _tokensFile();
+    if (await tf.exists()) await tf.delete();
+    if (Platform.isAndroid || Platform.isIOS) {
+      try {
+        await GoogleSignIn.instance.signOut();
+      } catch (_) {}
+      _initializedAndroidServerClientId = null;
+    }
+  }
+
+  /// Abre o navegador padrão preservando todos os parâmetros (&) da URL OAuth 2.0
+  Future<void> _openBrowser(String url) async {
+    if (Platform.isWindows) {
+      final safeUrl = url.replaceAll("'", "''");
+      await Process.run(
+        'powershell',
+        ['-NoProfile', '-Command', "Start-Process '$safeUrl'"],
+      );
+      return;
+    }
+
+    final uri = Uri.parse(url);
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!launched) {
+      throw StateError('Não foi possível abrir o navegador para concluir o login Google.');
+    }
+  }
+
+  /// Autenticação via Navegador + Loopback Local (padrão no Windows e fallback opcional no Android)
+  Future<http.Client> _authenticateViaBrowserLoopback(GoogleOAuthConfig config) async {
+    if (!config.hasDesktopConfig) {
+      throw StateError(
+        Platform.isAndroid
+            ? 'Configure o Client ID e Client Secret (tipo Desktop app, o mesmo do Windows) em "Configurar ID".'
+            : 'Configure primeiro o Client ID e Client Secret (OAuth Desktop) em "Configurar Google Drive".',
+      );
+    }
+
+    final clientId = auth.ClientId(
+      sanitizeGoogleClientId(config.desktopClientId),
+      config.desktopClientSecret.trim(),
+    );
+    final tokenFile = await _tokensFile();
+
+    if (await tokenFile.exists()) {
+      try {
+        final raw = jsonDecode(await tokenFile.readAsString()) as Map<String, dynamic>;
+        final creds = auth.AccessCredentials(
+          auth.AccessToken(
+            raw['type'] as String,
+            raw['data'] as String,
+            DateTime.parse(raw['expiry'] as String).toUtc(),
+          ),
+          raw['refreshToken'] as String?,
+          (raw['scopes'] as List).map((e) => e.toString()).toList(),
+        );
+        return auth.autoRefreshingClient(clientId, creds, http.Client());
+      } catch (_) {
+        // Se o token salvo estiver corrompido, solicita login novamente
+      }
+    }
+
+    final authClient = await auth.clientViaUserConsent(
+      clientId,
+      _scopes,
+      (url) {
+        _openBrowser(url);
+      },
+    );
+
+    final c = authClient.credentials;
+    await tokenFile.writeAsString(
+      jsonEncode({
+        'type': c.accessToken.type,
+        'data': c.accessToken.data,
+        'expiry': c.accessToken.expiry.toUtc().toIso8601String(),
+        'refreshToken': c.refreshToken,
+        'scopes': c.scopes,
+      }),
+    );
+
+    return authClient;
+  }
+
+  Future<http.Client> _obtainAuthenticatedClient() async {
+    final config = await loadOAuthConfig();
+
+    if (Platform.isAndroid || Platform.isIOS) {
+      // Modo Fallback: usa o mesmo Client ID + Client Secret do Windows via navegador (sem Credential Manager)
+      if (config.androidUseBrowserOAuth) {
+        return _authenticateViaBrowserLoopback(config);
+      }
+
+      // Modo Nativo (Google Sign-In v7 com Web Client ID sanitizado)
+      final serverClientId = sanitizeGoogleClientId(config.androidServerClientId);
+      if (serverClientId.isEmpty) {
+        throw StateError(
+          'Configure primeiro o Web Client ID em "Mais -> Sincronização & Backup -> Configurar ID".',
+        );
+      }
+
+      final signIn = GoogleSignIn.instance;
+      if (_initializedAndroidServerClientId != serverClientId) {
+        await signIn.initialize(serverClientId: serverClientId);
+        _initializedAndroidServerClientId = serverClientId;
+      }
+
+      final account = await signIn.authenticate(scopeHint: _scopes);
+      final authorization = await account.authorizationClient.authorizeScopes(_scopes);
+      return _BearerHttpClient(authorization.accessToken);
+    }
+
+    return _authenticateViaBrowserLoopback(config);
+  }
+
+  Future<String> _ensureFolder(drive.DriveApi api, String name, {String? parentId}) async {
+    final parentClause = parentId != null ? " and '$parentId' in parents" : " and 'root' in parents";
+    final q =
+        "name = '$name' and mimeType = 'application/vnd.google-apps.folder' and trashed = false$parentClause";
+    final res = await api.files.list(q: q, spaces: 'drive', $fields: 'files(id, name)');
+    if (res.files != null && res.files!.isNotEmpty && res.files!.first.id != null) {
+      return res.files!.first.id!;
+    }
+
+    final folder = drive.File()
+      ..name = name
+      ..mimeType = 'application/vnd.google-apps.folder'
+      ..parents = parentId != null ? [parentId] : null;
+    final created = await api.files.create(folder, $fields: 'id');
+    return created.id!;
+  }
+
+  Future<drive.File?> _findFile(drive.DriveApi api, String name, String parentId) async {
+    final q = "name = '$name' and '$parentId' in parents and trashed = false";
+    final res = await api.files.list(q: q, spaces: 'drive', $fields: 'files(id, name, modifiedTime)');
+    if (res.files != null && res.files!.isNotEmpty) {
+      return res.files!.first;
+    }
+    return null;
+  }
+
+  Future<void> _uploadJsonFile(
+    drive.DriveApi api, {
+    required String name,
+    required String parentId,
+    required String jsonContent,
+    String? existingFileId,
+  }) async {
+    final bytes = utf8.encode(jsonContent);
+    final media = drive.Media(Stream.value(bytes), bytes.length, contentType: 'application/json');
+    if (existingFileId != null) {
+      await api.files.update(drive.File()..name = name, existingFileId, uploadMedia: media);
+    } else {
+      final meta = drive.File()
+        ..name = name
+        ..parents = [parentId];
+      await api.files.create(meta, uploadMedia: media);
+    }
+  }
+
+  /// Sincronização 1-Clique:
+  /// 1. Garante pasta isolada padaria_511_data/{sync, backups}
+  /// 2. Baixa latest_sync.json (se existir) e mescla por UUID + updatedAt
+  /// 3. Salva snapshot diário backup_YYYY-MM-DD.json
+  /// 4. Envia o latest_sync.json mesclado de volta ao Drive
+  /// 5. No Windows, remove backups com mais de 30 dias do Drive
+  Future<DriveSyncSummary> syncNow({bool pruneOldDriveBackups = true}) async {
+    final httpClient = await _obtainAuthenticatedClient();
+    try {
+      final api = drive.DriveApi(httpClient);
+      final rootId = await _ensureFolder(api, _rootFolderName);
+      final syncFolderId = await _ensureFolder(api, _syncSubfolder, parentId: rootId);
+      final backupsFolderId = await _ensureFolder(api, _backupsSubfolder, parentId: rootId);
+
+      // 1. Puxa e mescla latest_sync.json se existir
+      int mergedCount = 0;
+      final existingLatest = await _findFile(api, _latestFileName, syncFolderId);
+      if (existingLatest?.id != null) {
+        final downloaded = await api.files.get(
+          existingLatest!.id!,
+          downloadOptions: drive.DownloadOptions.fullMedia,
+        );
+        if (downloaded is drive.Media) {
+          final remoteJson = await utf8.decoder.bind(downloaded.stream).join();
+          if (remoteJson.trim().isNotEmpty) {
+            final mergeResult = await syncEngine.mergeSyncJson(remoteJson);
+            mergedCount = mergeResult.insertedOrUpdated;
+          }
+        }
+      }
+
+      // 2. Gera snapshot consolidado após o merge
+      final mergedJson = await syncEngine.buildSyncJson();
+
+      // 3. Atualiza latest_sync.json
+      await _uploadJsonFile(
+        api,
+        name: _latestFileName,
+        parentId: syncFolderId,
+        jsonContent: mergedJson,
+        existingFileId: existingLatest?.id,
+      );
+
+      // 4. Salva backup diário em backups/backup_YYYY-MM-DD.json
+      final todayStamp = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      final backupName = 'backup_$todayStamp.json';
+      final existingBackup = await _findFile(api, backupName, backupsFolderId);
+      await _uploadJsonFile(
+        api,
+        name: backupName,
+        parentId: backupsFolderId,
+        jsonContent: mergedJson,
+        existingFileId: existingBackup?.id,
+      );
+
+      // 5. No Windows: mantém apenas a janela móvel de 30 dias em backups/ no Drive
+      int cleaned = 0;
+      if (pruneOldDriveBackups && Platform.isWindows) {
+        final cutoff = DateTime.now().toUtc().subtract(const Duration(days: 30));
+        final listed = await api.files.list(
+          q: "'$backupsFolderId' in parents and trashed = false",
+          spaces: 'drive',
+          $fields: 'files(id, name, modifiedTime)',
+        );
+        for (final f in listed.files ?? <drive.File>[]) {
+          final mod = f.modifiedTime;
+          if (f.id != null && mod != null && mod.isBefore(cutoff)) {
+            await api.files.delete(f.id!);
+            cleaned++;
+          }
+        }
+      }
+
+      return DriveSyncSummary(
+        pulledAndMerged: mergedCount,
+        backupsCleaned: cleaned,
+        uploadedNewSnapshot: true,
+        syncedAt: DateTime.now(),
+      );
+    } finally {
+      httpClient.close();
+    }
+  }
+}
+===== FILE: lib\domain\services\industrial_bread_service.dart =====
+import 'dart:io';
+import 'package:drift/drift.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'package:uuid/uuid.dart';
+import '../../data/database/app_database.dart';
+import '../../data/database/database_provider.dart';
+import 'notification_service.dart';
+
+const _uuid = Uuid();
+
+/// Fluxo completo de Pães Industriais próximos do vencimento:
+/// 1) ativo        -> Na prateleira normal
+/// 2) no_carrinho  -> Movido para o Carrinho de Desconto Próximo de Vencimento (aguardando etiqueta)
+/// 3) reduzido     -> Preço Reduzido aplicado no carrinho
+/// 4) vendido      -> Vendido (0 perda) — encerrado sem perda
+///    retirado     -> Retirado / Perda — encerrado com registro em Perda Ind.
+const String kIndustrialStatusAtivo = 'ativo';
+const String kIndustrialStatusCarrinho = 'no_carrinho';
+const String kIndustrialStatusReduzido = 'reduzido';
+const String kIndustrialStatusVendido = 'vendido';
+const String kIndustrialStatusRetirado = 'retirado';
+
+bool isIndustrialBatchClosed(String status) =>
+    status == kIndustrialStatusRetirado || status == kIndustrialStatusVendido;
+
+const String kIndustrialCauseVencido = 'Vencido na prateleira';
+const List<String> kIndustrialPerdaCauses = [
+  kIndustrialCauseVencido,
+  'Avaria / Embalagem rasgada',
+  'Defeito de fabricação / Mofo',
+  'Outro',
+];
+
+final industrialBreadServiceProvider = Provider<IndustrialBreadService>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  return IndustrialBreadService(db);
+});
+
+/// Catálogo permanente de Pães Industriais ordenado por Marca -> Nome
+final industrialCatalogStreamProvider = StreamProvider<List<IndustrialCatalogItem>>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final query = db.select(db.industrialCatalog)
+    ..where((t) => t.isActive.equals(true))
+    ..orderBy([
+      (t) => OrderingTerm.asc(t.brand),
+      (t) => OrderingTerm.asc(t.name),
+    ]);
+  return query.watch();
+});
+
+/// Lista de marcas cadastradas (ordenada A-Z)
+final industrialBrandsProvider = Provider<List<String>>((ref) {
+  final catalog = ref.watch(industrialCatalogStreamProvider).valueOrNull ?? [];
+  final breads = ref.watch(industrialBreadsStreamProvider).valueOrNull ?? [];
+  final brands = <String>{};
+  for (final c in catalog) {
+    if (c.brand.trim().isNotEmpty) brands.add(c.brand.trim().toUpperCase());
+  }
+  for (final b in breads) {
+    if (b.brand.trim().isNotEmpty) brands.add(b.brand.trim().toUpperCase());
+  }
+  final sorted = brands.toList()..sort();
+  return sorted;
+});
+
+/// Lotes de Pães Industriais ordenados pela Data de Validade (DV) mais próxima
+final industrialBreadsStreamProvider = StreamProvider<List<IndustrialBread>>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final query = db.select(db.industrialBreads)
+    ..orderBy([
+      (t) => OrderingTerm.asc(t.expiryDate),
+      (t) => OrderingTerm.asc(t.name),
+    ]);
+  return query.watch();
+});
+
+/// Registros de Perda exclusivos de Pães Industriais (mais recentes primeiro)
+final industrialPerdaStreamProvider = StreamProvider<List<IndustrialPerdaEntry>>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final query = db.select(db.industrialPerdaEntries)
+    ..orderBy([
+      (t) => OrderingTerm.desc(t.loggedDate),
+      (t) => OrderingTerm.desc(t.updatedAt),
+    ]);
+  return query.watch();
+});
+
+class IndustrialBreadService {
+  final AppDatabase db;
+
+  IndustrialBreadService(this.db);
+
+  String _todayIso() => DateFormat('yyyy-MM-dd').format(DateTime.now());
+
+  DateTime _parseIso(String iso) {
+    final parts = iso.split('-');
+    return DateTime(int.parse(parts[0]), int.parse(parts[1]), int.parse(parts[2]));
+  }
+
+  /// Registra uma perda exclusiva da seção de Pães Industriais (separada da Padaria Fp)
+  Future<void> logIndustrialPerda({
+    IndustrialCatalogItem? catalogItem,
+    IndustrialBread? fromBatch,
+    String? name,
+    String? brand,
+    String? barcode,
+    required int quantity,
+    required String cause,
+    String? expiryDateIso,
+    String? loggedDateIso,
+    String? notes,
+  }) async {
+    if (quantity <= 0) return;
+    final now = DateTime.now();
+    final resolvedName = (name ?? fromBatch?.name ?? catalogItem?.name ?? '').trim();
+    if (resolvedName.isEmpty) return;
+
+    final resolvedBrand = (brand ?? fromBatch?.brand ?? catalogItem?.brand ?? '').trim().toUpperCase();
+    final resolvedBarcode = (barcode ?? fromBatch?.barcode ?? catalogItem?.barcode ?? '').trim();
+    final cleanNotes = (notes == null || notes.trim().isEmpty) ? null : notes.trim();
+
+    await db.into(db.industrialPerdaEntries).insert(
+          IndustrialPerdaEntriesCompanion.insert(
+            id: _uuid.v4(),
+            catalogId: Value(catalogItem?.id ?? fromBatch?.catalogId),
+            breadBatchId: Value(fromBatch?.id),
+            barcode: Value(resolvedBarcode),
+            name: resolvedName,
+            brand: Value(resolvedBrand),
+            quantity: quantity.clamp(1, 9999),
+            cause: Value(cause),
+            expiryDate: Value(expiryDateIso ?? fromBatch?.expiryDate),
+            loggedDate: loggedDateIso ?? _todayIso(),
+            notes: Value(cleanNotes),
+            updatedAt: Value(now),
+          ),
+        );
+  }
+
+  /// Exclui um registro de Perda Industrial
+  Future<void> deleteIndustrialPerda(String id) async {
+    await (db.delete(db.industrialPerdaEntries)..where((t) => t.id.equals(id))).go();
+  }
+
+  /// Encerra um lote do fluxo de desconto com desfecho explícito:
+  /// - 100% vendido (lossQty == 0): marca 'vendido' (0 perda — sem lançar Perda Ind.)
+  /// - 100% perda (soldQty == 0): marca 'retirado' e registra em Perda Ind.
+  /// - Parcial (soldQty > 0 e lossQty > 0): marca 'vendido' com quantity = soldQty
+  ///   e registra exatamente lossQty unidades em Perda Ind.
+  Future<void> finalizeBatchOutcome({
+    required IndustrialBread batch,
+    required int soldQty,
+    required int lossQty,
+    String lossCause = kIndustrialCauseVencido,
+    String? loggedDateIso,
+    String? notes,
+  }) async {
+    final safeSold = soldQty.clamp(0, 9999);
+    final safeLoss = lossQty.clamp(0, 9999);
+    final now = DateTime.now();
+
+    await db.transaction(() async {
+      if (safeLoss == 0) {
+        await (db.update(db.industrialBreads)..where((t) => t.id.equals(batch.id))).write(
+          IndustrialBreadsCompanion(
+            status: const Value(kIndustrialStatusVendido),
+            quantity: Value(safeSold > 0 ? safeSold : batch.quantity),
+            updatedAt: Value(now),
+          ),
+        );
+      } else if (safeSold == 0) {
+        await (db.update(db.industrialBreads)..where((t) => t.id.equals(batch.id))).write(
+          IndustrialBreadsCompanion(
+            status: const Value(kIndustrialStatusRetirado),
+            quantity: Value(safeLoss),
+            updatedAt: Value(now),
+          ),
+        );
+        await logIndustrialPerda(
+          fromBatch: batch,
+          quantity: safeLoss,
+          cause: lossCause,
+          loggedDateIso: loggedDateIso,
+          notes: notes,
+        );
+      } else {
+        await (db.update(db.industrialBreads)..where((t) => t.id.equals(batch.id))).write(
+          IndustrialBreadsCompanion(
+            status: const Value(kIndustrialStatusVendido),
+            quantity: Value(safeSold),
+            updatedAt: Value(now),
+          ),
+        );
+        final cleanNote = (notes == null || notes.trim().isEmpty) ? '' : ' • ${notes.trim()}';
+        await logIndustrialPerda(
+          fromBatch: batch,
+          quantity: safeLoss,
+          cause: lossCause,
+          loggedDateIso: loggedDateIso,
+          notes: 'Parcial desconto: $safeSold un. vendidas, $safeLoss un. perda$cleanNote',
+        );
+      }
+    });
+
+    await NotificationService.instance.rescheduleAll(db);
+  }
+
+  /// Filtra lotes ativos (não vendidos e não retirados) vencidos ou vencendo em até [maxDaysAhead] dias
+  List<IndustrialBread> filterNearExpiryBatches(
+    List<IndustrialBread> all, {
+    int maxDaysAhead = 5,
+  }) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final result = all.where((b) {
+      if (isIndustrialBatchClosed(b.status) || b.quantity <= 0) return false;
+      final days = _parseIso(b.expiryDate).difference(today).inDays;
+      return days <= maxDaysAhead;
+    }).toList()
+      ..sort((a, b) {
+        final dvCmp = a.expiryDate.compareTo(b.expiryDate);
+        if (dvCmp != 0) return dvCmp;
+        final brandCmp = a.brand.compareTo(b.brand);
+        if (brandCmp != 0) return brandCmp;
+        return a.name.compareTo(b.name);
+      });
+    return result;
+  }
+
+  /// Gera Relatório PDF de Pães Industriais Vencidos e Próximos do Vencimento (Windows & Android)
+  Future<String> exportNearExpiryPdfReport({int maxDaysAhead = 5}) async {
+    final all = await db.select(db.industrialBreads).get();
+    final batches = filterNearExpiryBatches(all, maxDaysAhead: maxDaysAhead);
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final brDate = DateFormat('dd/MM/yyyy');
+    final brDateTime = DateFormat('dd/MM/yyyy HH:mm');
+
+    int expiredCount = 0;
+    int urgentCount = 0;
+    int soonCount = 0;
+    int totalUnits = 0;
+
+    for (final b in batches) {
+      final days = _parseIso(b.expiryDate).difference(today).inDays;
+      totalUnits += b.quantity;
+      if (days < 0) {
+        expiredCount++;
+      } else if (days <= 2) {
+        urgentCount++;
+      } else {
+        soonCount++;
+      }
+    }
+
+    String urgencyLabel(int days) {
+      if (days < 0) return 'VENCIDO (${days.abs()}d atras)';
+      if (days == 0) return 'VENCE HOJE';
+      if (days <= 2) return 'URGENTE (${days}d)';
+      return 'PROXIMO (${days}d)';
+    }
+
+    String recommendedAction(IndustrialBread b, int days) {
+      if (days < 0) return 'RETIRAR / REGISTRAR PERDA';
+      if (b.status == kIndustrialStatusReduzido) return 'Preco Reduzido (acompanhar venda)';
+      if (b.status == kIndustrialStatusCarrinho) return 'No Carrinho (aplicar desconto)';
+      if (days <= 2) return 'Mover p/ Carrinho Desconto';
+      return 'Monitorar prateleira';
+    }
+
+    final doc = pw.Document();
+
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(26),
+        header: (ctx) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text(
+                  'PADARIA 511 - PAES INDUSTRIAIS PROXIMOS DO VENCIMENTO',
+                  style: pw.TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColors.red800,
+                  ),
+                ),
+                pw.Text(
+                  'Emitido em ${brDateTime.format(now)}',
+                  style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700),
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 4),
+            pw.Text(
+              'Janela do relatorio: Vencidos e vencendo em ate $maxDaysAhead dias | '
+              'Total: ${batches.length} lote(s) ($totalUnits un.) | '
+              'Vencidos: $expiredCount | Urgentes (<=2d): $urgentCount | Proximos: $soonCount',
+              style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey800),
+            ),
+            pw.Divider(color: PdfColors.grey400),
+          ],
+        ),
+        build: (ctx) => [
+          if (batches.isEmpty)
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(vertical: 28),
+              child: pw.Text(
+                'Nenhum lote de pao industrial vencido ou proximo do vencimento (ate $maxDaysAhead dias).',
+                style: const pw.TextStyle(fontSize: 11),
+              ),
+            )
+          else
+            pw.TableHelper.fromTextArray(
+              headerStyle: pw.TextStyle(
+                fontSize: 8.8,
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.white,
+              ),
+              headerDecoration: const pw.BoxDecoration(color: PdfColors.red800),
+              cellStyle: const pw.TextStyle(fontSize: 8.5),
+              cellAlignment: pw.Alignment.centerLeft,
+              columnWidths: {
+                0: const pw.FixedColumnWidth(78),
+                1: const pw.FixedColumnWidth(62),
+                2: const pw.FlexColumnWidth(2.1),
+                3: const pw.FixedColumnWidth(74),
+                4: const pw.FixedColumnWidth(32),
+                5: const pw.FixedColumnWidth(58),
+                6: const pw.FlexColumnWidth(1.5),
+              },
+              headers: const ['Urgencia', 'Marca', 'Produto', 'EAN', 'Qtd', 'DV', 'Acao'],
+              data: batches.map((b) {
+                final exp = _parseIso(b.expiryDate);
+                final days = exp.difference(today).inDays;
+                return [
+                  urgencyLabel(days),
+                  b.brand.isEmpty ? '-' : b.brand,
+                  b.name,
+                  b.barcode.isEmpty ? '-' : b.barcode,
+                  '${b.quantity}',
+                  brDate.format(exp),
+                  recommendedAction(b, days),
+                ];
+              }).toList(),
+            ),
+          pw.SizedBox(height: 22),
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text(
+                'Loja 511 - Controle de Validade (DV)',
+                style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
+              ),
+              pw.Text(
+                'Conferencia: _____________________________',
+                style: const pw.TextStyle(fontSize: 9),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final bytes = await doc.save();
+    final fileName = 'industriais_vencimento_${DateFormat('yyyy-MM-dd_HHmm').format(now)}.pdf';
+
+    Directory targetDir;
+    if (Platform.isAndroid) {
+      final publicDownloads = Directory('/storage/emulated/0/Download');
+      if (await publicDownloads.exists()) {
+        targetDir = publicDownloads;
+      } else {
+        final docs = await getApplicationDocumentsDirectory();
+        targetDir = Directory(p.join(docs.path, 'padaria_511', 'relatorios_pdf'));
+      }
+    } else {
+      final downloads = await getDownloadsDirectory();
+      targetDir = downloads ??
+          Directory(p.join((await getApplicationDocumentsDirectory()).path, 'padaria_511', 'relatorios_pdf'));
+    }
+
+    if (!await targetDir.exists()) {
+      await targetDir.create(recursive: true);
+    }
+
+    String savedPath = fileName;
+    try {
+      final outFile = File(p.join(targetDir.path, fileName));
+      await outFile.writeAsBytes(bytes);
+      savedPath = outFile.path;
+    } catch (_) {
+      final docs = await getApplicationDocumentsDirectory();
+      final fallbackDir = Directory(p.join(docs.path, 'padaria_511', 'relatorios_pdf'));
+      if (!await fallbackDir.exists()) await fallbackDir.create(recursive: true);
+      final outFile = File(p.join(fallbackDir.path, fileName));
+      await outFile.writeAsBytes(bytes);
+      savedPath = outFile.path;
+    }
+
+    await Printing.layoutPdf(
+      name: fileName,
+      onLayout: (format) async => bytes,
+    );
+
+    return savedPath;
+  }
+
+  /// Busca produto no catálogo industrial pelo código de barras (EAN)
+  Future<IndustrialCatalogItem?> findCatalogByBarcode(String barcode) async {
+    final clean = barcode.trim();
+    if (clean.isEmpty) return null;
+    final rows = await (db.select(db.industrialCatalog)
+          ..where((t) => t.barcode.equals(clean) & t.isActive.equals(true)))
+        .get();
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  /// Cria ou edita um produto permanente no Catálogo Industrial
+  Future<IndustrialCatalogItem> saveCatalogItem({
+    String? existingId,
+    required String name,
+    required String brand,
+    String barcode = '',
+  }) async {
+    final now = DateTime.now();
+    final cleanName = name.trim();
+    final cleanBrand = brand.trim().toUpperCase();
+    final cleanBarcode = barcode.trim();
+
+    if (existingId == null) {
+      final all = await db.select(db.industrialCatalog).get();
+      for (final c in all) {
+        final sameEan = cleanBarcode.isNotEmpty && c.barcode.trim() == cleanBarcode;
+        final sameIdentity = c.brand.trim().toUpperCase() == cleanBrand &&
+            c.name.trim().toLowerCase() == cleanName.toLowerCase();
+        if (sameEan || sameIdentity) {
+          await (db.update(db.industrialCatalog)..where((t) => t.id.equals(c.id))).write(
+            IndustrialCatalogCompanion(
+              name: Value(cleanName),
+              brand: Value(cleanBrand),
+              barcode: Value(cleanBarcode.isNotEmpty ? cleanBarcode : c.barcode),
+              isActive: const Value(true),
+              updatedAt: Value(now),
+            ),
+          );
+          return (await (db.select(db.industrialCatalog)..where((t) => t.id.equals(c.id))).getSingle());
+        }
+      }
+
+      final id = _uuid.v4();
+      await db.into(db.industrialCatalog).insert(
+            IndustrialCatalogCompanion.insert(
+              id: id,
+              barcode: Value(cleanBarcode),
+              name: cleanName,
+              brand: Value(cleanBrand),
+              isActive: const Value(true),
+              updatedAt: Value(now),
+            ),
+          );
+      return (await (db.select(db.industrialCatalog)..where((t) => t.id.equals(id))).getSingle());
+    } else {
+      await db.transaction(() async {
+        await (db.update(db.industrialCatalog)..where((t) => t.id.equals(existingId))).write(
+          IndustrialCatalogCompanion(
+            barcode: Value(cleanBarcode),
+            name: Value(cleanName),
+            brand: Value(cleanBrand),
+            isActive: const Value(true),
+            updatedAt: Value(now),
+          ),
+        );
+        await (db.update(db.industrialBreads)..where((t) => t.catalogId.equals(existingId))).write(
+          IndustrialBreadsCompanion(
+            barcode: Value(cleanBarcode),
+            name: Value(cleanName),
+            brand: Value(cleanBrand),
+            updatedAt: Value(now),
+          ),
+        );
+      });
+      return (await (db.select(db.industrialCatalog)..where((t) => t.id.equals(existingId))).getSingle());
+    }
+  }
+
+  Future<void> linkBarcodeToCatalogItem(String catalogId, String barcode) async {
+    final clean = barcode.trim();
+    if (clean.isEmpty) return;
+    final now = DateTime.now();
+    await db.transaction(() async {
+      await (db.update(db.industrialCatalog)..where((t) => t.id.equals(catalogId))).write(
+        IndustrialCatalogCompanion(
+          barcode: Value(clean),
+          updatedAt: Value(now),
+        ),
+      );
+      await (db.update(db.industrialBreads)..where((t) => t.catalogId.equals(catalogId))).write(
+        IndustrialBreadsCompanion(
+          barcode: Value(clean),
+          updatedAt: Value(now),
+        ),
+      );
+    });
+  }
+
+  Future<void> deleteCatalogItem(String id) async {
+    await (db.update(db.industrialCatalog)..where((t) => t.id.equals(id))).write(
+      IndustrialCatalogCompanion(
+        isActive: const Value(false),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  Future<IndustrialBread?> findDuplicateActiveBatch({
+    String? catalogId,
+    required String name,
+    required String brand,
+    required String expiryDateIso,
+    String? excludeBatchId,
+  }) async {
+    final cleanBrand = brand.trim().toUpperCase();
+    final cleanName = name.trim().toLowerCase();
+    final rows = await (db.select(db.industrialBreads)
+          ..where((t) =>
+              t.expiryDate.equals(expiryDateIso) &
+              t.status.isNotIn(const [kIndustrialStatusRetirado, kIndustrialStatusVendido])))
+        .get();
+
+    for (final b in rows) {
+      if (excludeBatchId != null && b.id == excludeBatchId) continue;
+      final sameCatalog = catalogId != null && catalogId.isNotEmpty && b.catalogId == catalogId;
+      final sameNameBrand =
+          b.brand.trim().toUpperCase() == cleanBrand && b.name.trim().toLowerCase() == cleanName;
+      if (sameCatalog || sameNameBrand) {
+        return b;
+      }
+    }
+    return null;
+  }
+
+  Future<void> saveBatch({
+    String? existingBatchId,
+    IndustrialCatalogItem? catalogItem,
+    required String barcode,
+    required String name,
+    required String brand,
+    required int quantity,
+    required String expiryDateIso,
+    String status = kIndustrialStatusAtivo,
+    bool mergeIntoExistingSameDv = false,
+  }) async {
+    final now = DateTime.now();
+    final safeQty = quantity.clamp(0, 9999);
+
+    final cat = catalogItem ??
+        await saveCatalogItem(
+          name: name,
+          brand: brand,
+          barcode: barcode,
+        );
+
+    if (existingBatchId == null && mergeIntoExistingSameDv) {
+      final dup = await findDuplicateActiveBatch(
+        catalogId: cat.id,
+        name: cat.name,
+        brand: cat.brand,
+        expiryDateIso: expiryDateIso,
+      );
+      if (dup != null) {
+        await (db.update(db.industrialBreads)..where((t) => t.id.equals(dup.id))).write(
+          IndustrialBreadsCompanion(
+            quantity: Value((dup.quantity + safeQty).clamp(0, 9999)),
+            initialQty: Value(((dup.initialQty ?? dup.quantity) + safeQty).clamp(0, 9999)),
+            updatedAt: Value(now),
+          ),
+        );
+        await NotificationService.instance.rescheduleAll(db);
+        return;
+      }
+    }
+
+    if (existingBatchId == null) {
+      await db.into(db.industrialBreads).insert(
+            IndustrialBreadsCompanion.insert(
+              id: _uuid.v4(),
+              catalogId: Value(cat.id),
+              barcode: cat.barcode,
+              name: cat.name,
+              brand: Value(cat.brand),
+              quantity: safeQty,
+              initialQty: Value(safeQty),
+              expiryDate: expiryDateIso,
+              status: Value(status),
+              reducedAt: Value(status == kIndustrialStatusReduzido ? _todayIso() : null),
+              updatedAt: Value(now),
+            ),
+          );
+    } else {
+      final current =
+          await (db.select(db.industrialBreads)..where((t) => t.id.equals(existingBatchId))).getSingleOrNull();
+      final enteringReduced = status == kIndustrialStatusReduzido && current?.reducedAt == null;
+
+      await (db.update(db.industrialBreads)..where((t) => t.id.equals(existingBatchId))).write(
+        IndustrialBreadsCompanion(
+          catalogId: Value(cat.id),
+          barcode: Value(cat.barcode),
+          name: Value(cat.name),
+          brand: Value(cat.brand),
+          quantity: Value(safeQty),
+          initialQty: enteringReduced ? Value(safeQty) : const Value.absent(),
+          expiryDate: Value(expiryDateIso),
+          status: Value(status),
+          reducedAt: enteringReduced ? Value(_todayIso()) : const Value.absent(),
+          updatedAt: Value(now),
+        ),
+      );
+    }
+
+    await NotificationService.instance.rescheduleAll(db);
+  }
+
+  Future<void> saveBread({
+    String? existingId,
+    required String barcode,
+    required String name,
+    required String brand,
+    required int quantity,
+    required String expiryDateIso,
+    String status = kIndustrialStatusAtivo,
+  }) {
+    return saveBatch(
+      existingBatchId: existingId,
+      barcode: barcode,
+      name: name,
+      brand: brand,
+      quantity: quantity,
+      expiryDateIso: expiryDateIso,
+      status: status,
+      mergeIntoExistingSameDv: existingId == null,
+    );
+  }
+
+  Future<void> adjustQuantity(IndustrialBread item, int delta) async {
+    final nextQty = (item.quantity + delta).clamp(0, 9999);
+    await (db.update(db.industrialBreads)..where((t) => t.id.equals(item.id))).write(
+      IndustrialBreadsCompanion(
+        quantity: Value(nextQty),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+    await NotificationService.instance.rescheduleAll(db);
+  }
+
+  Future<void> updateStatus(IndustrialBread item, String newStatus) async {
+    final enteringReduced = newStatus == kIndustrialStatusReduzido && item.reducedAt == null;
+    await (db.update(db.industrialBreads)..where((t) => t.id.equals(item.id))).write(
+      IndustrialBreadsCompanion(
+        status: Value(newStatus),
+        initialQty: enteringReduced ? Value(item.quantity) : const Value.absent(),
+        reducedAt: enteringReduced ? Value(_todayIso()) : const Value.absent(),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+    await NotificationService.instance.rescheduleAll(db);
+  }
+
+  Future<void> deleteBread(String id) async {
+    await (db.delete(db.industrialBreads)..where((t) => t.id.equals(id))).go();
+    await NotificationService.instance.rescheduleAll(db);
+  }
+}
+===== FILE: lib\domain\services\inventory_service.dart =====
+import 'package:drift/drift.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
+import '../../data/database/app_database.dart';
+import '../../data/database/database_provider.dart';
+import '../../data/files/item_file_manager.dart';
+
+const _uuid = Uuid();
+
+typedef ProductList = List<Product>;
+typedef OpenPackageList = List<OpenPackage>;
+typedef CdReceiptList = List<CdReceipt>;
+typedef ConsumableList = List<Consumable>;
+
+const List<String> kProductCategories = [
+  'Pães Franceses',
+  'Pão de Queijo',
+  'Baguetes',
+  'Croissants',
+  'Recheados',
+  'Pães Italianos',
+  'Donuts & Confeitaria',
+  'Bolos',
+];
+
+const List<String> kConsumableCategories = [
+  'Embalagens',
+  'Preparo',
+  'Higienização',
+  'Sanitização',
+];
+
+const Map<String, String> kPackagingLabels = {
+  'pao_frances': 'Pão Francês (Microperfurado)',
+  'salgados': 'Salgados / Pão de Queijo (Kraft)',
+  'celofane': 'Folha de Celofane',
+  'donuts': 'Donuts / Mini Broa (Clamshell)',
+  'bolo': 'Bolo (Bandeja + Tampa)',
+};
+
+/// Ordena lotes fechados ativos por PVPS / FEFO (DV mais próxima primeiro; sem DV vai por último)
+List<CdReceipt> sortActiveReceiptsFefo(List<CdReceipt> receipts) {
+  final active = receipts.where((r) => r.remainingSealedQty > 0).toList();
+  active.sort((a, b) {
+    final aHasDv = a.expiryDate != null && a.expiryDate!.trim().isNotEmpty;
+    final bHasDv = b.expiryDate != null && b.expiryDate!.trim().isNotEmpty;
+    if (aHasDv != bHasDv) return aHasDv ? -1 : 1;
+    if (aHasDv && bHasDv) {
+      final dvCmp = a.expiryDate!.compareTo(b.expiryDate!);
+      if (dvCmp != 0) return dvCmp;
+    }
+    return a.receivedDate.compareTo(b.receivedDate);
+  });
+  return active;
+}
+
+final inventoryServiceProvider = Provider<InventoryService>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final fileManager = ref.watch(itemFileManagerProvider);
+  return InventoryService(db, fileManager, ref);
+});
+
+/// Lista reativa de produtos com "Pães Franceses" fixado no topo
+final productsStreamProvider = StreamProvider<ProductList>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  return db.select(db.products).watch().map((list) {
+    final sorted = [...list];
+    sorted.sort((a, b) {
+      final aCatIdx = kProductCategories.indexOf(a.category);
+      final bCatIdx = kProductCategories.indexOf(b.category);
+      final aOrder = aCatIdx == -1 ? 99 : aCatIdx;
+      final bOrder = bCatIdx == -1 ? 99 : bCatIdx;
+      if (aOrder != bOrder) return aOrder.compareTo(bOrder);
+      final nameCmp = a.name.compareTo(b.name);
+      if (nameCmp != 0) return nameCmp;
+      return a.brand.compareTo(b.brand);
+    });
+    return sorted;
+  });
+});
+
+/// Lista reativa de pacotes abertos ativos (ordenados pelo vencimento mais próximo)
+final activeOpenPackagesStreamProvider = StreamProvider<OpenPackageList>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final query = db.select(db.openPackages)
+    ..where((t) => t.isFinished.equals(false))
+    ..orderBy([(t) => OrderingTerm.asc(t.expiresAt)]);
+  return query.watch();
+});
+
+/// Lista completa de pacotes abertos (ativos e finalizados — usada em rastreio de Perda)
+final allOpenPackagesStreamProvider = StreamProvider<OpenPackageList>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final query = db.select(db.openPackages)..orderBy([(t) => OrderingTerm.desc(t.openedAt)]);
+  return query.watch();
+});
+
+/// Lista reativa de lotes fechados recebidos/armazenados nos freezers (ordenados por DV / PVPS)
+final cdReceiptsStreamProvider = StreamProvider<CdReceiptList>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  return db.select(db.cdReceipts).watch().map((list) {
+    final sorted = [...list];
+    sorted.sort((a, b) {
+      final aActive = a.remainingSealedQty > 0;
+      final bActive = b.remainingSealedQty > 0;
+      if (aActive != bActive) return aActive ? -1 : 1;
+      final aHasDv = a.expiryDate != null && a.expiryDate!.trim().isNotEmpty;
+      final bHasDv = b.expiryDate != null && b.expiryDate!.trim().isNotEmpty;
+      if (aHasDv != bHasDv) return aHasDv ? -1 : 1;
+      if (aHasDv && bHasDv) {
+        final dvCmp = a.expiryDate!.compareTo(b.expiryDate!);
+        if (dvCmp != 0) return dvCmp;
+      }
+      return b.receivedDate.compareTo(a.receivedDate);
+    });
+    return sorted;
+  });
+});
+
+/// Lista reativa de consumíveis (Embalagens, Preparo, Higienização, Sanitização)
+final consumablesStreamProvider = StreamProvider<ConsumableList>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final query = db.select(db.consumables)
+    ..orderBy([
+      (t) => OrderingTerm.asc(t.priorityTier),
+      (t) => OrderingTerm.asc(t.category),
+      (t) => OrderingTerm.asc(t.name),
+    ]);
+  return query.watch();
+});
+
+class InventoryService {
+  final AppDatabase db;
+  final ItemFileManager fileManager;
+  final Ref ref;
+
+  InventoryService(this.db, this.fileManager, this.ref);
+
+  DateTime? _parseIsoDateOrNull(String? iso) {
+    if (iso == null || iso.trim().isEmpty) return null;
+    try {
+      final parts = iso.trim().split('-');
+      if (parts.length != 3) return null;
+      return DateTime(int.parse(parts[0]), int.parse(parts[1]), int.parse(parts[2]), 23, 59, 59);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Calcula validade Pós-Aberto padrão DIA inclusiva: openedAt + (days - 1) dias
+  /// (ex: 15 dias -> +14 dias: 10/12 -> 24/12) e limita pela DV do pacote fechado se for anterior.
+  DateTime computePostOpenExpiry({
+    required DateTime openedAt,
+    required int postOpenValidityDays,
+    String? sealedExpiryDateIso,
+  }) {
+    final inclusiveDelta = (postOpenValidityDays - 1).clamp(1, 365);
+    final standardExpiry = openedAt.add(Duration(days: inclusiveDelta));
+    final sealedLimit = _parseIsoDateOrNull(sealedExpiryDateIso);
+    if (sealedLimit != null && sealedLimit.isBefore(standardExpiry)) {
+      return sealedLimit;
+    }
+    return standardExpiry;
+  }
+
+  /// Ajusta quantidade de pacotes fechados em qualquer um dos 3 freezers
+  Future<void> adjustFreezerQty(
+    Product product, {
+    int deltaPadaria = 0,
+    int deltaBranco = 0,
+    int deltaVidro = 0,
+  }) async {
+    final newPadaria = (product.qtyPadariaFechados + deltaPadaria).clamp(0, 9999);
+    final newBranco = (product.qtyReservaBranco + deltaBranco).clamp(0, 9999);
+    final newVidro = (product.qtyReservaVidro + deltaVidro).clamp(0, 9999);
+
+    await (db.update(db.products)..where((t) => t.id.equals(product.id))).write(
+      ProductsCompanion(
+        qtyPadariaFechados: Value(newPadaria),
+        qtyReservaBranco: Value(newBranco),
+        qtyReservaVidro: Value(newVidro),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  /// Transfere pacotes fechados da Área de Reserva (Branco ou Vidro) para o Freezer da Padaria
+  Future<void> transferToPadaria(
+    Product product, {
+    required String fromFreezer, // 'branco' ou 'vidro'
+    required int qty,
+  }) async {
+    if (qty <= 0) return;
+    if (fromFreezer == 'branco') {
+      final actualQty = qty.clamp(0, product.qtyReservaBranco);
+      if (actualQty == 0) return;
+      await adjustFreezerQty(product, deltaPadaria: actualQty, deltaBranco: -actualQty);
+    } else if (fromFreezer == 'vidro') {
+      final actualQty = qty.clamp(0, product.qtyReservaVidro);
+      if (actualQty == 0) return;
+      await adjustFreezerQty(product, deltaPadaria: actualQty, deltaVidro: -actualQty);
+    }
+  }
+
+  /// Abre 1 pacote fechado no Freezer da Padaria -> registra Pós Aberto com regra inclusiva DIA +(days-1)
+  /// e teto automático na DV do lote fechado (PVPS / FEFO).
+  Future<bool> openPackage(
+    Product product, {
+    String? cdReceiptId,
+    String? cdReceivedDateIso,
+    String? sealedExpiryDateIso,
+  }) async {
+    if (product.qtyPadariaFechados <= 0) return false;
+    final now = DateTime.now();
+
+    CdReceipt? linkedReceipt;
+    if (cdReceiptId != null && cdReceiptId.isNotEmpty) {
+      linkedReceipt =
+          await (db.select(db.cdReceipts)..where((t) => t.id.equals(cdReceiptId))).getSingleOrNull();
+    } else {
+      final prodReceipts = await (db.select(db.cdReceipts)
+            ..where((t) => t.productId.equals(product.id) & t.remainingSealedQty.isBiggerThanValue(0)))
+          .get();
+      final fefo = sortActiveReceiptsFefo(prodReceipts);
+      if (fefo.isNotEmpty) linkedReceipt = fefo.first;
+    }
+
+    final effectiveReceiptId = cdReceiptId ?? linkedReceipt?.id;
+    final effectiveCdDate = cdReceivedDateIso ?? linkedReceipt?.receivedDate;
+    final effectiveSealedDv = sealedExpiryDateIso ?? linkedReceipt?.expiryDate;
+
+    final expires = computePostOpenExpiry(
+      openedAt: now,
+      postOpenValidityDays: product.postOpenValidityDays,
+      sealedExpiryDateIso: effectiveSealedDv,
+    );
+
+    await db.transaction(() async {
+      await (db.update(db.products)..where((t) => t.id.equals(product.id))).write(
+        ProductsCompanion(
+          qtyPadariaFechados: Value(product.qtyPadariaFechados - 1),
+          updatedAt: Value(now),
+        ),
+      );
+      await db.into(db.openPackages).insert(
+            OpenPackagesCompanion.insert(
+              id: _uuid.v4(),
+              productId: product.id,
+              openedAt: now,
+              expiresAt: expires,
+              cdReceiptId: Value(effectiveReceiptId),
+              cdReceivedDate: Value(effectiveCdDate),
+              updatedAt: Value(now),
+            ),
+          );
+      if (linkedReceipt != null && linkedReceipt.remainingSealedQty > 0) {
+        final target = linkedReceipt;
+        await (db.update(db.cdReceipts)..where((t) => t.id.equals(target.id))).write(
+          CdReceiptsCompanion(
+            remainingSealedQty: Value((target.remainingSealedQty - 1).clamp(0, 9999)),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+    });
+    return true;
+  }
+
+  /// Fallback inteligente: quando Freezer Padaria = 0 mas Reserva (Branco ou Vidro) tem estoque,
+  /// transfere 1 pacote da Reserva e abre imediatamente (em 1 único toque).
+  Future<bool> transferFromReservaAndOpen(
+    Product product, {
+    required String fromFreezer, // 'branco' ou 'vidro'
+    CdReceipt? receipt,
+  }) async {
+    final available = fromFreezer == 'branco' ? product.qtyReservaBranco : product.qtyReservaVidro;
+    if (available <= 0) return false;
+
+    final now = DateTime.now();
+    CdReceipt? linkedReceipt = receipt;
+    if (linkedReceipt == null) {
+      final prodReceipts = await (db.select(db.cdReceipts)
+            ..where((t) => t.productId.equals(product.id) & t.remainingSealedQty.isBiggerThanValue(0)))
+          .get();
+      final fefo = sortActiveReceiptsFefo(prodReceipts);
+      final fromSameFreezer = fefo.where((r) => r.destinationFreezer == fromFreezer).toList();
+      linkedReceipt = fromSameFreezer.isNotEmpty ? fromSameFreezer.first : (fefo.isNotEmpty ? fefo.first : null);
+    }
+
+    final expires = computePostOpenExpiry(
+      openedAt: now,
+      postOpenValidityDays: product.postOpenValidityDays,
+      sealedExpiryDateIso: linkedReceipt?.expiryDate,
+    );
+
+    await db.transaction(() async {
+      await (db.update(db.products)..where((t) => t.id.equals(product.id))).write(
+        ProductsCompanion(
+          qtyReservaBranco: Value(fromFreezer == 'branco' ? product.qtyReservaBranco - 1 : product.qtyReservaBranco),
+          qtyReservaVidro: Value(fromFreezer == 'vidro' ? product.qtyReservaVidro - 1 : product.qtyReservaVidro),
+          updatedAt: Value(now),
+        ),
+      );
+      await db.into(db.openPackages).insert(
+            OpenPackagesCompanion.insert(
+              id: _uuid.v4(),
+              productId: product.id,
+              openedAt: now,
+              expiresAt: expires,
+              cdReceiptId: Value(linkedReceipt?.id),
+              cdReceivedDate: Value(linkedReceipt?.receivedDate),
+              updatedAt: Value(now),
+            ),
+          );
+      if (linkedReceipt != null && linkedReceipt.remainingSealedQty > 0) {
+        final target = linkedReceipt;
+        await (db.update(db.cdReceipts)..where((t) => t.id.equals(target.id))).write(
+          CdReceiptsCompanion(
+            remainingSealedQty: Value((target.remainingSealedQty - 1).clamp(0, 9999)),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+    });
+    return true;
+  }
+
+  /// Finaliza (zera) um pacote aberto no Freezer da Padaria
+  Future<void> finishOpenPackage(String openPackageId) async {
+    final now = DateTime.now();
+    await (db.update(db.openPackages)..where((t) => t.id.equals(openPackageId))).write(
+      OpenPackagesCompanion(
+        isFinished: const Value(true),
+        finishedAt: Value(now),
+        updatedAt: Value(now),
+      ),
+    );
+  }
+
+  /// Registra recebimento do CD com data de validade (DV) do fabricante e soma no freezer de destino
+  Future<void> receiveFromCd({
+    required Product product,
+    required String receivedDateIso,
+    required String destinationFreezer, // 'padaria', 'branco', 'vidro'
+    required int sealedPacksQty,
+    String? expiryDateIso,
+    String? batchNote,
+  }) async {
+    if (sealedPacksQty <= 0) return;
+    final now = DateTime.now();
+    final cleanExpiry = (expiryDateIso == null || expiryDateIso.trim().isEmpty) ? null : expiryDateIso.trim();
+    final cleanNote = (batchNote == null || batchNote.trim().isEmpty) ? null : batchNote.trim();
+
+    await db.transaction(() async {
+      await db.into(db.cdReceipts).insert(
+            CdReceiptsCompanion.insert(
+              id: _uuid.v4(),
+              productId: product.id,
+              receivedDate: receivedDateIso,
+              expiryDate: Value(cleanExpiry),
+              destinationFreezer: Value(destinationFreezer),
+              sealedPacksQty: sealedPacksQty,
+              remainingSealedQty: sealedPacksQty,
+              batchNote: Value(cleanNote),
+              updatedAt: Value(now),
+            ),
+          );
+
+      await (db.update(db.products)..where((t) => t.id.equals(product.id))).write(
+        ProductsCompanion(
+          qtyPadariaFechados: Value(
+            destinationFreezer == 'padaria' ? product.qtyPadariaFechados + sealedPacksQty : product.qtyPadariaFechados,
+          ),
+          qtyReservaBranco: Value(
+            destinationFreezer == 'branco' ? product.qtyReservaBranco + sealedPacksQty : product.qtyReservaBranco,
+          ),
+          qtyReservaVidro: Value(
+            destinationFreezer == 'vidro' ? product.qtyReservaVidro + sealedPacksQty : product.qtyReservaVidro,
+          ),
+          isOutOfStock: const Value(false),
+          updatedAt: Value(now),
+        ),
+      );
+    });
+  }
+
+  /// Cadastra ou edita DV de um lote fechado já existente na Reserva (ideal para auditoria de sábado)
+  /// sem alterar o contador atual dos freezers (a menos que [addToFreezerCount] seja true).
+  Future<void> saveSealedLot({
+    String? existingId,
+    required Product product,
+    required String destinationFreezer, // 'padaria', 'branco', 'vidro'
+    required int remainingSealedQty,
+    String? receivedDateIso,
+    String? expiryDateIso,
+    String? batchNote,
+    bool addToFreezerCount = false,
+  }) async {
+    final now = DateTime.now();
+    final safeQty = remainingSealedQty.clamp(0, 9999);
+    final cleanExpiry = (expiryDateIso == null || expiryDateIso.trim().isEmpty) ? null : expiryDateIso.trim();
+    final cleanNote = (batchNote == null || batchNote.trim().isEmpty) ? null : batchNote.trim();
+    final effectiveReceived =
+        (receivedDateIso == null || receivedDateIso.trim().isEmpty) ? DateFormat('yyyy-MM-dd').format(now) : receivedDateIso.trim();
+
+    if (existingId == null) {
+      if (addToFreezerCount && safeQty > 0) {
+        await receiveFromCd(
+          product: product,
+          receivedDateIso: effectiveReceived,
+          destinationFreezer: destinationFreezer,
+          sealedPacksQty: safeQty,
+          expiryDateIso: cleanExpiry,
+          batchNote: cleanNote,
+        );
+        return;
+      }
+
+      await db.into(db.cdReceipts).insert(
+            CdReceiptsCompanion.insert(
+              id: _uuid.v4(),
+              productId: product.id,
+              receivedDate: effectiveReceived,
+              expiryDate: Value(cleanExpiry),
+              destinationFreezer: Value(destinationFreezer),
+              sealedPacksQty: safeQty,
+              remainingSealedQty: safeQty,
+              batchNote: Value(cleanNote),
+              updatedAt: Value(now),
+            ),
+          );
+    } else {
+      await (db.update(db.cdReceipts)..where((t) => t.id.equals(existingId))).write(
+        CdReceiptsCompanion(
+          destinationFreezer: Value(destinationFreezer),
+          remainingSealedQty: Value(safeQty),
+          expiryDate: Value(cleanExpiry),
+          receivedDate: Value(effectiveReceived),
+          batchNote: Value(cleanNote),
+          updatedAt: Value(now),
+        ),
+      );
+    }
+  }
+
+  /// Remove um lote fechado de DV da lista de rastreio (não altera o contador dos freezers)
+  Future<void> deleteCdReceipt(String receiptId) async {
+    await (db.delete(db.cdReceipts)..where((t) => t.id.equals(receiptId))).go();
+  }
+
+  /// Cria ou edita produto (Fonte Única da Verdade) e sincroniza itens_produtos.txt
+  Future<void> saveProduct({
+    String? existingId,
+    required String scaleCode,
+    required String name,
+    required String brand,
+    required String category,
+    required String subCategory,
+    String? postOpenCode,
+    required int postOpenValidityDays,
+    required int shelfLifeHours,
+    required int unitsPerPack,
+    required String packagingType,
+    required double packagingFraction,
+    String? barcode,
+    int? bagWeightGrams,
+    required bool isActive,
+  }) async {
+    final now = DateTime.now();
+    final cleanPostOpen = (postOpenCode == null || postOpenCode.trim().isEmpty) ? null : postOpenCode.trim();
+    final cleanBarcode = (barcode == null || barcode.trim().isEmpty) ? null : barcode.trim();
+
+    if (existingId == null) {
+      await db.into(db.products).insert(
+            ProductsCompanion.insert(
+              id: _uuid.v4(),
+              scaleCode: scaleCode.trim(),
+              name: name.trim(),
+              brand: brand.trim().toUpperCase(),
+              category: category,
+              subCategory: Value(subCategory.trim()),
+              postOpenCode: Value(cleanPostOpen),
+              postOpenValidityDays: Value(postOpenValidityDays),
+              shelfLifeHours: Value(shelfLifeHours),
+              unitsPerPack: Value(unitsPerPack),
+              packagingType: packagingType,
+              packagingFraction: Value(packagingFraction),
+              barcode: Value(cleanBarcode),
+              bagWeightGrams: Value(bagWeightGrams),
+              isActive: Value(isActive),
+              updatedAt: Value(now),
+            ),
+          );
+    } else {
+      await (db.update(db.products)..where((t) => t.id.equals(existingId))).write(
+        ProductsCompanion(
+          scaleCode: Value(scaleCode.trim()),
+          name: Value(name.trim()),
+          brand: Value(brand.trim().toUpperCase()),
+          category: Value(category),
+          subCategory: Value(subCategory.trim()),
+          postOpenCode: Value(cleanPostOpen),
+          postOpenValidityDays: Value(postOpenValidityDays),
+          shelfLifeHours: Value(shelfLifeHours),
+          unitsPerPack: Value(unitsPerPack),
+          packagingType: Value(packagingType),
+          packagingFraction: Value(packagingFraction),
+          barcode: Value(cleanBarcode),
+          bagWeightGrams: Value(bagWeightGrams),
+          isActive: Value(isActive),
+          updatedAt: Value(now),
+        ),
+      );
+    }
+
+    await fileManager.exportDatabaseToFile();
+    ref.invalidate(catalogSummaryProvider);
+  }
+
+  /// Ajusta estoque fechado de um consumível (suporta 0.5 para Celofane)
+  Future<void> adjustConsumableQty(Consumable item, double delta) async {
+    final nextQty = (item.sealedQty + delta).clamp(0.0, 99999.0);
+    await (db.update(db.consumables)..where((t) => t.id.equals(item.id))).write(
+      ConsumablesCompanion(
+        sealedQty: Value(nextQty),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+    await fileManager.exportDatabaseToFile();
+  }
+
+  /// Registra abertura de consumível para cálculo de velocidade de consumo (Burn-Rate)
+  Future<void> logConsumableOpen(
+    Consumable item, {
+    required String contentAmount,
+    String? notes,
+    bool decrementSealed = true,
+    DateTime? openedAt,
+  }) async {
+    final now = DateTime.now();
+    await db.transaction(() async {
+      await db.into(db.consumableOpenLogs).insert(
+            ConsumableOpenLogsCompanion.insert(
+              id: _uuid.v4(),
+              consumableId: item.id,
+              openedAt: openedAt ?? now,
+              contentAmount: contentAmount.trim().isEmpty ? '1 ${item.unitLabel}' : contentAmount.trim(),
+              notes: Value((notes == null || notes.trim().isEmpty) ? null : notes.trim()),
+              updatedAt: Value(now),
+            ),
+          );
+      if (decrementSealed && item.sealedQty >= 1.0) {
+        await (db.update(db.consumables)..where((t) => t.id.equals(item.id))).write(
+          ConsumablesCompanion(
+            sealedQty: Value((item.sealedQty - 1.0).clamp(0.0, 99999.0)),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+    });
+    await fileManager.exportDatabaseToFile();
+  }
+
+  /// Cria novo consumível (com barcode opcional) e sincroniza itens_produtos.txt
+  Future<Consumable> createConsumable({
+    required String name,
+    required String category,
+    required int priorityTier,
+    required double sealedQty,
+    required String unitLabel,
+    String? postOpenCode,
+    int? postOpenValidityDays,
+    String? barcode,
+  }) async {
+    final id = _uuid.v4();
+    final now = DateTime.now();
+    final cleanBarcode = (barcode == null || barcode.trim().isEmpty) ? null : barcode.trim();
+    final cleanPostOpen = (postOpenCode == null || postOpenCode.trim().isEmpty) ? null : postOpenCode.trim();
+
+    await db.into(db.consumables).insert(
+          ConsumablesCompanion.insert(
+            id: id,
+            name: name.trim(),
+            category: category,
+            priorityTier: Value(priorityTier),
+            sealedQty: Value(sealedQty),
+            unitLabel: Value(unitLabel.trim().isEmpty ? 'unid' : unitLabel.trim()),
+            postOpenCode: Value(cleanPostOpen),
+            postOpenValidityDays: Value(postOpenValidityDays),
+            barcode: Value(cleanBarcode),
+            updatedAt: Value(now),
+          ),
+        );
+    await fileManager.exportDatabaseToFile();
+    ref.invalidate(catalogSummaryProvider);
+    return (await (db.select(db.consumables)..where((t) => t.id.equals(id))).getSingle());
+  }
+
+  /// Atualiza dados de um consumível existente (incluindo código de barras)
+  Future<void> updateConsumable({
+    required String id,
+    required String name,
+    required String category,
+    required int priorityTier,
+    required double sealedQty,
+    required String unitLabel,
+    String? postOpenCode,
+    int? postOpenValidityDays,
+    String? barcode,
+  }) async {
+    final cleanBarcode = (barcode == null || barcode.trim().isEmpty) ? null : barcode.trim();
+    final cleanPostOpen = (postOpenCode == null || postOpenCode.trim().isEmpty) ? null : postOpenCode.trim();
+
+    await (db.update(db.consumables)..where((t) => t.id.equals(id))).write(
+      ConsumablesCompanion(
+        name: Value(name.trim()),
+        category: Value(category),
+        priorityTier: Value(priorityTier),
+        sealedQty: Value(sealedQty.clamp(0.0, 99999.0)),
+        unitLabel: Value(unitLabel.trim().isEmpty ? 'unid' : unitLabel.trim()),
+        postOpenCode: Value(cleanPostOpen),
+        postOpenValidityDays: Value(postOpenValidityDays),
+        barcode: Value(cleanBarcode),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+    await fileManager.exportDatabaseToFile();
+    ref.invalidate(catalogSummaryProvider);
+  }
+
+  /// Vincula permanentemente um EAN-13 a um consumível existente
+  Future<void> linkBarcodeToConsumable(String consumableId, String barcode) async {
+    final clean = barcode.trim();
+    if (clean.isEmpty) return;
+    await (db.update(db.consumables)..where((t) => t.id.equals(consumableId))).write(
+      ConsumablesCompanion(
+        barcode: Value(clean),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+    await fileManager.exportDatabaseToFile();
+  }
+}
+===== FILE: lib\domain\services\alerts_service.dart =====
+import 'package:drift/drift.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
+import '../../data/database/app_database.dart';
+import '../../data/database/database_provider.dart';
+import 'cleaning_service.dart';
+import 'industrial_bread_service.dart';
+import 'inventory_service.dart';
+import 'production_service.dart';
+
+const _uuid = Uuid();
+
+const String kAlertStatusAviso = 'aviso';
+const String kAlertStatusPedido = 'pedido';
+const String kAlertStatusRecebido = 'recebido'; // Auto-resolve para 'resolvido'
+const String kAlertStatusResolvido = 'resolvido';
+
+const int kConsumableFirstAlertDays = 14;
+const int kProductFirstAlertDays = 10;
+
+const Map<String, String> kAlertStatusLabels = {
+  kAlertStatusAviso: 'Aviso',
+  kAlertStatusPedido: 'Pedido',
+  kAlertStatusRecebido: 'Recebido (Auto-resolve)',
+  kAlertStatusResolvido: 'Resolvido',
+};
+
+bool isStockAlertType(String itemType) => itemType == 'product' || itemType == 'consumable';
+bool isValidityAlertType(String itemType) => !isStockAlertType(itemType);
+
+/// 4 Estágios de Alerta e Aviso (do mais grave para o inicial)
+/// Stage 4: Crítico | Stage 3: Urgente | Stage 2: Atenção | Stage 1: Aviso
+enum AlertSeverity { critico, urgente, atencao, aviso }
+
+/// Domínio do alerta (pipelines distintos: Estoque/Pedidos vs Validades/Vencimento vs Rotina)
+enum AlertDomain { inventory, expiration, routine }
+
+extension AlertSeverityMeta on AlertSeverity {
+  int get stageNumber => switch (this) {
+        AlertSeverity.aviso => 1,
+        AlertSeverity.atencao => 2,
+        AlertSeverity.urgente => 3,
+        AlertSeverity.critico => 4,
+      };
+
+  String get stageLabel => switch (this) {
+        AlertSeverity.aviso => 'NÍVEL 1 • AVISO',
+        AlertSeverity.atencao => 'NÍVEL 2 • ATENÇÃO',
+        AlertSeverity.urgente => 'NÍVEL 3 • URGENTE',
+        AlertSeverity.critico => 'NÍVEL 4 • CRÍTICO',
+      };
+}
+
+/// Calcula o estágio (1..4) para Consumíveis a partir de 14 dias:
+/// 14–10d: Aviso | 9–5d: Atenção | 4–2d: Urgente | <=1d: Crítico
+AlertSeverity classifyConsumableStage(double daysRemaining) {
+  if (daysRemaining <= 1.0) return AlertSeverity.critico;
+  if (daysRemaining <= 4.0) return AlertSeverity.urgente;
+  if (daysRemaining <= 9.0) return AlertSeverity.atencao;
+  return AlertSeverity.aviso;
+}
+
+/// Calcula o estágio (1..4) para Produtos da Padaria a partir de 10 dias:
+/// 10–7d: Aviso | 6–4d: Atenção | 3–2d: Urgente | <=1d: Crítico
+AlertSeverity classifyProductStage(double daysRemaining) {
+  if (daysRemaining <= 1.0) return AlertSeverity.critico;
+  if (daysRemaining <= 3.0) return AlertSeverity.urgente;
+  if (daysRemaining <= 6.0) return AlertSeverity.atencao;
+  return AlertSeverity.aviso;
+}
+
+/// Alerta calculado em tempo real a partir do SQLite (com categoria e estado do pipeline)
+class DetectedAlert {
+  final String itemId;
+  final String itemType; // product, consumable, post_open, industrial, oil_wash
+  final String title;
+  final String detail;
+  final AlertSeverity severity;
+  final int priorityTier; // 1 ou 2
+  final double? daysRemainingEst;
+  final bool canSendToOrderPipeline;
+  final String category; // Categoria do produto/consumível ou módulo de validade
+  final String? pipelineStatus; // null, 'aviso', 'pedido'
+  final String? pipelineAlertId;
+
+  const DetectedAlert({
+    required this.itemId,
+    required this.itemType,
+    required this.title,
+    required this.detail,
+    required this.severity,
+    required this.priorityTier,
+    this.daysRemainingEst,
+    this.canSendToOrderPipeline = true,
+    this.category = '',
+    this.pipelineStatus,
+    this.pipelineAlertId,
+  });
+
+  bool get isInventoryAlert => itemType == 'product' || itemType == 'consumable';
+  bool get isExpirationAlert => itemType == 'industrial' || itemType == 'post_open';
+  bool get isRoutineAlert => itemType == 'oil_wash';
+
+  AlertDomain get domain {
+    if (isInventoryAlert) return AlertDomain.inventory;
+    if (isExpirationAlert) return AlertDomain.expiration;
+    return AlertDomain.routine;
+  }
+
+  bool get isHandledInPipeline =>
+      pipelineStatus == kAlertStatusPedido || pipelineStatus == kAlertStatusAviso;
+}
+
+final alertsServiceProvider = Provider<AlertsService>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  return AlertsService(db);
+});
+
+/// Histórico de abertura de consumíveis (para cálculo de Burn-Rate)
+final consumableOpenLogsStreamProvider = StreamProvider<List<ConsumableOpenLog>>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final query = db.select(db.consumableOpenLogs)
+    ..orderBy([(t) => OrderingTerm.asc(t.openedAt)]);
+  return query.watch();
+});
+
+/// Pipeline persistido de pedidos/alertas (Aviso, Pedido, Resolvido)
+final stockAlertsStreamProvider = StreamProvider<List<StockAlert>>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final query = db.select(db.stockAlerts)
+    ..orderBy([(t) => OrderingTerm.desc(t.updatedAt)]);
+  return query.watch();
+});
+
+/// Motor reativo unificado de Alertas:
+/// - Respeita resoluções manuais (`Forçar Resolução` e `Recebido`) até que o estoque mude ou o item seja reaberto
+/// - Reflete estado ativo do pipeline (`Aviso` / `Pedido`) alterando nível/cor no painel de Estoque
+/// - Carrega `category` de cada produto e consumível para filtragem direta por categoria
+/// - Exclui Pães Industriais marcados como `vendido` ou `retirado`
+final liveAlertsProvider = Provider<AsyncValue<List<DetectedAlert>>>((ref) {
+  final productsAsync = ref.watch(productsStreamProvider);
+  final consumablesAsync = ref.watch(consumablesStreamProvider);
+  final openPkgsAsync = ref.watch(activeOpenPackagesStreamProvider);
+  final industrialAsync = ref.watch(industrialBreadsStreamProvider);
+  final fornadasAsync = ref.watch(allFornadaStreamProvider);
+  final openLogsAsync = ref.watch(consumableOpenLogsStreamProvider);
+  final tasksAsync = ref.watch(cleaningTasksStreamProvider);
+  final cleaningLogsAsync = ref.watch(allCleaningLogsStreamProvider);
+  final savedAlertsAsync = ref.watch(stockAlertsStreamProvider);
+
+  if (productsAsync.isLoading ||
+      consumablesAsync.isLoading ||
+      openPkgsAsync.isLoading ||
+      industrialAsync.isLoading) {
+    return const AsyncValue.loading();
+  }
+
+  final products = productsAsync.valueOrNull ?? [];
+  final consumables = consumablesAsync.valueOrNull ?? [];
+  final openPkgs = openPkgsAsync.valueOrNull ?? [];
+  final industrial = industrialAsync.valueOrNull ?? [];
+  final fornadas = fornadasAsync.valueOrNull ?? [];
+  final openLogs = openLogsAsync.valueOrNull ?? [];
+  final cleaningTasks = tasksAsync.valueOrNull ?? [];
+  final cleaningLogs = cleaningLogsAsync.valueOrNull ?? [];
+  final savedAlerts = savedAlertsAsync.valueOrNull ?? [];
+
+  // Mapa do registro mais recente no pipeline por (itemType|itemId)
+  final latestByKey = <String, StockAlert>{};
+  for (final sa in savedAlerts) {
+    final key = '${sa.itemType}|${sa.itemId}';
+    latestByKey.putIfAbsent(key, () => sa);
+  }
+
+  bool isSuppressedByResolution(StockAlert? latest, DateTime itemUpdatedAt) {
+    if (latest == null || latest.status != kAlertStatusResolvido) return false;
+    final resolvedRef = latest.resolvedAt ?? latest.updatedAt;
+    // Permanece resolvido enquanto o estoque/item não for alterado após a resolução
+    return !itemUpdatedAt.isAfter(resolvedRef.add(const Duration(seconds: 2)));
+  }
+
+  AlertSeverity effectiveSeverityForPipeline(AlertSeverity raw, StockAlert? latest) {
+    if (latest == null) return raw;
+    if (latest.status == kAlertStatusPedido) {
+      // Pedido já solicitado ao gerente/CD: reduz nível visual de alerta
+      return AlertSeverity.aviso;
+    }
+    if (latest.status == kAlertStatusAviso && raw == AlertSeverity.critico) {
+      // Em acompanhamento (Aviso): reduz de Crítico para Atenção
+      return AlertSeverity.atencao;
+    }
+    return raw;
+  }
+
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final cutoff14 = today.subtract(const Duration(days: 14));
+  final brFmt = DateFormat('dd/MM/yyyy');
+
+  final prodMap = {for (final p in products) p.id: p};
+  final recentFornadas = fornadas.where((f) => !parseIsoDate(f.entryDate).isBefore(cutoff14)).toList();
+
+  final activeBakeDays = recentFornadas.map((f) => f.entryDate).toSet().length;
+  final dayDivisor = activeBakeDays > 0 ? activeBakeDays.toDouble() : 14.0;
+
+  final bakedProductIds = <String>{};
+  final packagingUsedByType = <String, double>{};
+  for (final f in recentFornadas) {
+    bakedProductIds.add(f.productId);
+    final p = prodMap[f.productId];
+    if (p != null) {
+      final used = f.retailPacksQty * p.packagingFraction;
+      packagingUsedByType[p.packagingType] = (packagingUsedByType[p.packagingType] ?? 0.0) + used;
+    }
+  }
+
+  final alerts = <DetectedAlert>[];
+
+  // 1. Produtos da Padaria — Estoque / Pedido (1º alerta em 10 dias • 4 estágios)
+  for (final p in products.where((e) => e.isActive)) {
+    final latest = latestByKey['product|${p.id}'];
+    if (isSuppressedByResolution(latest, p.updatedAt)) continue;
+
+    final totalSealed = p.qtyPadariaFechados + p.qtyReservaBranco + p.qtyReservaVidro;
+    final wasRecentlyBaked = bakedProductIds.contains(p.id);
+    final activePipeStatus =
+        (latest != null && latest.status != kAlertStatusResolvido) ? latest.status : null;
+
+    if (totalSealed == 0 && wasRecentlyBaked) {
+      alerts.add(
+        DetectedAlert(
+          itemId: p.id,
+          itemType: 'product',
+          title: '${p.scaleCode} • ${p.name} (${p.brand})',
+          detail: 'Estoque fechado zerado nos 3 freezers (com produção recente).',
+          severity: effectiveSeverityForPipeline(AlertSeverity.critico, latest),
+          priorityTier: 1,
+          daysRemainingEst: 0,
+          category: p.category,
+          pipelineStatus: activePipeStatus,
+          pipelineAlertId: activePipeStatus != null ? latest?.id : null,
+        ),
+      );
+    } else if (totalSealed > 0 && totalSealed <= 4) {
+      final estDays = switch (totalSealed) {
+        1 => 1.0,
+        2 => 3.0,
+        3 => 6.0,
+        _ => 9.0,
+      };
+      if (estDays <= kProductFirstAlertDays) {
+        alerts.add(
+          DetectedAlert(
+            itemId: p.id,
+            itemType: 'product',
+            title: '${p.scaleCode} • ${p.name} (${p.brand})',
+            detail: 'Restam $totalSealed pacote(s) fechado(s) (~${estDays.toInt()}d) • '
+                'Padaria: ${p.qtyPadariaFechados}, Branco: ${p.qtyReservaBranco}, Vidro: ${p.qtyReservaVidro}.',
+            severity: effectiveSeverityForPipeline(classifyProductStage(estDays), latest),
+            priorityTier: 1,
+            daysRemainingEst: estDays,
+            category: p.category,
+            pipelineStatus: activePipeStatus,
+            pipelineAlertId: activePipeStatus != null ? latest?.id : null,
+          ),
+        );
+      }
+    }
+  }
+
+  // 2. Pacotes Abertos — Validade Pós-Aberto (Domínio Validades)
+  for (final pkg in openPkgs) {
+    final p = prodMap[pkg.productId];
+    final daysLeft = pkg.expiresAt.difference(today).inDays;
+    if (pkg.expiresAt.isBefore(now)) {
+      alerts.add(
+        DetectedAlert(
+          itemId: pkg.id,
+          itemType: 'post_open',
+          title: 'Pós Aberto Vencido — ${p?.name ?? "Produto"}',
+          detail: 'Aberto em ${brFmt.format(pkg.openedAt)} • Venceu em ${brFmt.format(pkg.expiresAt)}.',
+          severity: AlertSeverity.critico,
+          priorityTier: 1,
+          daysRemainingEst: 0,
+          canSendToOrderPipeline: false,
+          category: p?.category ?? 'Pós-Aberto',
+        ),
+      );
+    } else if (daysLeft <= 5) {
+      final sev = daysLeft <= 1
+          ? AlertSeverity.critico
+          : daysLeft <= 3
+              ? AlertSeverity.urgente
+              : AlertSeverity.atencao;
+      alerts.add(
+        DetectedAlert(
+          itemId: pkg.id,
+          itemType: 'post_open',
+          title: 'Pós Aberto Vencendo — ${p?.name ?? "Produto"}',
+          detail: 'Vence em ${brFmt.format(pkg.expiresAt)} ($daysLeft d restantes). Priorizar uso.',
+          severity: sev,
+          priorityTier: 1,
+          daysRemainingEst: daysLeft.toDouble(),
+          canSendToOrderPipeline: false,
+          category: p?.category ?? 'Pós-Aberto',
+        ),
+      );
+    }
+  }
+
+  // 3. Consumíveis & Embalagens — Estoque / Pedido (1º alerta em 14 dias • 4 estágios)
+  final logsByConsumable = <String, List<ConsumableOpenLog>>{};
+  for (final log in openLogs) {
+    logsByConsumable.putIfAbsent(log.consumableId, () => []).add(log);
+  }
+
+  String? matchPackagingKey(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('pão francês')) return 'pao_frances';
+    if (lower.contains('salgados') || lower.contains('kraft')) return 'salgados';
+    if (lower.contains('celofane')) return 'celofane';
+    if (lower.contains('donuts')) return 'donuts';
+    if (lower.contains('embalagem bolo')) return 'bolo';
+    return null;
+  }
+
+  for (final c in consumables) {
+    final latest = latestByKey['consumable|${c.id}'];
+    if (isSuppressedByResolution(latest, c.updatedAt)) continue;
+
+    final activePipeStatus =
+        (latest != null && latest.status != kAlertStatusResolvido) ? latest.status : null;
+    final packKey = matchPackagingKey(c.name);
+    final used14 = packKey != null ? (packagingUsedByType[packKey] ?? 0.0) : 0.0;
+    final cLogs = logsByConsumable[c.id] ?? [];
+
+    double? estDays;
+    String rateNote = '';
+
+    if (used14 > 0) {
+      final dailyRate = used14 / dayDivisor;
+      if (dailyRate > 0) {
+        estDays = c.sealedQty / dailyRate;
+        rateNote = 'Consumo médio: ${dailyRate.toStringAsFixed(1).replaceAll('.', ',')} ${c.unitLabel}/dia.';
+      }
+    } else if (cLogs.length >= 2) {
+      final first = cLogs.first.openedAt;
+      final last = cLogs.last.openedAt;
+      final spanDays = last.difference(first).inHours / 24.0;
+      if (spanDays > 0) {
+        final avgDaysPerUnit = spanDays / (cLogs.length - 1);
+        estDays = c.sealedQty * avgDaysPerUnit;
+        rateNote = 'Média: 1 ${c.unitLabel} a cada ${avgDaysPerUnit.toStringAsFixed(1).replaceAll('.', ',')}d.';
+      }
+    }
+
+    if (estDays != null) {
+      if (estDays <= kConsumableFirstAlertDays) {
+        final qtyTxt = c.sealedQty == c.sealedQty.roundToDouble()
+            ? '${c.sealedQty.toInt()}'
+            : c.sealedQty.toStringAsFixed(1).replaceAll('.', ',');
+
+        alerts.add(
+          DetectedAlert(
+            itemId: c.id,
+            itemType: 'consumable',
+            title: c.name,
+            detail:
+                'Restam $qtyTxt ${c.unitLabel} (~${estDays.toStringAsFixed(1).replaceAll('.', ',')} dias). $rateNote',
+            severity: effectiveSeverityForPipeline(classifyConsumableStage(estDays), latest),
+            priorityTier: c.priorityTier,
+            daysRemainingEst: estDays,
+            category: c.category,
+            pipelineStatus: activePipeStatus,
+            pipelineAlertId: activePipeStatus != null ? latest?.id : null,
+          ),
+        );
+      }
+    } else if (c.sealedQty == 0 && (used14 > 0 || cLogs.isNotEmpty)) {
+      alerts.add(
+        DetectedAlert(
+          itemId: c.id,
+          itemType: 'consumable',
+          title: c.name,
+          detail: 'Estoque zerado após movimentação recente.',
+          severity: effectiveSeverityForPipeline(AlertSeverity.critico, latest),
+          priorityTier: c.priorityTier,
+          daysRemainingEst: 0,
+          category: c.category,
+          pipelineStatus: activePipeStatus,
+          pipelineAlertId: activePipeStatus != null ? latest?.id : null,
+        ),
+      );
+    } else if (c.sealedQty > 0 && ((packKey != null && c.sealedQty <= 20) || (packKey == null && c.sealedQty <= 1))) {
+      final qtyTxt = c.sealedQty == c.sealedQty.roundToDouble()
+          ? '${c.sealedQty.toInt()}'
+          : c.sealedQty.toStringAsFixed(1).replaceAll('.', ',');
+      alerts.add(
+        DetectedAlert(
+          itemId: c.id,
+          itemType: 'consumable',
+          title: c.name,
+          detail: 'Estoque baixo: $qtyTxt ${c.unitLabel} fechado(s).',
+          severity: effectiveSeverityForPipeline(AlertSeverity.aviso, latest),
+          priorityTier: c.priorityTier,
+          category: c.category,
+          pipelineStatus: activePipeStatus,
+          pipelineAlertId: activePipeStatus != null ? latest?.id : null,
+        ),
+      );
+    }
+  }
+
+  // 4. Pães Industriais — Validade DV (exclui 'vendido' e 'retirado')
+  for (final b in industrial.where((e) => !isIndustrialBatchClosed(e.status))) {
+    final exp = parseIsoDate(b.expiryDate);
+    final days = exp.difference(today).inDays;
+    if (days < 0) {
+      alerts.add(
+        DetectedAlert(
+          itemId: b.id,
+          itemType: 'industrial',
+          title: 'Pão Industrial VENCIDO — ${b.name}',
+          detail:
+              'DV ${brFmt.format(exp)} (${days.abs()}d atrás) • ${b.quantity} un. Retirar e encerrar (Vendido ou Perda Ind.).',
+          severity: AlertSeverity.critico,
+          priorityTier: 1,
+          daysRemainingEst: 0,
+          canSendToOrderPipeline: false,
+          category: b.brand.isNotEmpty ? b.brand : 'Pães Industriais',
+        ),
+      );
+    } else if (days <= 3) {
+      final sev = days == 0
+          ? AlertSeverity.critico
+          : days <= 2
+              ? AlertSeverity.urgente
+              : AlertSeverity.atencao;
+      final stepHint = switch (b.status) {
+        kIndustrialStatusCarrinho => 'No Carrinho Desconto — aplicar Preço Reduzido.',
+        kIndustrialStatusReduzido => 'Em Preço Reduzido — encerrar como Vendido (0 perda) ou Perda.',
+        _ => 'Mover para o Carrinho de Desconto Próximo de Vencimento.',
+      };
+      alerts.add(
+        DetectedAlert(
+          itemId: b.id,
+          itemType: 'industrial',
+          title: 'DV Próximo — ${b.name}',
+          detail: 'DV ${brFmt.format(exp)} (${days == 0 ? "Vence hoje" : "em ${days}d"}) • ${b.quantity} un. $stepHint',
+          severity: sev,
+          priorityTier: 1,
+          daysRemainingEst: days.toDouble(),
+          canSendToOrderPipeline: false,
+          category: b.brand.isNotEmpty ? b.brand : 'Pães Industriais',
+        ),
+      );
+    }
+  }
+
+  // 5. Alarme Semanal Recorrente — Lavagem do Recipiente de Óleo (Domínio Rotina)
+  CleaningTask? oilTask;
+  for (final t in cleaningTasks) {
+    if (t.equipment.toLowerCase().contains('óleo')) {
+      oilTask = t;
+      break;
+    }
+  }
+  if (oilTask != null) {
+    final weekCutoff = today.subtract(const Duration(days: 6));
+    final doneRecently = cleaningLogs.any(
+      (l) =>
+          l.taskId == oilTask!.id &&
+          l.status == kCleaningStatusDone &&
+          !parseIsoDate(l.scheduledDate).isBefore(weekCutoff),
+    );
+    if (!doneRecently) {
+      alerts.add(
+        DetectedAlert(
+          itemId: oilTask.id,
+          itemType: 'oil_wash',
+          title: 'Alarme Semanal — Recipiente de Óleo',
+          detail: 'Lavar o recipiente de óleo do Pão Francês (POP-14 Semanal). Sem registro concluído nos últimos 7 dias.',
+          severity: AlertSeverity.urgente,
+          priorityTier: 1,
+          daysRemainingEst: 0,
+          canSendToOrderPipeline: false,
+          category: 'Limpeza POP-14',
+        ),
+      );
+    }
+  }
+
+  // Ordena: não tratados primeiro -> Severidade (Crítico -> Urgente -> Atenção -> Aviso) -> dias restantes
+  alerts.sort((a, b) {
+    if (a.isHandledInPipeline != b.isHandledInPipeline) {
+      return a.isHandledInPipeline ? 1 : -1;
+    }
+    final sevCmp = a.severity.index.compareTo(b.severity.index);
+    if (sevCmp != 0) return sevCmp;
+    final aDays = a.daysRemainingEst ?? 999.0;
+    final bDays = b.daysRemainingEst ?? 999.0;
+    return aDays.compareTo(bDays);
+  });
+
+  return AsyncValue.data(alerts);
+});
+
+/// Somente Alertas de Estoque & Reposição (Produtos + Consumíveis — Pipeline de Pedidos)
+final inventoryAlertsProvider = Provider<List<DetectedAlert>>((ref) {
+  final all = ref.watch(liveAlertsProvider).valueOrNull ?? [];
+  return all.where((a) => a.isInventoryAlert).toList();
+});
+
+/// Somente Alertas de Validade / Vencimento (Pães Industriais DV + Pós-Aberto)
+final expirationAlertsProvider = Provider<List<DetectedAlert>>((ref) {
+  final all = ref.watch(liveAlertsProvider).valueOrNull ?? [];
+  return all.where((a) => a.isExpirationAlert).toList();
+});
+
+/// Somente Alertas de Rotina (Lavagem Semanal de Óleo)
+final routineAlertsProvider = Provider<List<DetectedAlert>>((ref) {
+  final all = ref.watch(liveAlertsProvider).valueOrNull ?? [];
+  return all.where((a) => a.isRoutineAlert).toList();
+});
+
+class AlertsService {
+  final AppDatabase db;
+
+  AlertsService(this.db);
+
+  (String status, String? reason, DateTime? resolvedAt) _resolveStateTransition({
+    required String selectedState,
+    String? reason,
+    required DateTime now,
+  }) {
+    final cleanReason = (reason == null || reason.trim().isEmpty) ? null : reason.trim();
+
+    if (selectedState == kAlertStatusRecebido) {
+      final autoMsg = cleanReason == null
+          ? 'Recebido (mercadoria entregue — resolvido automaticamente)'
+          : 'Recebido (auto-resolvido): $cleanReason';
+      return (kAlertStatusResolvido, autoMsg, now);
+    }
+
+    if (selectedState == kAlertStatusResolvido) {
+      if (cleanReason == null) {
+        throw ArgumentError('Justificativa obrigatória para forçar resolução.');
+      }
+      final formatted = cleanReason.startsWith('Recebido') || cleanReason.startsWith('Forçado:')
+          ? cleanReason
+          : 'Forçado: $cleanReason';
+      return (kAlertStatusResolvido, formatted, now);
+    }
+
+    // Aviso ou Pedido (em aberto)
+    return (selectedState, null, null);
+  }
+
+  /// Cria ou atualiza um alerta no Pipeline com escolha direta do estado
+  Future<void> upsertPipelineAlert({
+    required String itemId,
+    required String itemType,
+    required String message,
+    double? daysRemainingEst,
+    required String selectedState, // aviso, pedido, recebido (auto-resolve), resolvido (forçado)
+    String? resolutionReason,
+  }) async {
+    final now = DateTime.now();
+    final (resolvedStatus, resolvedReason, resolvedAt) = _resolveStateTransition(
+      selectedState: selectedState,
+      reason: resolutionReason,
+      now: now,
+    );
+
+    final existingList = await (db.select(db.stockAlerts)
+          ..where((t) =>
+              t.itemId.equals(itemId) &
+              t.itemType.equals(itemType) &
+              t.status.isNotValue(kAlertStatusResolvido)))
+        .get();
+
+    if (existingList.isNotEmpty) {
+      await (db.update(db.stockAlerts)..where((t) => t.id.equals(existingList.first.id))).write(
+        StockAlertsCompanion(
+          status: Value(resolvedStatus),
+          message: Value(message.trim()),
+          daysRemainingEst: Value(daysRemainingEst),
+          resolutionReason: Value(resolvedReason),
+          resolvedAt: Value(resolvedAt),
+          updatedAt: Value(now),
+        ),
+      );
+      return;
+    }
+
+    await db.into(db.stockAlerts).insert(
+          StockAlertsCompanion.insert(
+            id: _uuid.v4(),
+            itemId: itemId,
+            itemType: itemType,
+            status: Value(resolvedStatus),
+            daysRemainingEst: Value(daysRemainingEst),
+            message: message.trim(),
+            resolutionReason: Value(resolvedReason),
+            resolvedAt: Value(resolvedAt),
+            updatedAt: Value(now),
+          ),
+        );
+  }
+
+  /// Edita qualquer item em qualquer fase do Pipeline (Aviso, Pedido ou Resolvidos)
+  Future<void> updatePipelineEntry({
+    required String alertId,
+    required String selectedState,
+    required String message,
+    String? resolutionReason,
+  }) async {
+    final now = DateTime.now();
+    final (resolvedStatus, resolvedReason, resolvedAt) = _resolveStateTransition(
+      selectedState: selectedState,
+      reason: resolutionReason,
+      now: now,
+    );
+
+    await (db.update(db.stockAlerts)..where((t) => t.id.equals(alertId))).write(
+      StockAlertsCompanion(
+        status: Value(resolvedStatus),
+        message: Value(message.trim()),
+        resolutionReason: Value(resolvedReason),
+        resolvedAt: Value(resolvedAt),
+        updatedAt: Value(now),
+      ),
+    );
+  }
+
+  /// Reabre um item de Resolvidos de volta para Aviso/Ativo
+  Future<void> reopenAlert(String alertId) async {
+    await (db.update(db.stockAlerts)..where((t) => t.id.equals(alertId))).write(
+      StockAlertsCompanion(
+        status: const Value(kAlertStatusAviso),
+        resolutionReason: const Value(null),
+        resolvedAt: const Value(null),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  /// Atalho: marca como Recebido -> resolve automaticamente
+  Future<void> markReceivedAndResolve(String alertId, {String? note}) async {
+    final now = DateTime.now();
+    final (resolvedStatus, resolvedReason, resolvedAt) = _resolveStateTransition(
+      selectedState: kAlertStatusRecebido,
+      reason: note,
+      now: now,
+    );
+    await (db.update(db.stockAlerts)..where((t) => t.id.equals(alertId))).write(
+      StockAlertsCompanion(
+        status: Value(resolvedStatus),
+        resolutionReason: Value(resolvedReason),
+        resolvedAt: Value(resolvedAt),
+        updatedAt: Value(now),
+      ),
+    );
+  }
+
+  /// Atalho: força resolução com justificativa obrigatória
+  Future<void> forceResolve(String alertId, {required String reason}) async {
+    final now = DateTime.now();
+    final (resolvedStatus, resolvedReason, resolvedAt) = _resolveStateTransition(
+      selectedState: kAlertStatusResolvido,
+      reason: reason,
+      now: now,
+    );
+    await (db.update(db.stockAlerts)..where((t) => t.id.equals(alertId))).write(
+      StockAlertsCompanion(
+        status: Value(resolvedStatus),
+        resolutionReason: Value(resolvedReason),
+        resolvedAt: Value(resolvedAt),
+        updatedAt: Value(now),
+      ),
+    );
+  }
+
+  /// Exclui um item do Pipeline ou de Resolvidos
+  Future<void> deleteAlert(String alertId) async {
+    await (db.delete(db.stockAlerts)..where((t) => t.id.equals(alertId))).go();
+  }
+
+  /// Limpa todos os itens da seção Resolvidos
+  Future<void> clearResolved() async {
+    await (db.delete(db.stockAlerts)..where((t) => t.status.equals(kAlertStatusResolvido))).go();
+  }
+}
+===== FILE: lib\domain\services\notification_service.dart =====
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:intl/intl.dart';
+import 'package:timezone/data/latest_all.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
+import '../../data/database/app_database.dart';
+
+class NotificationService {
+  NotificationService._();
+  static final NotificationService instance = NotificationService._();
+
+  static const String _industrialChannelId = 'padaria511_industrial_dv';
+  static const String _cleaningChannelId = 'padaria511_cleaning_pop14';
+  static const String _inventoryAuditChannelId = 'padaria511_inventory_weekly';
+
+  // Faixas fixas de IDs para cancelar e reagendar sem duplicatas
+  static const int _industrialBaseId = 511060; // 511060..511066 (06:00 próximos 7 dias)
+  static const int _cleaningBaseId = 511110; // 511110..511116 (11:00 próximos 7 dias)
+  static const int _inventoryAuditBaseId = 511190; // 511190..511191 (próximas 2 semanas)
+  static const int _scheduleHorizonDays = 7;
+
+  final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
+  bool _initialized = false;
+
+  Future<void> initAndReschedule(AppDatabase db) async {
+    if (!Platform.isAndroid) return;
+    await _ensureInitialized();
+    await rescheduleAll(db);
+  }
+
+  Future<void> _ensureInitialized() async {
+    if (_initialized || !Platform.isAndroid) return;
+
+    try {
+      tz_data.initializeTimeZones();
+      tz.setLocalLocation(tz.getLocation('America/Sao_Paulo'));
+    } catch (_) {}
+
+    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const initSettings = InitializationSettings(android: androidInit);
+    await _plugin.initialize(initSettings);
+
+    final androidPlugin =
+        _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    await androidPlugin?.requestNotificationsPermission();
+
+    _initialized = true;
+  }
+
+  Future<void> _scheduleSafe({
+    required int id,
+    required String title,
+    required String body,
+    required tz.TZDateTime when,
+    required NotificationDetails details,
+  }) async {
+    try {
+      await _plugin.zonedSchedule(
+        id,
+        title,
+        body,
+        when,
+        details,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      );
+    } catch (_) {
+      try {
+        await _plugin.zonedSchedule(
+          id,
+          title,
+          body,
+          when,
+          details,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        );
+      } catch (e) {
+        debugPrint('Padaria511 Notification schedule skipped ($id): $e');
+      }
+    }
+  }
+
+  DateTime _parseIso(String iso) {
+    final parts = iso.split('-');
+    return DateTime(int.parse(parts[0]), int.parse(parts[1]), int.parse(parts[2]));
+  }
+
+  /// Reagenda todos os alarmes Android:
+  /// 1) 06:00 — Pães Industriais vencidos + lotes entrando em Preço Reduzido (DV <= 2d)
+  /// 2) 11:00 — Tarefas diárias de Limpeza POP-14 pendentes
+  /// 3) Semanal (padrão Seg 09:00) — Conferência Semanal de Inventário
+  Future<void> rescheduleAll(AppDatabase db) async {
+    if (!Platform.isAndroid) return;
+    await _ensureInitialized();
+
+    for (int i = 0; i < _scheduleHorizonDays; i++) {
+      await _plugin.cancel(_industrialBaseId + i);
+      await _plugin.cancel(_cleaningBaseId + i);
+    }
+    for (int w = 0; w < 2; w++) {
+      await _plugin.cancel(_inventoryAuditBaseId + w);
+    }
+
+    final now = tz.TZDateTime.now(tz.local);
+    final todayDate = DateTime(now.year, now.month, now.day);
+    final isoFmt = DateFormat('yyyy-MM-dd');
+
+    // -------------------------------------------------------------------------
+    // 1. ALARME 06:00 — Pães Industriais: VENCIDOS + PREÇO REDUZIDO (DV <= 2d)
+    // -------------------------------------------------------------------------
+    final allIndustrial = await db.select(db.industrialBreads).get();
+    final activeIndustrial = allIndustrial
+        .where((b) => b.status != 'retirado' && b.status != 'vendido' && b.quantity > 0)
+        .toList();
+    for (int i = 0; i < _scheduleHorizonDays; i++) {
+      final targetDay = todayDate.add(Duration(days: i));
+      final fireTime = tz.TZDateTime(tz.local, targetDay.year, targetDay.month, targetDay.day, 6, 0);
+      if (!fireTime.isAfter(now)) continue;
+
+      final expiredOnDay = activeIndustrial.where((b) {
+        final exp = _parseIso(b.expiryDate);
+        return exp.isBefore(targetDay);
+      }).toList();
+
+      final reduceOnDay = activeIndustrial.where((b) {
+        if (b.status != 'ativo') return false;
+        final exp = _parseIso(b.expiryDate);
+        final diff = exp.difference(targetDay).inDays;
+        return diff >= 0 && diff <= 2;
+      }).toList();
+
+      if (expiredOnDay.isEmpty && reduceOnDay.isEmpty) continue;
+
+      final parts = <String>[];
+      if (expiredOnDay.isNotEmpty) {
+        final expUnits = expiredOnDay.fold<int>(0, (s, b) => s + b.quantity);
+        final names = expiredOnDay.take(2).map((b) => b.name).join(', ');
+        final extra = expiredOnDay.length > 2 ? ' +${expiredOnDay.length - 2}' : '';
+        parts.add('Vencidos (${expiredOnDay.length} lote(s), $expUnits un.): $names$extra — retirar.');
+      }
+      if (reduceOnDay.isNotEmpty) {
+        final redUnits = reduceOnDay.fold<int>(0, (s, b) => s + b.quantity);
+        final names = reduceOnDay.take(2).map((b) => b.name).join(', ');
+        final extra = reduceOnDay.length > 2 ? ' +${reduceOnDay.length - 2}' : '';
+        parts.add('Preço Reduzido hoje (${reduceOnDay.length} lote(s), $redUnits un.): $names$extra.');
+      }
+      final body = parts.join(' ');
+      final title = expiredOnDay.isNotEmpty && reduceOnDay.isNotEmpty
+          ? 'Padaria 511 • Industriais: Retirar + Reduzir'
+          : expiredOnDay.isNotEmpty
+              ? 'Padaria 511 • Industriais Vencidos'
+              : 'Padaria 511 • Industriais: Preço Reduzido Hoje';
+
+      final details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          _industrialChannelId,
+          'Pães Industriais — DV & Preço Reduzido (06:00)',
+          channelDescription:
+              'Aviso às 06:00 para pães industriais vencidos ou que entram em Preço Reduzido (DV ≤ 2d).',
+          importance: Importance.high,
+          priority: Priority.high,
+          styleInformation: BigTextStyleInformation(body),
+        ),
+      );
+
+      await _scheduleSafe(
+        id: _industrialBaseId + i,
+        title: title,
+        body: body,
+        when: fireTime,
+        details: details,
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. ALARME 11:00 — Tarefas de Limpeza POP-14 ainda não concluídas
+    // -------------------------------------------------------------------------
+    final allTasks = await db.select(db.cleaningTasks).get();
+    final dailyTasks = allTasks.where((t) => t.isActive && t.frequency == 'diaria').toList();
+    if (dailyTasks.isNotEmpty) {
+      final allLogs = await db.select(db.cleaningLogs).get();
+
+      for (int i = 0; i < _scheduleHorizonDays; i++) {
+        final targetDay = todayDate.add(Duration(days: i));
+        final fireTime = tz.TZDateTime(tz.local, targetDay.year, targetDay.month, targetDay.day, 11, 0);
+        if (!fireTime.isAfter(now)) continue;
+
+        final targetIso = isoFmt.format(targetDay);
+        final pendingDaily = dailyTasks.where((task) {
+          final dayLog = allLogs.where((l) => l.taskId == task.id && l.scheduledDate == targetIso);
+          if (dayLog.isEmpty) return true;
+          final status = dayLog.first.status;
+          return status != 'concluido' && status != 'folga';
+        }).toList();
+
+        if (pendingDaily.isEmpty) continue;
+
+        final body = i == 0
+            ? '${pendingDaily.length} tarefa(s) POP-14 pendente(s) hoje: '
+                '${pendingDaily.take(4).map((t) => t.equipment).join(", ")}'
+                '${pendingDaily.length > 4 ? " +${pendingDaily.length - 4}" : ""}.'
+            : 'Verifique e conclua as tarefas diárias de Limpeza POP-14 antes do fim do turno.';
+
+        final details = NotificationDetails(
+          android: AndroidNotificationDetails(
+            _cleaningChannelId,
+            'Limpeza POP-14 Pendente (11:00)',
+            channelDescription: 'Lembrete às 11:00 para tarefas de limpeza ainda não concluídas.',
+            importance: Importance.high,
+            priority: Priority.high,
+            styleInformation: BigTextStyleInformation(body),
+          ),
+        );
+
+        await _scheduleSafe(
+          id: _cleaningBaseId + i,
+          title: 'Padaria 511 • Limpeza POP-14 Pendente',
+          body: body,
+          when: fireTime,
+          details: details,
+        );
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. ALARME SEMANAL — Conferência Semanal de Inventário (padrão Seg 09:00)
+    // -------------------------------------------------------------------------
+    final settingsRows = await db.select(db.appSettings).get();
+    final settingsMap = {for (final r in settingsRows) r.key: r.value};
+    final auditWeekday = (int.tryParse(settingsMap['weekly_audit_weekday'] ?? '') ?? DateTime.monday).clamp(1, 7);
+    final auditHour = (int.tryParse(settingsMap['weekly_audit_hour'] ?? '') ?? 9).clamp(5, 21);
+
+    DateTime? lastAuditDate;
+    final rawLastAudit = settingsMap['last_inventory_audit_date'];
+    if (rawLastAudit != null && rawLastAudit.trim().isNotEmpty) {
+      try {
+        lastAuditDate = _parseIso(rawLastAudit.trim());
+      } catch (_) {}
+    }
+
+    // Encontra o próximo dia da semana configurado (próximas 2 ocorrências)
+    int daysUntilTarget = (auditWeekday - todayDate.weekday) % 7;
+    if (daysUntilTarget < 0) daysUntilTarget += 7;
+    var candidateDay = todayDate.add(Duration(days: daysUntilTarget));
+    var candidateFire = tz.TZDateTime(tz.local, candidateDay.year, candidateDay.month, candidateDay.day, auditHour, 0);
+    if (!candidateFire.isAfter(now)) {
+      candidateDay = candidateDay.add(const Duration(days: 7));
+      candidateFire = tz.TZDateTime(tz.local, candidateDay.year, candidateDay.month, candidateDay.day, auditHour, 0);
+    }
+
+    for (int w = 0; w < 2; w++) {
+      final fireDay = candidateDay.add(Duration(days: w * 7));
+      final fireTime = tz.TZDateTime(tz.local, fireDay.year, fireDay.month, fireDay.day, auditHour, 0);
+
+      // Se já fez conferência nos últimos 5 dias antes deste disparo, pula este ciclo
+      if (lastAuditDate != null && fireDay.difference(lastAuditDate).inDays < 6) {
+        continue;
+      }
+
+      const body =
+          'Hora da Conferência Semanal de Inventário: revise os 3 freezers e consumíveis para registrar diferenças.';
+      const details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          _inventoryAuditChannelId,
+          'Conferência Semanal de Inventário',
+          channelDescription: 'Lembrete semanal para conferir o estoque e registrar divergências.',
+          importance: Importance.high,
+          priority: Priority.high,
+          styleInformation: BigTextStyleInformation(body),
+        ),
+      );
+
+      await _scheduleSafe(
+        id: _inventoryAuditBaseId + w,
+        title: 'Padaria 511 • Conferência Semanal',
+        body: body,
+        when: fireTime,
+        details: details,
+      );
+    }
+  }
+}

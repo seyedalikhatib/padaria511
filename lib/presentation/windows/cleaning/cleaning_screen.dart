@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/database/app_database.dart';
+import '../../../data/database/database_provider.dart';
 import '../../../domain/services/cleaning_service.dart';
 import '../../../domain/services/production_service.dart';
 import '../../shared/confirm_delete_dialog.dart';
+import '../../shared/ui_kit.dart';
 
 class CleaningScreen extends ConsumerStatefulWidget {
   const CleaningScreen({super.key});
@@ -45,9 +47,36 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
     }
   }
 
+  Future<CleaningLog?> _findExactDayLog(String taskId, String dateIso) async {
+    final db = ref.read(appDatabaseProvider);
+    final rows = await db.select(db.cleaningLogs).get();
+    for (final l in rows) {
+      if (l.taskId == taskId && l.scheduledDate == dateIso) return l;
+    }
+    return null;
+  }
+
+  Future<void> _undoCleaningChange(CleaningTask task, String dateIso, CleaningLog? previousLog) async {
+    final service = ref.read(cleaningServiceProvider);
+    if (previousLog != null) {
+      await service.logTaskStatus(
+        task: task,
+        scheduledDateIso: dateIso,
+        status: previousLog.status,
+        delayNote: previousLog.delayNote,
+      );
+    } else {
+      final created = await _findExactDayLog(task.id, dateIso);
+      if (created != null) {
+        await service.deleteLog(created.id);
+      }
+    }
+  }
+
   Future<void> _markDone(CleaningTask task) async {
     final isOilContainer = task.equipment.toLowerCase().contains('óleo');
     final dateIso = formatIsoDate(_selectedDate);
+    final prevLog = await _findExactDayLog(task.id, dateIso);
 
     if (!isOilContainer) {
       await ref.read(cleaningServiceProvider).logTaskStatus(
@@ -56,17 +85,19 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
             status: kCleaningStatusDone,
           );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${task.equipment} marcada como Concluída.'),
-            backgroundColor: AppColors.success,
-          ),
+        showUndoSnackBar(
+          context,
+          message: '${task.equipment} marcada como Concluída.',
+          undoConfirmedMessage: 'Registro de ${task.equipment} desfeito.',
+          backgroundColor: AppColors.success,
+          onUndo: () => _undoCleaningChange(task, dateIso, prevLog),
         );
       }
       return;
     }
 
     bool replacedPackaging = false;
+    if (!mounted) return;
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -96,10 +127,7 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
             ),
           ),
           actions: [
-            OutlinedButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancelar'),
-            ),
+            OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
             FilledButton.icon(
               onPressed: () async {
                 await ref.read(cleaningServiceProvider).logTaskStatus(
@@ -111,15 +139,14 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
                     );
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        replacedPackaging
-                            ? 'Recipiente de Óleo concluído (-1 Embalagem de Bolo descontada).'
-                            : 'Recipiente de Óleo marcado como Concluído.',
-                      ),
-                      backgroundColor: AppColors.success,
-                    ),
+                  showUndoSnackBar(
+                    context,
+                    message: replacedPackaging
+                        ? 'Recipiente de Óleo concluído (-1 Embalagem de Bolo descontada).'
+                        : 'Recipiente de Óleo marcado como Concluído.',
+                    undoConfirmedMessage: 'Registro de ${task.equipment} desfeito.',
+                    backgroundColor: AppColors.success,
+                    onUndo: () => _undoCleaningChange(task, dateIso, prevLog),
                   );
                 }
               },
@@ -130,6 +157,25 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
         ),
       ),
     );
+  }
+
+  Future<void> _markDayOff(CleaningTask task) async {
+    final dateIso = formatIsoDate(_selectedDate);
+    final prevLog = await _findExactDayLog(task.id, dateIso);
+    await ref.read(cleaningServiceProvider).logTaskStatus(
+          task: task,
+          scheduledDateIso: dateIso,
+          status: kCleaningStatusDayOff,
+          delayNote: 'Folga / Sem expediente',
+        );
+    if (mounted) {
+      showUndoSnackBar(
+        context,
+        message: '${task.equipment} marcada como Folga.',
+        undoConfirmedMessage: 'Registro de ${task.equipment} desfeito.',
+        onUndo: () => _undoCleaningChange(task, dateIso, prevLog),
+      );
+    }
   }
 
   Future<void> _showDelayDialog(CleaningTask task) async {
@@ -149,7 +195,7 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
               children: [
                 const Text(
                   'Informe o motivo do atraso ou adiamento (registrado no histórico e no PDF POP-14):',
-                  style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                  style: AppTextStyles.bodySecondary,
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -167,10 +213,7 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
             ),
           ),
           actions: [
-            OutlinedButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancelar'),
-            ),
+            OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
             FilledButton.icon(
               onPressed: noteCtrl.text.trim().isNotEmpty
                   ? () async {
@@ -247,19 +290,13 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
       final path = await ref.read(cleaningServiceProvider).exportAuditPdf(lastDays: selectedDays);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('PDF salvo em: $path'),
-            backgroundColor: AppColors.success,
-          ),
+          SnackBar(content: Text('PDF salvo em: $path'), backgroundColor: AppColors.success),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Erro ao gerar PDF POP-14: $e'),
-            backgroundColor: AppColors.danger,
-          ),
+          SnackBar(content: Text('Erro ao gerar PDF POP-14: $e'), backgroundColor: AppColors.danger),
         );
       }
     } finally {
@@ -295,15 +332,9 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
                   children: [
                     const Icon(Icons.calendar_today_outlined, size: 18, color: AppColors.diaRed),
                     const SizedBox(width: 10),
-                    Text(
-                      'Data: ${dateFmt.format(_selectedDate)}',
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                    ),
+                    Text('Data: ${dateFmt.format(_selectedDate)}', style: AppTextStyles.itemPrimary),
                     const SizedBox(width: 10),
-                    OutlinedButton(
-                      onPressed: _pickDate,
-                      child: const Text('Alterar Data (até 7d)'),
-                    ),
+                    OutlinedButton(onPressed: _pickDate, child: const Text('Alterar Data (até 7d)')),
                     if (dateIso != formatIsoDate(DateTime.now())) ...[
                       const SizedBox(width: 6),
                       TextButton(
@@ -312,24 +343,14 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
                       ),
                     ],
                     const Spacer(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: dailyDoneCount == dailyTasks.length && dailyTasks.isNotEmpty
-                            ? AppColors.successSoft
-                            : AppColors.infoSoft,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        'Diária: $dailyDoneCount/${dailyTasks.length} concluídas',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: dailyDoneCount == dailyTasks.length && dailyTasks.isNotEmpty
-                              ? AppColors.success
-                              : AppColors.info,
-                        ),
-                      ),
+                    AppStatusBadge(
+                      label: 'Diária: $dailyDoneCount/${dailyTasks.length} concluídas',
+                      color: dailyDoneCount == dailyTasks.length && dailyTasks.isNotEmpty
+                          ? AppColors.success
+                          : AppColors.info,
+                      backgroundColor: dailyDoneCount == dailyTasks.length && dailyTasks.isNotEmpty
+                          ? AppColors.successSoft
+                          : AppColors.infoSoft,
                     ),
                     const SizedBox(width: 12),
                     FilledButton.icon(
@@ -354,7 +375,7 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
               decoration: BoxDecoration(
                 color: AppColors.warningSoft,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.warning),
+                border: Border.all(color: AppColors.warning.withValues(alpha: 0.45)),
               ),
               child: const Row(
                 children: [
@@ -413,21 +434,23 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
     final service = ref.read(cleaningServiceProvider);
     final items = allTasks.where((t) => t.frequency == frequency).toList();
     final shortFmt = DateFormat('dd/MM/yyyy');
-    final dateIso = formatIsoDate(_selectedDate);
 
     if (items.isEmpty) {
-      return const Center(child: Text('Nenhuma tarefa cadastrada nesta frequência.'));
+      return const AppEmptyState(
+        icon: Icons.cleaning_services_outlined,
+        title: 'Nenhuma tarefa cadastrada nesta frequência',
+      );
     }
 
     return ListView.separated(
       itemCount: items.length,
-      separatorBuilder: (context, index) => const SizedBox(height: 8),
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         final task = items[index];
         final log = service.findRelevantLog(task: task, allLogs: allLogs, selectedDate: _selectedDate);
 
         final (String badgeText, Color badgeColor, Color badgeBg) = log == null
-            ? ('Pendente', AppColors.textSecondary, AppColors.background)
+            ? ('Pendente', AppColors.textMuted, AppColors.surfaceSubtle)
             : switch (log.status) {
                 kCleaningStatusDone => (
                     'Concluído (${shortFmt.format(parseIsoDate(log.scheduledDate))})',
@@ -444,7 +467,7 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
                     AppColors.info,
                     AppColors.infoSoft,
                   ),
-                _ => (log.status, AppColors.textSecondary, AppColors.background),
+                _ => (log.status, AppColors.textMuted, AppColors.surfaceSubtle),
               };
 
         return Card(
@@ -460,35 +483,19 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              Text(
-                                task.equipment,
-                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                              ),
-                              const SizedBox(width: 10),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: badgeBg,
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(color: badgeColor),
-                                ),
-                                child: Text(
-                                  badgeText,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: badgeColor,
-                                  ),
-                                ),
-                              ),
+                              Text(task.equipment, style: AppTextStyles.sectionTitle),
+                              AppStatusBadge(label: badgeText, color: badgeColor, backgroundColor: badgeBg),
                             ],
                           ),
                           const SizedBox(height: 4),
                           Text(
                             'Momento: ${task.triggerTime}  •  Produtos/Materiais: ${task.toolsAndChemicals}',
-                            style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                            style: AppTextStyles.bodySecondary,
                           ),
                         ],
                       ),
@@ -497,29 +504,33 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
                     Wrap(
                       spacing: 6,
                       children: [
-                        FilledButton.icon(
-                          style: FilledButton.styleFrom(backgroundColor: AppColors.success),
+                        AppTonalButton(
+                          label: 'Concluído',
+                          icon: Icons.check,
+                          color: AppColors.success,
+                          backgroundColor: AppColors.successSoft,
+                          compact: true,
                           onPressed: () => _markDone(task),
-                          icon: const Icon(Icons.check, size: 16),
-                          label: const Text('Concluído'),
                         ),
-                        OutlinedButton.icon(
+                        AppTonalButton(
+                          label: 'Atrasado',
+                          icon: Icons.schedule,
+                          color: AppColors.warning,
+                          backgroundColor: AppColors.warningSoft,
+                          compact: true,
                           onPressed: () => _showDelayDialog(task),
-                          icon: const Icon(Icons.schedule, size: 16, color: AppColors.warning),
-                          label: const Text('Atrasado'),
                         ),
-                        OutlinedButton(
-                          onPressed: () => ref.read(cleaningServiceProvider).logTaskStatus(
-                                task: task,
-                                scheduledDateIso: dateIso,
-                                status: kCleaningStatusDayOff,
-                                delayNote: 'Folga / Sem expediente',
-                              ),
-                          child: const Text('Folga'),
+                        AppTonalButton(
+                          label: 'Folga',
+                          color: AppColors.info,
+                          backgroundColor: AppColors.infoSoft,
+                          compact: true,
+                          onPressed: () => _markDayOff(task),
                         ),
                         if (log != null)
                           IconButton(
                             tooltip: 'Desfazer registro',
+                            visualDensity: VisualDensity.compact,
                             onPressed: () async {
                               final ok = await confirmDeleteDialog(
                                 context,
@@ -542,13 +553,11 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
                   width: double.infinity,
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: AppColors.background,
+                    color: AppColors.surfaceSubtle,
                     borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.border),
                   ),
-                  child: Text(
-                    task.procedureText,
-                    style: const TextStyle(fontSize: 12.5, color: AppColors.textPrimary),
-                  ),
+                  child: Text(task.procedureText, style: const TextStyle(fontSize: 12.5)),
                 ),
                 if (log?.delayNote != null) ...[
                   const SizedBox(height: 6),
@@ -575,11 +584,9 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
     final timeFmt = DateFormat('HH:mm');
 
     if (allLogs.isEmpty) {
-      return const Center(
-        child: Text(
-          'Nenhum registro no histórico de limpeza ainda.',
-          style: TextStyle(color: AppColors.textSecondary),
-        ),
+      return const AppEmptyState(
+        icon: Icons.history_outlined,
+        title: 'Nenhum registro no histórico de limpeza ainda',
       );
     }
 
@@ -587,45 +594,36 @@ class _CleaningScreenState extends ConsumerState<CleaningScreen> with SingleTick
       child: ListView.separated(
         padding: const EdgeInsets.all(12),
         itemCount: allLogs.length,
-        separatorBuilder: (context, index) => const Divider(height: 1),
+        separatorBuilder: (_, _) => const Divider(height: 1),
         itemBuilder: (context, index) {
           final log = allLogs[index];
           final task = taskMap[log.taskId];
           final freqLabel = kCleaningFrequencyLabels[task?.frequency] ?? '';
-          final color = switch (log.status) {
-            kCleaningStatusDone => AppColors.success,
-            kCleaningStatusDelayed => AppColors.warning,
-            _ => AppColors.info,
+          final (color, bg) = switch (log.status) {
+            kCleaningStatusDone => (AppColors.success, AppColors.successSoft),
+            kCleaningStatusDelayed => (AppColors.warning, AppColors.warningSoft),
+            _ => (AppColors.info, AppColors.infoSoft),
           };
 
           return ListTile(
             dense: true,
-            leading: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.background,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Text(
-                dateFmt.format(parseIsoDate(log.scheduledDate)),
-                style: const TextStyle(fontFamily: 'Consolas', fontWeight: FontWeight.w700, fontSize: 12),
-              ),
-            ),
+            leading: AppCodeChip(code: dateFmt.format(parseIsoDate(log.scheduledDate)), fontSize: 11.5),
             title: Text(
               '${task?.equipment ?? "Tarefa"} ($freqLabel)',
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+              style: AppTextStyles.itemPrimary.copyWith(fontSize: 13.5),
             ),
             subtitle: Text(
               'Registrado às ${timeFmt.format(log.loggedAt)}${log.delayNote != null ? " • ${log.delayNote}" : ""}',
-              style: const TextStyle(fontSize: 12),
+              style: AppTextStyles.bodySecondary,
             ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  log.status.toUpperCase(),
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: color),
+                AppStatusBadge(
+                  label: log.status.toUpperCase(),
+                  color: color,
+                  backgroundColor: bg,
+                  fontSize: 10.5,
                 ),
                 IconButton(
                   tooltip: 'Excluir registro',

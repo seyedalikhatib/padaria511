@@ -7,6 +7,8 @@ import 'package:path_provider/path_provider.dart';
 
 part 'app_database.g.dart';
 
+const int _kCurrentSchemaVersion = 9;
+
 /// 1. Catálogo de Produtos da Padaria (Single Source of Truth no Inventário)
 class Products extends Table {
   TextColumn get id => text()(); // ID determinístico ou UUID
@@ -88,7 +90,7 @@ class Consumables extends Table {
   TextColumn get unitLabel => text().withDefault(const Constant('unid'))();
   TextColumn get postOpenCode => text().nullable()(); // ex: 33482 (Óleo de Soja)
   IntColumn get postOpenValidityDays => integer().nullable()(); // ex: 30 dias
-  TextColumn get barcode => text().nullable()(); // v8: EAN-13 (ex: 8480017170323 Lava Louças DIA)
+  TextColumn get barcode => text().nullable()(); // v8: EAN-13
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
   @override
@@ -171,18 +173,30 @@ class IndustrialCatalog extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 10. Lotes de Pães Industriais na Prateleira (Controle de DV)
+/// 10. Lotes de Pães Industriais (v9: Recebimento Caminhão vs Prateleira Inicial + Pipeline 4 Etapas + Check-in)
 class IndustrialBreads extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get catalogId => text().nullable()();
   TextColumn get barcode => text()();
   TextColumn get name => text()();
   TextColumn get brand => text().withDefault(const Constant(''))();
-  IntColumn get quantity => integer()();
-  IntColumn get initialQty => integer().nullable()();
+  IntColumn get quantity => integer()(); // Qtd atual restante na prateleira/carrinho
+  IntColumn get initialQty => integer().nullable()(); // Compatibilidade v4..v8
   TextColumn get expiryDate => text()(); // DV: YYYY-MM-DD
-  TextColumn get status => text().withDefault(const Constant('ativo'))(); // ativo, reduzido, retirado
+  TextColumn get status => text().withDefault(const Constant('ativo'))();
   TextColumn get reducedAt => text().nullable()();
+
+  // v9: Origem do lote, recebimento do CD, check-ins não-destrutivos e fechamento 48h
+  TextColumn get batchOrigin =>
+      text().withDefault(const Constant('prateleira_inicial'))(); // 'recebimento' ou 'prateleira_inicial'
+  TextColumn get receivedDate => text().nullable()(); // YYYY-MM-DD (Dia Zero do produto industrial)
+  IntColumn get receivedQty => integer().nullable()(); // Qtd original do caminhão (denominador imutável)
+  IntColumn get lastCountedQty => integer().nullable()(); // Última contagem na prateleira (Perto de Vencimento)
+  DateTimeColumn get lastCountedAt => dateTime().nullable()();
+  IntColumn get discountEntryQty => integer().nullable()(); // Qtd ao entrar no carrinho/desconto
+  DateTimeColumn get closedAt => dateTime().nullable()();
+  BoolColumn get autoClosed => boolean().withDefault(const Constant(false))();
+
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
   @override
@@ -234,13 +248,14 @@ class StockAlerts extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// 14. Diário da Padaria — Contexto Diário
+/// 14. Diário da Padaria — Contexto Diário (v9: adiciona Evento na Igreja e Calor Intenso)
 @DataClassName('DailyContext')
 class DailyContexts extends Table {
   TextColumn get id => text()(); // YYYY-MM-DD
   TextColumn get dateIso => text()(); // YYYY-MM-DD
   TextColumn get weather => text().withDefault(const Constant('normal'))();
   BoolColumn get eveningSupervisorDiscount => boolean().withDefault(const Constant(false))();
+  BoolColumn get isChurchEvent => boolean().withDefault(const Constant(false))(); // v9: Evento na Igreja
   BoolColumn get isAnomaly => boolean().withDefault(const Constant(false))();
   TextColumn get anomalyReason => text().nullable()();
   TextColumn get labNote => text().nullable()();
@@ -300,6 +315,24 @@ class AppSettings extends Table {
   Set<Column> get primaryKey => {key};
 }
 
+/// 18. Consumo de Pacotes Fechados de Freezer (v9: Rendimento empírico por Pacote Reserva)
+@DataClassName('FreezerBagConsumptionLog')
+class FreezerBagConsumptionLogs extends Table {
+  TextColumn get id => text()(); // UUID
+  TextColumn get productId => text().references(Products, #id)();
+  TextColumn get sourceFreezer => text().withDefault(const Constant('padaria'))(); // padaria, branco, vidro
+  IntColumn get bagsConsumed => integer()(); // Pacotes fechados consumidos (>= 1)
+  TextColumn get reason => text().withDefault(const Constant('abrir_pacote'))(); // abrir_pacote, ajuste_saida
+  TextColumn get consumedDate => text()(); // YYYY-MM-DD
+  TextColumn get openPackageId => text().nullable()(); // Vínculo para Undo (30s)
+  TextColumn get cdReceiptId => text().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DriftDatabase(tables: [
   Products,
   CdReceipts,
@@ -318,12 +351,13 @@ class AppSettings extends Table {
   IndustrialPerdaEntries,
   InventoryAudits,
   AppSettings,
+  FreezerBagConsumptionLogs,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => _kCurrentSchemaVersion;
 
   Future<void> _addColumnIfMissing(
     Migrator m,
@@ -350,6 +384,7 @@ class AppDatabase extends _$AppDatabase {
         final perdas = await select(perdaEntries).get();
         final receipts = await select(cdReceipts).get();
         final opens = await select(openPackages).get();
+        final bagLogs = await select(freezerBagConsumptionLogs).get();
 
         final refCounts = <String, int>{};
         for (final f in fornadas) {
@@ -363,6 +398,9 @@ class AppDatabase extends _$AppDatabase {
         }
         for (final o in opens) {
           refCounts[o.productId] = (refCounts[o.productId] ?? 0) + 1;
+        }
+        for (final b in bagLogs) {
+          refCounts[b.productId] = (refCounts[b.productId] ?? 0) + 1;
         }
 
         final grouped = <String, List<Product>>{};
@@ -424,6 +462,9 @@ class AppDatabase extends _$AppDatabase {
             );
             await (update(perdaEntries)..where((t) => t.productId.equals(dup.id))).write(
               PerdaEntriesCompanion(productId: Value(keep.id)),
+            );
+            await (update(freezerBagConsumptionLogs)..where((t) => t.productId.equals(dup.id))).write(
+              FreezerBagConsumptionLogsCompanion(productId: Value(keep.id)),
             );
             await (update(stockAlerts)
                   ..where((t) => t.itemType.equals('product') & t.itemId.equals(dup.id)))
@@ -655,8 +696,65 @@ class AppDatabase extends _$AppDatabase {
             await _addColumnIfMissing(m, cdReceipts, cdReceipts.expiryDate);
             await _addColumnIfMissing(m, consumables, consumables.barcode);
           }
+          if (from < 9) {
+            await _addColumnIfMissing(m, industrialBreads, industrialBreads.batchOrigin);
+            await _addColumnIfMissing(m, industrialBreads, industrialBreads.receivedDate);
+            await _addColumnIfMissing(m, industrialBreads, industrialBreads.receivedQty);
+            await _addColumnIfMissing(m, industrialBreads, industrialBreads.lastCountedQty);
+            await _addColumnIfMissing(m, industrialBreads, industrialBreads.lastCountedAt);
+            await _addColumnIfMissing(m, industrialBreads, industrialBreads.discountEntryQty);
+            await _addColumnIfMissing(m, industrialBreads, industrialBreads.closedAt);
+            await _addColumnIfMissing(m, industrialBreads, industrialBreads.autoClosed);
+
+            await _addColumnIfMissing(m, dailyContexts, dailyContexts.isChurchEvent);
+            await m.createTable(freezerBagConsumptionLogs);
+
+            // Atualiza status legados de Pães Industriais para o fluxo de 4 etapas v3.0
+            await customStatement(
+              "UPDATE industrial_breads SET status = 'no_carrinho_pedido' WHERE status = 'no_carrinho'",
+            );
+            await customStatement(
+              "UPDATE industrial_breads SET status = 'etiquetado' WHERE status = 'reduzido'",
+            );
+          }
         },
       );
+}
+
+/// Cria backup automático do arquivo SQLite local sempre que detectar versão anterior à atual (ex: v8 -> v9)
+Future<void> _backupDatabaseIfMigrationNeeded(File dbFile, Directory dbFolder) async {
+  try {
+    if (!await dbFile.exists()) return;
+    final length = await dbFile.length();
+    if (length < 100) return;
+
+    final raf = await dbFile.open();
+    final header = await raf.read(64);
+    await raf.close();
+    if (header.length < 64) return;
+
+    // Cabeçalho SQLite: bytes 60..63 armazenam PRAGMA user_version (big-endian)
+    final fileSchemaVersion =
+        (header[60] << 24) | (header[61] << 16) | (header[62] << 8) | header[63];
+
+    if (fileSchemaVersion > 0 && fileSchemaVersion < _kCurrentSchemaVersion) {
+      final backupDir = Directory(p.join(dbFolder.path, 'backups'));
+      if (!await backupDir.exists()) {
+        await backupDir.create(recursive: true);
+      }
+      final now = DateTime.now();
+      final stamp =
+          '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_'
+          '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
+      final backupPath = p.join(
+        backupDir.path,
+        'padaria_511_pre_v${_kCurrentSchemaVersion}_from_v${fileSchemaVersion}_$stamp.sqlite',
+      );
+      await dbFile.copy(backupPath);
+    }
+  } catch (_) {
+    // Nunca impede a abertura do banco caso o backup falhe
+  }
 }
 
 LazyDatabase _openConnection() {
@@ -667,6 +765,7 @@ LazyDatabase _openConnection() {
       await dbFolder.create(recursive: true);
     }
     final file = File(p.join(dbFolder.path, 'padaria_511.sqlite'));
+    await _backupDatabaseIfMigrationNeeded(file, dbFolder);
     return NativeDatabase.createInBackground(file);
   });
 }

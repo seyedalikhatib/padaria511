@@ -5,6 +5,8 @@ import 'package:uuid/uuid.dart';
 import '../../data/database/app_database.dart';
 import '../../data/database/database_provider.dart';
 import '../../data/files/item_file_manager.dart';
+import 'app_settings_service.dart';
+import 'production_service.dart';
 
 const _uuid = Uuid();
 
@@ -12,6 +14,8 @@ typedef ProductList = List<Product>;
 typedef OpenPackageList = List<OpenPackage>;
 typedef CdReceiptList = List<CdReceipt>;
 typedef ConsumableList = List<Consumable>;
+typedef FreezerBagConsumptionList = List<FreezerBagConsumptionLog>;
+typedef ProductYieldMap = Map<String, ProductYieldInfo>;
 
 const List<String> kProductCategories = [
   'Pães Franceses',
@@ -38,6 +42,45 @@ const Map<String, String> kPackagingLabels = {
   'donuts': 'Donuts / Mini Broa (Clamshell)',
   'bolo': 'Bolo (Bandeja + Tampa)',
 };
+
+/// Rendimento empírico por pacote fechado de freezer (calculado para frente conforme consumo real)
+class ProductYieldInfo {
+  final String productId;
+  final int bagsConsumed;
+  final int packsBaked;
+  final double? packsPerBag; // Embalagens de vitrine por 1 pacote fechado do freezer
+  final double avgDailyPacksBaked; // Média diária recente (para previsão de ruptura)
+  final String? trackingStartIso;
+
+  const ProductYieldInfo({
+    required this.productId,
+    required this.bagsConsumed,
+    required this.packsBaked,
+    required this.packsPerBag,
+    required this.avgDailyPacksBaked,
+    required this.trackingStartIso,
+  });
+
+  /// Considera confiável para previsão de Alertas a partir de 2 pacotes consumidos com fornadas registradas
+  bool get hasReliableYield => bagsConsumed >= 2 && packsPerBag != null && packsPerBag! > 0;
+}
+
+/// Token para desfazer (Undo 30s) uma abertura de pacote fechado
+class OpenPackageUndoToken {
+  final String openPackageId;
+  final String consumptionLogId;
+  final String productId;
+  final String sourceFreezer; // 'padaria', 'branco', 'vidro'
+  final String? cdReceiptId;
+
+  const OpenPackageUndoToken({
+    required this.openPackageId,
+    required this.consumptionLogId,
+    required this.productId,
+    required this.sourceFreezer,
+    this.cdReceiptId,
+  });
+}
 
 /// Ordena lotes fechados ativos por PVPS / FEFO (DV mais próxima primeiro; sem DV vai por último)
 List<CdReceipt> sortActiveReceiptsFefo(List<CdReceipt> receipts) {
@@ -118,6 +161,74 @@ final cdReceiptsStreamProvider = StreamProvider<CdReceiptList>((ref) {
   });
 });
 
+/// Histórico de consumo de pacotes fechados de freezer (base do Rendimento empírico)
+final freezerBagConsumptionLogsStreamProvider = StreamProvider<FreezerBagConsumptionList>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final query = db.select(db.freezerBagConsumptionLogs)
+    ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]);
+  return query.watch();
+});
+
+/// Calcula Rendimento por Pacote Reserva (embalagens assadas / pacotes fechados consumidos)
+/// de forma contínua para frente a partir do primeiro consumo registrado de cada produto.
+final productYieldMapProvider = Provider<ProductYieldMap>((ref) {
+  final bagLogs = ref.watch(freezerBagConsumptionLogsStreamProvider).valueOrNull ?? [];
+  final fornadas = ref.watch(allFornadaStreamProvider).valueOrNull ?? [];
+  final dayZero = ref.watch(registryDayZeroProvider);
+
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final cutoff14 = clampDateToDayZero(today.subtract(const Duration(days: 13)), dayZero);
+
+  // Média diária recente de pacotes assados (últimos 14d respeitando Dia Zero 07/12/2026)
+  final recentFornadas = fornadas.where((f) => !parseIsoDate(f.entryDate).isBefore(cutoff14)).toList();
+  final activeBakeDays = recentFornadas.map((f) => f.entryDate).toSet().length;
+  final dayDivisor = activeBakeDays > 0 ? activeBakeDays.toDouble() : 14.0;
+  final recentBakedByProd = <String, int>{};
+  for (final f in recentFornadas) {
+    recentBakedByProd[f.productId] = (recentBakedByProd[f.productId] ?? 0) + f.retailPacksQty;
+  }
+
+  // Agrupa pacotes fechados consumidos por produto e encontra a data inicial de rastreio de cada um
+  final bagsByProd = <String, int>{};
+  final startDateByProd = <String, String>{};
+  for (final log in bagLogs) {
+    bagsByProd[log.productId] = (bagsByProd[log.productId] ?? 0) + log.bagsConsumed;
+    final prev = startDateByProd[log.productId];
+    if (prev == null || log.consumedDate.compareTo(prev) < 0) {
+      startDateByProd[log.productId] = log.consumedDate;
+    }
+  }
+
+  // Soma embalagens assadas a partir da data inicial de rastreio de pacotes daquele produto
+  final bakedSinceStartByProd = <String, int>{};
+  for (final f in fornadas) {
+    final startIso = startDateByProd[f.productId];
+    if (startIso == null) continue;
+    if (f.entryDate.compareTo(startIso) >= 0) {
+      bakedSinceStartByProd[f.productId] = (bakedSinceStartByProd[f.productId] ?? 0) + f.retailPacksQty;
+    }
+  }
+
+  final productIds = {...bagsByProd.keys, ...recentBakedByProd.keys};
+  final out = <String, ProductYieldInfo>{};
+  for (final pid in productIds) {
+    final bags = bagsByProd[pid] ?? 0;
+    final bakedSinceStart = bakedSinceStartByProd[pid] ?? 0;
+    final yieldVal = (bags > 0 && bakedSinceStart > 0) ? (bakedSinceStart / bags) : null;
+    final avgDaily = (recentBakedByProd[pid] ?? 0) / dayDivisor;
+    out[pid] = ProductYieldInfo(
+      productId: pid,
+      bagsConsumed: bags,
+      packsBaked: bakedSinceStart,
+      packsPerBag: yieldVal,
+      avgDailyPacksBaked: avgDaily,
+      trackingStartIso: startDateByProd[pid],
+    );
+  }
+  return out;
+});
+
 /// Lista reativa de consumíveis (Embalagens, Preparo, Higienização, Sanitização)
 final consumablesStreamProvider = StreamProvider<ConsumableList>((ref) {
   final db = ref.watch(appDatabaseProvider);
@@ -137,6 +248,8 @@ class InventoryService {
 
   InventoryService(this.db, this.fileManager, this.ref);
 
+  String _todayIso() => DateFormat('yyyy-MM-dd').format(DateTime.now());
+
   DateTime? _parseIsoDateOrNull(String? iso) {
     if (iso == null || iso.trim().isEmpty) return null;
     try {
@@ -149,7 +262,6 @@ class InventoryService {
   }
 
   /// Calcula validade Pós-Aberto padrão DIA inclusiva: openedAt + (days - 1) dias
-  /// (ex: 15 dias -> +14 dias: 10/12 -> 24/12) e limita pela DV do pacote fechado se for anterior.
   DateTime computePostOpenExpiry({
     required DateTime openedAt,
     required int postOpenValidityDays,
@@ -164,7 +276,88 @@ class InventoryService {
     return standardExpiry;
   }
 
-  /// Ajusta quantidade de pacotes fechados em qualquer um dos 3 freezers
+  /// Edita as quantidades nos 3 freezers a partir da janela dedicada de edição.
+  /// Se [countReductionAsConsumption] for true (padrão), qualquer redução é registrada como consumo
+  /// para cálculo de Rendimento; desmarcar evita que correções de digitação distorçam o cálculo.
+  Future<void> updateProductFreezerCounts({
+    required Product product,
+    required int newPadaria,
+    required int newBranco,
+    required int newVidro,
+    bool countReductionAsConsumption = true,
+  }) async {
+    final safePad = newPadaria.clamp(0, 9999);
+    final safeBra = newBranco.clamp(0, 9999);
+    final safeVid = newVidro.clamp(0, 9999);
+    final now = DateTime.now();
+    final todayIso = _todayIso();
+
+    final redPad = (product.qtyPadariaFechados - safePad).clamp(0, 9999);
+    final redBra = (product.qtyReservaBranco - safeBra).clamp(0, 9999);
+    final redVid = (product.qtyReservaVidro - safeVid).clamp(0, 9999);
+    final nextTotal = safePad + safeBra + safeVid;
+
+    await db.transaction(() async {
+      await (db.update(db.products)..where((t) => t.id.equals(product.id))).write(
+        ProductsCompanion(
+          qtyPadariaFechados: Value(safePad),
+          qtyReservaBranco: Value(safeBra),
+          qtyReservaVidro: Value(safeVid),
+          isOutOfStock: Value(nextTotal > 0 ? false : product.isOutOfStock),
+          updatedAt: Value(now),
+        ),
+      );
+
+      if (countReductionAsConsumption) {
+        if (redPad > 0) {
+          await db.into(db.freezerBagConsumptionLogs).insert(
+                FreezerBagConsumptionLogsCompanion.insert(
+                  id: _uuid.v4(),
+                  productId: product.id,
+                  sourceFreezer: const Value('padaria'),
+                  bagsConsumed: redPad,
+                  reason: const Value('ajuste_saida'),
+                  consumedDate: todayIso,
+                  createdAt: Value(now),
+                  updatedAt: Value(now),
+                ),
+              );
+        }
+        if (redBra > 0) {
+          await db.into(db.freezerBagConsumptionLogs).insert(
+                FreezerBagConsumptionLogsCompanion.insert(
+                  id: _uuid.v4(),
+                  productId: product.id,
+                  sourceFreezer: const Value('branco'),
+                  bagsConsumed: redBra,
+                  reason: const Value('ajuste_saida'),
+                  consumedDate: todayIso,
+                  createdAt: Value(now),
+                  updatedAt: Value(now),
+                ),
+              );
+        }
+        if (redVid > 0) {
+          await db.into(db.freezerBagConsumptionLogs).insert(
+                FreezerBagConsumptionLogsCompanion.insert(
+                  id: _uuid.v4(),
+                  productId: product.id,
+                  sourceFreezer: const Value('vidro'),
+                  bagsConsumed: redVid,
+                  reason: const Value('ajuste_saida'),
+                  consumedDate: todayIso,
+                  createdAt: Value(now),
+                  updatedAt: Value(now),
+                ),
+              );
+        }
+      }
+    });
+
+    await fileManager.exportDatabaseToFile();
+  }
+
+  /// Ajusta quantidade de pacotes fechados (compatibilidade com fluxos de transferência)
   Future<void> adjustFreezerQty(
     Product product, {
     int deltaPadaria = 0,
@@ -180,6 +373,7 @@ class InventoryService {
         qtyPadariaFechados: Value(newPadaria),
         qtyReservaBranco: Value(newBranco),
         qtyReservaVidro: Value(newVidro),
+        isOutOfStock: Value((newPadaria + newBranco + newVidro) > 0 ? false : product.isOutOfStock),
         updatedAt: Value(DateTime.now()),
       ),
     );
@@ -203,17 +397,24 @@ class InventoryService {
     }
   }
 
-  /// Abre 1 pacote fechado no Freezer da Padaria -> registra Pós Aberto com regra inclusiva DIA +(days-1)
-  /// e teto automático na DV do lote fechado (PVPS / FEFO).
-  Future<bool> openPackage(
+  /// Abre 1 pacote fechado de um freezer específico ('padaria', 'branco' ou 'vidro'),
+  /// registra Pós-Aberto, contabiliza consumo para Rendimento e retorna token para Undo 30s.
+  Future<OpenPackageUndoToken?> openPackageWithUndo(
     Product product, {
+    required String sourceFreezer, // 'padaria', 'branco', 'vidro'
     String? cdReceiptId,
     String? cdReceivedDateIso,
     String? sealedExpiryDateIso,
   }) async {
-    if (product.qtyPadariaFechados <= 0) return false;
-    final now = DateTime.now();
+    final available = switch (sourceFreezer) {
+      'padaria' => product.qtyPadariaFechados,
+      'branco' => product.qtyReservaBranco,
+      'vidro' => product.qtyReservaVidro,
+      _ => 0,
+    };
+    if (available <= 0) return null;
 
+    final now = DateTime.now();
     CdReceipt? linkedReceipt;
     if (cdReceiptId != null && cdReceiptId.isNotEmpty) {
       linkedReceipt =
@@ -223,7 +424,8 @@ class InventoryService {
             ..where((t) => t.productId.equals(product.id) & t.remainingSealedQty.isBiggerThanValue(0)))
           .get();
       final fefo = sortActiveReceiptsFefo(prodReceipts);
-      if (fefo.isNotEmpty) linkedReceipt = fefo.first;
+      final sameFreezer = fefo.where((r) => r.destinationFreezer == sourceFreezer).toList();
+      linkedReceipt = sameFreezer.isNotEmpty ? sameFreezer.first : (fefo.isNotEmpty ? fefo.first : null);
     }
 
     final effectiveReceiptId = cdReceiptId ?? linkedReceipt?.id;
@@ -236,16 +438,29 @@ class InventoryService {
       sealedExpiryDateIso: effectiveSealedDv,
     );
 
+    final openPkgId = _uuid.v4();
+    final consLogId = _uuid.v4();
+    String? decrementedReceiptId;
+
     await db.transaction(() async {
       await (db.update(db.products)..where((t) => t.id.equals(product.id))).write(
         ProductsCompanion(
-          qtyPadariaFechados: Value(product.qtyPadariaFechados - 1),
+          qtyPadariaFechados: Value(
+            sourceFreezer == 'padaria' ? product.qtyPadariaFechados - 1 : product.qtyPadariaFechados,
+          ),
+          qtyReservaBranco: Value(
+            sourceFreezer == 'branco' ? product.qtyReservaBranco - 1 : product.qtyReservaBranco,
+          ),
+          qtyReservaVidro: Value(
+            sourceFreezer == 'vidro' ? product.qtyReservaVidro - 1 : product.qtyReservaVidro,
+          ),
           updatedAt: Value(now),
         ),
       );
+
       await db.into(db.openPackages).insert(
             OpenPackagesCompanion.insert(
-              id: _uuid.v4(),
+              id: openPkgId,
               productId: product.id,
               openedAt: now,
               expiresAt: expires,
@@ -254,8 +469,25 @@ class InventoryService {
               updatedAt: Value(now),
             ),
           );
+
+      await db.into(db.freezerBagConsumptionLogs).insert(
+            FreezerBagConsumptionLogsCompanion.insert(
+              id: consLogId,
+              productId: product.id,
+              sourceFreezer: Value(sourceFreezer),
+              bagsConsumed: 1,
+              reason: const Value('abrir_pacote'),
+              consumedDate: _todayIso(),
+              openPackageId: Value(openPkgId),
+              cdReceiptId: Value(effectiveReceiptId),
+              createdAt: Value(now),
+              updatedAt: Value(now),
+            ),
+          );
+
       if (linkedReceipt != null && linkedReceipt.remainingSealedQty > 0) {
         final target = linkedReceipt;
+        decrementedReceiptId = target.id;
         await (db.update(db.cdReceipts)..where((t) => t.id.equals(target.id))).write(
           CdReceiptsCompanion(
             remainingSealedQty: Value((target.remainingSealedQty - 1).clamp(0, 9999)),
@@ -264,66 +496,88 @@ class InventoryService {
         );
       }
     });
-    return true;
+
+    return OpenPackageUndoToken(
+      openPackageId: openPkgId,
+      consumptionLogId: consLogId,
+      productId: product.id,
+      sourceFreezer: sourceFreezer,
+      cdReceiptId: decrementedReceiptId,
+    );
   }
 
-  /// Fallback inteligente: quando Freezer Padaria = 0 mas Reserva (Branco ou Vidro) tem estoque,
-  /// transfere 1 pacote da Reserva e abre imediatamente (em 1 único toque).
+  /// Desfaz uma abertura de pacote (Undo 30s), devolvendo o pacote ao freezer exato e removendo o log
+  Future<void> undoOpenPackage(OpenPackageUndoToken token) async {
+    final now = DateTime.now();
+    await db.transaction(() async {
+      final prod = await (db.select(db.products)..where((t) => t.id.equals(token.productId))).getSingleOrNull();
+      if (prod != null) {
+        await (db.update(db.products)..where((t) => t.id.equals(prod.id))).write(
+          ProductsCompanion(
+            qtyPadariaFechados: Value(
+              token.sourceFreezer == 'padaria' ? prod.qtyPadariaFechados + 1 : prod.qtyPadariaFechados,
+            ),
+            qtyReservaBranco: Value(
+              token.sourceFreezer == 'branco' ? prod.qtyReservaBranco + 1 : prod.qtyReservaBranco,
+            ),
+            qtyReservaVidro: Value(
+              token.sourceFreezer == 'vidro' ? prod.qtyReservaVidro + 1 : prod.qtyReservaVidro,
+            ),
+            isOutOfStock: const Value(false),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+
+      await (db.delete(db.openPackages)..where((t) => t.id.equals(token.openPackageId))).go();
+      await (db.delete(db.freezerBagConsumptionLogs)..where((t) => t.id.equals(token.consumptionLogId))).go();
+
+      if (token.cdReceiptId != null) {
+        final rec = await (db.select(db.cdReceipts)..where((t) => t.id.equals(token.cdReceiptId!)))
+            .getSingleOrNull();
+        if (rec != null) {
+          await (db.update(db.cdReceipts)..where((t) => t.id.equals(rec.id))).write(
+            CdReceiptsCompanion(
+              remainingSealedQty: Value((rec.remainingSealedQty + 1).clamp(0, 9999)),
+              updatedAt: Value(now),
+            ),
+          );
+        }
+      }
+    });
+  }
+
+  /// Wrapper compatível para abertura direta do Freezer da Padaria
+  Future<bool> openPackage(
+    Product product, {
+    String? cdReceiptId,
+    String? cdReceivedDateIso,
+    String? sealedExpiryDateIso,
+  }) async {
+    final token = await openPackageWithUndo(
+      product,
+      sourceFreezer: 'padaria',
+      cdReceiptId: cdReceiptId,
+      cdReceivedDateIso: cdReceivedDateIso,
+      sealedExpiryDateIso: sealedExpiryDateIso,
+    );
+    return token != null;
+  }
+
+  /// Wrapper compatível para abertura a partir da Área de Reserva (Branco ou Vidro)
   Future<bool> transferFromReservaAndOpen(
     Product product, {
     required String fromFreezer, // 'branco' ou 'vidro'
     CdReceipt? receipt,
   }) async {
-    final available = fromFreezer == 'branco' ? product.qtyReservaBranco : product.qtyReservaVidro;
-    if (available <= 0) return false;
-
-    final now = DateTime.now();
-    CdReceipt? linkedReceipt = receipt;
-    if (linkedReceipt == null) {
-      final prodReceipts = await (db.select(db.cdReceipts)
-            ..where((t) => t.productId.equals(product.id) & t.remainingSealedQty.isBiggerThanValue(0)))
-          .get();
-      final fefo = sortActiveReceiptsFefo(prodReceipts);
-      final fromSameFreezer = fefo.where((r) => r.destinationFreezer == fromFreezer).toList();
-      linkedReceipt = fromSameFreezer.isNotEmpty ? fromSameFreezer.first : (fefo.isNotEmpty ? fefo.first : null);
-    }
-
-    final expires = computePostOpenExpiry(
-      openedAt: now,
-      postOpenValidityDays: product.postOpenValidityDays,
-      sealedExpiryDateIso: linkedReceipt?.expiryDate,
+    final token = await openPackageWithUndo(
+      product,
+      sourceFreezer: fromFreezer,
+      cdReceiptId: receipt?.id,
+      cdReceivedDateIso: receipt?.receivedDate,
+      sealedExpiryDateIso: receipt?.expiryDate,
     );
-
-    await db.transaction(() async {
-      await (db.update(db.products)..where((t) => t.id.equals(product.id))).write(
-        ProductsCompanion(
-          qtyReservaBranco: Value(fromFreezer == 'branco' ? product.qtyReservaBranco - 1 : product.qtyReservaBranco),
-          qtyReservaVidro: Value(fromFreezer == 'vidro' ? product.qtyReservaVidro - 1 : product.qtyReservaVidro),
-          updatedAt: Value(now),
-        ),
-      );
-      await db.into(db.openPackages).insert(
-            OpenPackagesCompanion.insert(
-              id: _uuid.v4(),
-              productId: product.id,
-              openedAt: now,
-              expiresAt: expires,
-              cdReceiptId: Value(linkedReceipt?.id),
-              cdReceivedDate: Value(linkedReceipt?.receivedDate),
-              updatedAt: Value(now),
-            ),
-          );
-      if (linkedReceipt != null && linkedReceipt.remainingSealedQty > 0) {
-        final target = linkedReceipt;
-        await (db.update(db.cdReceipts)..where((t) => t.id.equals(target.id))).write(
-          CdReceiptsCompanion(
-            remainingSealedQty: Value((target.remainingSealedQty - 1).clamp(0, 9999)),
-            updatedAt: Value(now),
-          ),
-        );
-      }
-    });
-    return true;
+    return token != null;
   }
 
   /// Finaliza (zera) um pacote aberto no Freezer da Padaria
@@ -334,6 +588,17 @@ class InventoryService {
         isFinished: const Value(true),
         finishedAt: Value(now),
         updatedAt: Value(now),
+      ),
+    );
+  }
+
+  /// Reabre um pacote finalizado (usado no Undo 30s)
+  Future<void> reopenFinishedPackage(String openPackageId) async {
+    await (db.update(db.openPackages)..where((t) => t.id.equals(openPackageId))).write(
+      OpenPackagesCompanion(
+        isFinished: const Value(false),
+        finishedAt: const Value(null),
+        updatedAt: Value(DateTime.now()),
       ),
     );
   }
@@ -385,8 +650,7 @@ class InventoryService {
     });
   }
 
-  /// Cadastra ou edita DV de um lote fechado já existente na Reserva (ideal para auditoria de sábado)
-  /// sem alterar o contador atual dos freezers (a menos que [addToFreezerCount] seja true).
+  /// Cadastra ou edita DV de um lote fechado já existente na Reserva
   Future<void> saveSealedLot({
     String? existingId,
     required Product product,
@@ -401,8 +665,9 @@ class InventoryService {
     final safeQty = remainingSealedQty.clamp(0, 9999);
     final cleanExpiry = (expiryDateIso == null || expiryDateIso.trim().isEmpty) ? null : expiryDateIso.trim();
     final cleanNote = (batchNote == null || batchNote.trim().isEmpty) ? null : batchNote.trim();
-    final effectiveReceived =
-        (receivedDateIso == null || receivedDateIso.trim().isEmpty) ? DateFormat('yyyy-MM-dd').format(now) : receivedDateIso.trim();
+    final effectiveReceived = (receivedDateIso == null || receivedDateIso.trim().isEmpty)
+        ? DateFormat('yyyy-MM-dd').format(now)
+        : receivedDateIso.trim();
 
     if (existingId == null) {
       if (addToFreezerCount && safeQty > 0) {
@@ -444,7 +709,7 @@ class InventoryService {
     }
   }
 
-  /// Remove um lote fechado de DV da lista de rastreio (não altera o contador dos freezers)
+  /// Remove um lote fechado de DV da lista de rastreio
   Future<void> deleteCdReceipt(String receiptId) async {
     await (db.delete(db.cdReceipts)..where((t) => t.id.equals(receiptId))).go();
   }
@@ -518,9 +783,9 @@ class InventoryService {
     ref.invalidate(catalogSummaryProvider);
   }
 
-  /// Ajusta estoque fechado de um consumível (suporta 0.5 para Celofane)
-  Future<void> adjustConsumableQty(Consumable item, double delta) async {
-    final nextQty = (item.sealedQty + delta).clamp(0.0, 99999.0);
+  /// Define quantidade absoluta de um consumível (usado na janela dedicada de edição)
+  Future<void> setConsumableQty(Consumable item, double newSealedQty) async {
+    final nextQty = newSealedQty.clamp(0.0, 99999.0);
     await (db.update(db.consumables)..where((t) => t.id.equals(item.id))).write(
       ConsumablesCompanion(
         sealedQty: Value(nextQty),
@@ -528,6 +793,11 @@ class InventoryService {
       ),
     );
     await fileManager.exportDatabaseToFile();
+  }
+
+  /// Ajusta estoque fechado de um consumível (suporta 0.5 para Celofane)
+  Future<void> adjustConsumableQty(Consumable item, double delta) async {
+    await setConsumableQty(item, item.sealedQty + delta);
   }
 
   /// Registra abertura de consumível para cálculo de velocidade de consumo (Burn-Rate)

@@ -34,9 +34,9 @@ class WeekdayPatternPoint {
   double get lossPercent => totalFornada > 0 ? (totalPerda / totalFornada) * 100.0 : 0.0;
 }
 
-/// 2. Impacto do Clima & Contexto (Normal vs Chuva vs Tempestade vs Férias)
+/// 2. Impacto do Clima & Contexto (Normal, Chuva, Tempestade, Calor Intenso, Férias)
 class WeatherImpactPoint {
-  final String weatherKey; // normal, chuva, tempestade, ferias
+  final String weatherKey;
   final String label;
   final int daysCount;
   final int totalFornada;
@@ -56,6 +56,28 @@ class WeatherImpactPoint {
   double get avgVenda => daysCount > 0 ? totalVenda / daysCount : 0.0;
   double get avgPerda => daysCount > 0 ? totalPerda / daysCount : 0.0;
   double get lossPercent => totalFornada > 0 ? (totalPerda / totalFornada) * 100.0 : 0.0;
+}
+
+/// 2b. Impacto isolado de dias com Evento na Igreja vs. Dias Regulares
+class ChurchEventImpactStat {
+  final int churchDaysCount;
+  final double churchAvgVenda;
+  final double churchAvgPerda;
+  final double churchLossPercent;
+  final double normalAvgVenda;
+
+  const ChurchEventImpactStat({
+    required this.churchDaysCount,
+    required this.churchAvgVenda,
+    required this.churchAvgPerda,
+    required this.churchLossPercent,
+    required this.normalAvgVenda,
+  });
+
+  double? get liftPercent =>
+      (churchDaysCount > 0 && normalAvgVenda > 0)
+          ? ((churchAvgVenda - normalAvgVenda) / normalAvgVenda) * 100.0
+          : null;
 }
 
 /// 3. Linha do Mapa de Calor (Produto x Dia da Semana)
@@ -84,16 +106,17 @@ class ProductHeatmapRow {
   double get overallLossPercent => totalFornada > 0 ? (totalPerda / totalFornada) * 100.0 : 0.0;
 }
 
-/// 4. Tendência Diária com Contexto de Clima / Feriado SP / Férias / Promo / Anomalia
+/// 4. Tendência Diária com Contexto (Clima, Calor Intenso, Feriado SP, Férias, Evento na Igreja, Promo, Anomalia)
 class DailyTrendPoint {
   final String dateIso;
   final DateTime date;
   final int fornada;
   final int perda;
   final int venda;
-  final String weather; // normal, chuva, tempestade, ferias
+  final String weather; // normal, chuva, tempestade, calor_intenso, ferias
   final bool isHoliday;
   final String? holidayName;
+  final bool isChurchEvent;
   final bool hasPromo;
   final bool eveningDiscount;
   final bool isAnomaly;
@@ -109,6 +132,7 @@ class DailyTrendPoint {
     required this.weather,
     required this.isHoliday,
     this.holidayName,
+    this.isChurchEvent = false,
     required this.hasPromo,
     required this.eveningDiscount,
     required this.isAnomaly,
@@ -153,7 +177,7 @@ class BrandWasteSplit {
   int get total => demandPacks + executionPacks + cdQualityPacks;
 }
 
-/// 6. Horizonte de Validade (DV) & Taxa de Resgate — Pães Industriais
+/// 6. Horizonte de Validade (DV) & Métricas 3-Vias — Pães Industriais (sem Dia Zero global)
 class IndustrialDvBucket {
   final String label;
   final String key; // vencido, d0_2, d3_5, d6_10, d10_plus
@@ -172,10 +196,19 @@ class IndustrialHorizonStats {
   final List<IndustrialDvBucket> liveBuckets;
   final int totalActiveBatches;
   final int totalActiveUnits;
+
+  // Métricas de Resgate no Carrinho de Desconto (compatível com Análises)
   final int discountedBatchesPeriod;
   final int discountedInitialUnits;
   final int discountedRescuedUnits;
   final int discountedRetiredUnits;
+
+  // Divisão 3-Métricas v3.0 (somente lotes 'recebimento' — prateleira_inicial fora do denominador de %)
+  final int receivedBatchesPeriod;
+  final int totalReceivedUnits;
+  final int fullPriceSoldUnits;
+  final int receivedLossUnits;
+  final int preAppLossUnits;
 
   const IndustrialHorizonStats({
     required this.liveBuckets,
@@ -185,10 +218,21 @@ class IndustrialHorizonStats {
     required this.discountedInitialUnits,
     required this.discountedRescuedUnits,
     required this.discountedRetiredUnits,
+    this.receivedBatchesPeriod = 0,
+    this.totalReceivedUnits = 0,
+    this.fullPriceSoldUnits = 0,
+    this.receivedLossUnits = 0,
+    this.preAppLossUnits = 0,
   });
 
   double get rescueRatePercent =>
       discountedInitialUnits > 0 ? (discountedRescuedUnits / discountedInitialUnits) * 100.0 : 0.0;
+
+  double get fullPriceSellThroughPercent =>
+      totalReceivedUnits > 0 ? (fullPriceSoldUnits / totalReceivedUnits) * 100.0 : 0.0;
+
+  double get trueBatchLossPercent =>
+      totalReceivedUnits > 0 ? (receivedLossUnits / totalReceivedUnits) * 100.0 : 0.0;
 }
 
 /// 7. Mapa dos 3 Freezers & Envelhecimento de Pacotes Abertos
@@ -279,7 +323,7 @@ class CleaningComplianceStat {
   double get compliancePercent => evaluatedCount > 0 ? (doneCount / evaluatedCount) * 100.0 : 100.0;
 }
 
-/// Snapshot completo de Análises para uma janela de N dias (respeitando Dia Zero 07/12/2026)
+/// Snapshot completo de Análises para uma janela de N dias (Assados respeitam Dia Zero 07/12/2026)
 class AnalyticsSnapshot {
   final int periodDays;
   final DateTime effectiveStartDate;
@@ -290,6 +334,7 @@ class AnalyticsSnapshot {
   final int qualityDefectsCount;
   final List<WeekdayPatternPoint> weekdayPattern;
   final Map<String, List<WeatherImpactPoint>> weatherByCategory;
+  final ChurchEventImpactStat churchEventImpact;
   final List<ProductHeatmapRow> heatmapRows;
   final List<DailyTrendPoint> dailyTrend;
   final ThreeWayWasteSummary threeWayWaste;
@@ -315,6 +360,7 @@ class AnalyticsSnapshot {
     required this.qualityDefectsCount,
     required this.weekdayPattern,
     required this.weatherByCategory,
+    required this.churchEventImpact,
     required this.heatmapRows,
     required this.dailyTrend,
     required this.threeWayWaste,
@@ -338,7 +384,7 @@ class AnalyticsSnapshot {
   }
 }
 
-/// Provider reativo que recalcula todos os gráficos e métricas a partir do Dia Zero (07/12/2026)
+/// Provider reativo que recalcula todos os gráficos e métricas (v3.0.0)
 final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>, int>((ref, periodDays) {
   final productsAsync = ref.watch(productsStreamProvider);
   final fornadasAsync = ref.watch(allFornadaStreamProvider);
@@ -348,6 +394,7 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
   final cleaningLogsAsync = ref.watch(allCleaningLogsStreamProvider);
   final contextsAsync = ref.watch(allDailyContextsStreamProvider);
   final industrialsAsync = ref.watch(industrialBreadsStreamProvider);
+  final indPerdasAsync = ref.watch(industrialPerdaStreamProvider);
   final openPackagesAsync = ref.watch(activeOpenPackagesStreamProvider);
   final dayZero = ref.watch(registryDayZeroProvider);
 
@@ -359,6 +406,7 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
       cleaningLogsAsync.isLoading ||
       contextsAsync.isLoading ||
       industrialsAsync.isLoading ||
+      indPerdasAsync.isLoading ||
       openPackagesAsync.isLoading) {
     return const AsyncValue.loading();
   }
@@ -371,12 +419,14 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
   final allCleaningLogs = cleaningLogsAsync.valueOrNull ?? [];
   final allContexts = contextsAsync.valueOrNull ?? [];
   final allIndustrials = industrialsAsync.valueOrNull ?? [];
+  final allIndPerdas = indPerdasAsync.valueOrNull ?? [];
   final activeOpenPackages = openPackagesAsync.valueOrNull ?? [];
 
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
-  // Clampa janela ao Dia Zero (07/12/2026) — ignora dados anteriores apenas em gráficos e análises
+  // Assados e POP-14 respeitam o Dia Zero (07/12/2026); Industriais NÃO usam Dia Zero global
   final cutoff = clampDateToDayZero(today.subtract(Duration(days: periodDays - 1)), dayZero);
+  final industrialCutoff = today.subtract(Duration(days: periodDays - 1));
 
   final prodMap = {for (final p in products) p.id: p};
   final taskMap = {for (final t in tasks) t.id: t};
@@ -423,8 +473,14 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
   final totalVenda = (totalFornada - totalPerda).clamp(0, 999999);
   final overallLossPct = totalFornada > 0 ? (totalPerda / totalFornada) * 100.0 : 0.0;
 
-  // 2. Impacto do Clima & Contexto (Normal, Chuva, Tempestade, Férias)
-  const weatherOrder = [kWeatherNormal, kWeatherChuva, kWeatherTempestade, kWeatherFerias];
+  // 2. Impacto do Clima & Contexto (Normal, Chuva, Tempestade, Calor Intenso, Férias)
+  const weatherOrder = [
+    kWeatherNormal,
+    kWeatherChuva,
+    kWeatherTempestade,
+    kWeatherCalorIntenso,
+    kWeatherFerias,
+  ];
 
   List<WeatherImpactPoint> buildWeatherList(String? categoryFilter) {
     final fByW = <String, int>{for (final k in weatherOrder) k: 0};
@@ -465,6 +521,44 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
     'Todas': buildWeatherList(null),
     for (final cat in kProductCategories) cat: buildWeatherList(cat),
   };
+
+  // 2b. Impacto de Evento na Igreja vs. Dias Regulares (sem evento/feriado/anomalia)
+  final periodFornByDate = <String, int>{};
+  final periodPerdaByDate = <String, int>{};
+  for (final f in periodFornadas) {
+    periodFornByDate[f.entryDate] = (periodFornByDate[f.entryDate] ?? 0) + f.retailPacksQty;
+  }
+  for (final p in periodPerdas) {
+    periodPerdaByDate[p.originDate] = (periodPerdaByDate[p.originDate] ?? 0) + p.retailPacksQty;
+  }
+  int churchDays = 0;
+  int churchForn = 0;
+  int churchPerda = 0;
+  int churchVenda = 0;
+  int regularDays = 0;
+  int regularVenda = 0;
+  for (final dateIso in periodFornByDate.keys) {
+    final ctx = ctxMap[dateIso];
+    final f = periodFornByDate[dateIso] ?? 0;
+    final l = periodPerdaByDate[dateIso] ?? 0;
+    final v = (f - l).clamp(0, 999999);
+    if (ctx?.isChurchEvent == true) {
+      churchDays++;
+      churchForn += f;
+      churchPerda += l;
+      churchVenda += v;
+    } else if (ctx?.isAnomaly != true && !SpHolidaysCalendar.isSpecialDay(parseIsoDate(dateIso))) {
+      regularDays++;
+      regularVenda += v;
+    }
+  }
+  final churchEventImpact = ChurchEventImpactStat(
+    churchDaysCount: churchDays,
+    churchAvgVenda: churchDays > 0 ? churchVenda / churchDays : 0.0,
+    churchAvgPerda: churchDays > 0 ? churchPerda / churchDays : 0.0,
+    churchLossPercent: churchForn > 0 ? (churchPerda / churchForn) * 100.0 : 0.0,
+    normalAvgVenda: regularDays > 0 ? regularVenda / regularDays : 0.0,
+  );
 
   // 3. Tendência Diária (começa no máximo em Dia Zero 07/12/2026)
   final maxTrendDays = periodDays > 30 ? 30 : periodDays;
@@ -508,6 +602,7 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
         weather: ctx?.weather ?? kWeatherNormal,
         isHoliday: holiday != null,
         holidayName: holiday?.name,
+        isChurchEvent: ctx?.isChurchEvent ?? false,
         hasPromo: promoByDate[iso] ?? false,
         eveningDiscount: ctx?.eveningSupervisorDiscount ?? false,
         isAnomaly: ctx?.isAnomaly ?? false,
@@ -641,12 +736,26 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
       .toList()
     ..sort((a, b) => b.total.compareTo(a.total));
 
-  // 5. Horizonte DV & Taxa de Resgate — Pães Industriais (integra fluxo 4 etapas Vendido 0 perda)
-  final liveIndustrials = allIndustrials.where((b) => !isIndustrialBatchClosed(b.status)).toList();
+  // 5. Horizonte DV & Divisão 3-Métricas — Pães Industriais (SEM Dia Zero global!)
+  final lossByBatch = <String, int>{};
+  int preAppLossUnits = 0;
+  final batchOriginById = {for (final b in allIndustrials) b.id: b.batchOrigin};
+  for (final ip in allIndPerdas) {
+    final bid = ip.breadBatchId;
+    if (bid != null && bid.isNotEmpty) {
+      lossByBatch[bid] = (lossByBatch[bid] ?? 0) + ip.quantity;
+    }
+    final inPeriod = !parseIsoDate(ip.loggedDate).isBefore(industrialCutoff);
+    if (inPeriod && (bid == null || batchOriginById[bid] != kIndustrialOriginRecebimento)) {
+      preAppLossUnits += ip.quantity;
+    }
+  }
+
+  final liveIndustrials = allIndustrials.where((b) => !isIndustrialBatchClosed(b.status) && b.quantity > 0).toList();
   int bVenc = 0, uVenc = 0;
-  int b02 = 0, u02 = 0;
-  int b35 = 0, u35 = 0;
-  int b610 = 0, u610 = 0;
+  int b01 = 0, u01 = 0;
+  int b23 = 0, u23 = 0;
+  int b410 = 0, u410 = 0;
   int b10p = 0, u10p = 0;
 
   for (final b in liveIndustrials) {
@@ -654,54 +763,59 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
     if (days < 0) {
       bVenc++;
       uVenc += b.quantity;
-    } else if (days <= 2) {
-      b02++;
-      u02 += b.quantity;
-    } else if (days <= 5) {
-      b35++;
-      u35 += b.quantity;
+    } else if (days <= 1) {
+      b01++;
+      u01 += b.quantity;
+    } else if (days <= 3) {
+      b23++;
+      u23 += b.quantity;
     } else if (days <= 10) {
-      b610++;
-      u610 += b.quantity;
+      b410++;
+      u410 += b.quantity;
     } else {
       b10p++;
       u10p += b.quantity;
     }
   }
 
+  // Métricas de % Perda, Venda Normal e Resgate somente em lotes 'recebimento' (Caminhão CD)
+  int recBatches = 0;
+  int totalRecUnits = 0;
+  int fullPriceSold = 0;
+  int recLossUnits = 0;
+
   int discBatches = 0;
   int discInitUnits = 0;
-  int discRetiredUnits = 0;
   int discRescuedUnits = 0;
+  int discRetiredUnits = 0;
 
   for (final b in allIndustrials) {
-    final wasDiscounted = b.status == kIndustrialStatusReduzido ||
-        b.status == kIndustrialStatusVendido ||
-        b.reducedAt != null;
-    if (!wasDiscounted) continue;
-    final refDate = b.reducedAt != null ? parseIsoDate(b.reducedAt!) : parseIsoDate(b.expiryDate);
-    if (refDate.isBefore(cutoff)) continue;
+    if (b.batchOrigin != kIndustrialOriginRecebimento) continue;
+    final refDateIso = (b.receivedDate != null && b.receivedDate!.trim().isNotEmpty)
+        ? b.receivedDate!.trim()
+        : b.expiryDate;
+    if (parseIsoDate(refDateIso).isBefore(industrialCutoff)) continue;
 
-    discBatches++;
-    final initQty = (b.initialQty != null && b.initialQty! >= b.quantity) ? b.initialQty! : b.quantity;
-    discInitUnits += initQty;
-    if (b.status == kIndustrialStatusVendido) {
-      discRescuedUnits += b.quantity.clamp(0, initQty);
-      discRetiredUnits += (initQty - b.quantity).clamp(0, 99999);
-    } else if (b.status == kIndustrialStatusRetirado) {
-      discRetiredUnits += b.quantity;
-      discRescuedUnits += (initQty - b.quantity).clamp(0, 99999);
-    } else {
-      discRescuedUnits += (initQty - b.quantity).clamp(0, 99999);
+    final metrics = computeBatchMetrics(b, linkedLossQty: lossByBatch[b.id] ?? 0, now: now);
+    recBatches++;
+    totalRecUnits += metrics.receivedQty ?? 0;
+    fullPriceSold += metrics.fullPriceSoldQty ?? 0;
+    recLossUnits += metrics.lossQty;
+
+    if (metrics.discountEntryQty != null && metrics.discountEntryQty! > 0) {
+      discBatches++;
+      discInitUnits += metrics.discountEntryQty!;
+      discRescuedUnits += metrics.discountRescuedQty ?? 0;
+      discRetiredUnits += metrics.lossQty.clamp(0, metrics.discountEntryQty!);
     }
   }
 
   final industrialHorizon = IndustrialHorizonStats(
     liveBuckets: [
       IndustrialDvBucket(label: 'Vencidos', key: 'vencido', batchCount: bVenc, unitsCount: uVenc),
-      IndustrialDvBucket(label: '0–2d (Reduzir)', key: 'd0_2', batchCount: b02, unitsCount: u02),
-      IndustrialDvBucket(label: '3–5 dias', key: 'd3_5', batchCount: b35, unitsCount: u35),
-      IndustrialDvBucket(label: '6–10 dias', key: 'd6_10', batchCount: b610, unitsCount: u610),
+      IndustrialDvBucket(label: '≤1d Crítico', key: 'd0_2', batchCount: b01, unitsCount: u01),
+      IndustrialDvBucket(label: '2–3d Urgente', key: 'd3_5', batchCount: b23, unitsCount: u23),
+      IndustrialDvBucket(label: '4–10d Avisos', key: 'd6_10', batchCount: b410, unitsCount: u410),
       IndustrialDvBucket(label: '10+ dias', key: 'd10_plus', batchCount: b10p, unitsCount: u10p),
     ],
     totalActiveBatches: liveIndustrials.length,
@@ -710,6 +824,11 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
     discountedInitialUnits: discInitUnits,
     discountedRescuedUnits: discRescuedUnits,
     discountedRetiredUnits: discRetiredUnits,
+    receivedBatchesPeriod: recBatches,
+    totalReceivedUnits: totalRecUnits,
+    fullPriceSoldUnits: fullPriceSold,
+    receivedLossUnits: recLossUnits,
+    preAppLossUnits: preAppLossUnits,
   );
 
   // 6. Mapa dos 3 Freezers & Pacotes Abertos
@@ -797,6 +916,7 @@ final analyticsSnapshotProvider = Provider.family<AsyncValue<AnalyticsSnapshot>,
       qualityDefectsCount: cdQualityWaste,
       weekdayPattern: weekdayPattern,
       weatherByCategory: weatherByCategory,
+      churchEventImpact: churchEventImpact,
       heatmapRows: heatmapRows.take(15).toList(),
       dailyTrend: dailyTrend,
       threeWayWaste: ThreeWayWasteSummary(

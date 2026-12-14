@@ -24,16 +24,18 @@ const List<String> kWeekdayFullNames = [
   'Domingo',
 ];
 
-/// Parâmetros da consulta do Planejador
+/// Parâmetros da consulta do Planejador (v3.0.0: inclui Calor Intenso e Evento na Igreja)
 class PlannerQuery {
   final String targetDateIso;
-  final String expectedWeather; // normal, chuva, tempestade, ferias
+  final String expectedWeather; // normal, chuva, tempestade, calor_intenso, ferias
   final bool expectEveningDiscount; // Sim/Não para itens de 24h
+  final bool expectChurchEvent; // Sim/Não para pico de clientes por Evento na Igreja
 
   const PlannerQuery({
     required this.targetDateIso,
     this.expectedWeather = kWeatherNormal,
     this.expectEveningDiscount = false,
+    this.expectChurchEvent = false,
   });
 
   @override
@@ -41,10 +43,16 @@ class PlannerQuery {
       other is PlannerQuery &&
       other.targetDateIso == targetDateIso &&
       other.expectedWeather == expectedWeather &&
-      other.expectEveningDiscount == expectEveningDiscount;
+      other.expectEveningDiscount == expectEveningDiscount &&
+      other.expectChurchEvent == expectChurchEvent;
 
   @override
-  int get hashCode => Object.hash(targetDateIso, expectedWeather, expectEveningDiscount);
+  int get hashCode => Object.hash(
+        targetDateIso,
+        expectedWeather,
+        expectEveningDiscount,
+        expectChurchEvent,
+      );
 }
 
 /// Perfil técnico de assamento de cada produto (usado na Ordem de Fornada 180°C -> 145°C -> 130°C)
@@ -111,6 +119,8 @@ class PlannerPlanSnapshot {
   final bool isLearningComplete; // true após >= 7 dias concluídos a partir do Dia Zero
   final double weatherMultiplierApplied;
   final String weatherNote;
+  final double churchEventMultiplierApplied;
+  final String? churchEventNote;
   final List<BakingSuggestionItem> suggestions;
 
   const PlannerPlanSnapshot({
@@ -120,6 +130,8 @@ class PlannerPlanSnapshot {
     required this.isLearningComplete,
     required this.weatherMultiplierApplied,
     required this.weatherNote,
+    this.churchEventMultiplierApplied = 1.0,
+    this.churchEventNote,
     required this.suggestions,
   });
 }
@@ -186,7 +198,7 @@ class ShiftSchedulePlan {
 
 final plannerServiceProvider = Provider<PlannerService>((ref) => PlannerService());
 
-/// Provider reativo do Planejador EWMA (Dia Zero 07/12/2026 + isolamento de feriados/clima/férias/anomalias)
+/// Provider reativo do Planejador EWMA (Dia Zero 07/12/2026 + isolamento de feriados/clima/calor/férias/igreja)
 final plannerSnapshotProvider =
     Provider.family<AsyncValue<PlannerPlanSnapshot>, PlannerQuery>((ref, query) {
   final productsAsync = ref.watch(productsStreamProvider);
@@ -241,14 +253,22 @@ final plannerSnapshotProvider =
     kWeatherNormal: 0,
     kWeatherChuva: 0,
     kWeatherTempestade: 0,
+    kWeatherCalorIntenso: 0,
     kWeatherFerias: 0,
   };
   final totalDaysByWeather = <String, Set<String>>{
     kWeatherNormal: <String>{},
     kWeatherChuva: <String>{},
     kWeatherTempestade: <String>{},
+    kWeatherCalorIntenso: <String>{},
     kWeatherFerias: <String>{},
   };
+
+  double totalVendaChurch = 0;
+  final churchDates = <String>{};
+  double totalVendaNonChurch = 0;
+  final nonChurchDates = <String>{};
+
   final dailyFornadaAll = <String, int>{};
   final dailyPerdaAll = <String, int>{};
 
@@ -285,14 +305,24 @@ final plannerSnapshotProvider =
 
   for (final dateIso in dailyFornadaAll.keys) {
     if (SpHolidaysCalendar.isSpecialDay(parseIsoDate(dateIso))) continue;
-    final w = ctxMap[dateIso]?.weather ?? kWeatherNormal;
-    final key = totalVendaByWeather.containsKey(w) ? w : kWeatherNormal;
+    final ctx = ctxMap[dateIso];
     final venda = ((dailyFornadaAll[dateIso] ?? 0) - (dailyPerdaAll[dateIso] ?? 0)).clamp(0, 999999);
-    totalVendaByWeather[key] = (totalVendaByWeather[key] ?? 0) + venda;
-    totalDaysByWeather[key]!.add(dateIso);
+
+    if (ctx?.isChurchEvent == true) {
+      totalVendaChurch += venda;
+      churchDates.add(dateIso);
+    } else {
+      totalVendaNonChurch += venda;
+      nonChurchDates.add(dateIso);
+
+      final w = ctx?.weather ?? kWeatherNormal;
+      final key = totalVendaByWeather.containsKey(w) ? w : kWeatherNormal;
+      totalVendaByWeather[key] = (totalVendaByWeather[key] ?? 0) + venda;
+      totalDaysByWeather[key]!.add(dateIso);
+    }
   }
 
-  // 3. Multiplicador de Clima / Contexto (Chuva / Tempestade / Férias) baseado no histórico real
+  // 3. Multiplicador de Clima / Temperatura / Férias baseado no histórico real
   double weatherMult = 1.0;
   String weatherNote = 'Clima Normal (1,00×)';
   if (query.expectedWeather != kWeatherNormal) {
@@ -304,7 +334,7 @@ final plannerSnapshotProvider =
       final normalAvg = (totalVendaByWeather[kWeatherNormal] ?? 0) / normalDays;
       final wAvg = (totalVendaByWeather[query.expectedWeather] ?? 0) / targetWDays;
       if (normalAvg > 0) {
-        weatherMult = (wAvg / normalAvg).clamp(0.55, 1.15);
+        weatherMult = (wAvg / normalAvg).clamp(0.55, 1.25);
         final pctDelta = ((weatherMult - 1.0) * 100).round();
         weatherNote = '$label: ${pctDelta >= 0 ? "+$pctDelta%" : "$pctDelta%"} (baseado em $targetWDays dia[s])';
       }
@@ -312,11 +342,32 @@ final plannerSnapshotProvider =
       weatherMult = switch (query.expectedWeather) {
         kWeatherTempestade => 0.80,
         kWeatherFerias => 0.85,
+        kWeatherCalorIntenso => 0.92,
         _ => 0.90,
       };
       weatherNote = '$label: ajuste inicial ${(weatherMult * 100).round()}% (coletando histórico)';
     }
   }
+
+  // 3b. Multiplicador proativo de Evento na Igreja (isolado da base normal; escala para cima quando ativado)
+  double churchMult = 1.0;
+  String? churchNote;
+  if (query.expectChurchEvent) {
+    if (nonChurchDates.length >= 3 && churchDates.length >= 2) {
+      final regAvg = totalVendaNonChurch / nonChurchDates.length;
+      final chAvg = totalVendaChurch / churchDates.length;
+      if (regAvg > 0) {
+        churchMult = (chAvg / regAvg).clamp(1.0, 1.85);
+        final pctDelta = ((churchMult - 1.0) * 100).round();
+        churchNote = 'Evento na Igreja: +$pctDelta% (baseado em ${churchDates.length} evento[s])';
+      }
+    } else {
+      churchMult = 1.20;
+      churchNote = 'Evento na Igreja: +20% inicial (coletando histórico)';
+    }
+  }
+
+  final combinedMult = weatherMult * churchMult;
 
   double packagingAvailable(String packagingType) {
     final key = packagingType.toLowerCase();
@@ -374,10 +425,14 @@ final plannerSnapshotProvider =
         if (dt.weekday != targetWeekday) continue;
       }
 
+      // Isola anomalias de demanda (Tempestade, Férias e Evento na Igreja) da base regular
       if (query.expectedWeather != kWeatherTempestade && ctx?.weather == kWeatherTempestade) {
         continue;
       }
       if (query.expectedWeather != kWeatherFerias && ctx?.weather == kWeatherFerias) {
+        continue;
+      }
+      if (ctx?.isChurchEvent == true) {
         continue;
       }
 
@@ -433,35 +488,38 @@ final plannerSnapshotProvider =
     final lowBand = is24h ? 3.0 : 0.0;
     final highBand = is24h ? 10.0 : 6.0;
 
-    double suggestedRaw = avgVenda * weatherMult;
+    double suggestedRaw = avgVenda * combinedMult;
     String note;
 
     if (recentDates.isEmpty) {
       suggestedRaw = 0;
       note = 'Sem histórico neste dia';
     } else if (avgLossPct < lowBand && hadMorningRestockSignal) {
-      suggestedRaw = (avgFornada * weatherMult) + 1.0;
+      suggestedRaw = (avgFornada * combinedMult) + 1.0;
       note = 'EWMA ${recentDates.length}s • 2ª fornada rápida (+1)';
     } else if (avgLossPct == 0 && avgFornada > 0) {
-      suggestedRaw = (avgFornada * weatherMult) + (is24h ? 0.5 : 0.0);
+      suggestedRaw = (avgFornada * combinedMult) + (is24h ? 0.5 : 0.0);
       note = 'EWMA ${recentDates.length}s • Perda 0% (demanda firme)';
     } else if (avgLossPct > highBand) {
-      suggestedRaw = avgVenda * weatherMult;
+      suggestedRaw = avgVenda * combinedMult;
       note = 'EWMA ${recentDates.length}s • Perda alta (${avgLossPct.toStringAsFixed(0)}%), ajustado p/ venda';
     } else {
-      suggestedRaw = avgFornada * weatherMult;
+      suggestedRaw = avgFornada * combinedMult;
       note = 'EWMA ${recentDates.length}s • Faixa ideal (${is24h ? "3–7%" : "0–4%"})';
     }
 
     if (filteredByEveningDiscount && is24h && recentDates.isNotEmpty) {
       note = '$note • ${query.expectEveningDiscount ? "c/ Desc. Noite" : "s/ Desc. Noite"}';
     }
+    if (query.expectChurchEvent && recentDates.isNotEmpty) {
+      note = '$note • +Igreja';
+    }
 
     final suggestedPacks = suggestedRaw.round().clamp(0, 999);
     int suggestedBandejas = 0;
     if (prod.category == 'Pães Franceses' && suggestedPacks > 0) {
       final avgBand = weightSum > 0 ? (weightedBandejas / weightSum) : 0.0;
-      suggestedBandejas = avgBand > 0 ? (avgBand * weatherMult).round().clamp(1, 16) : 1;
+      suggestedBandejas = avgBand > 0 ? (avgBand * combinedMult).round().clamp(1, 16) : 1;
     }
 
     suggestions.add(
@@ -489,6 +547,8 @@ final plannerSnapshotProvider =
       isLearningComplete: isLearningComplete,
       weatherMultiplierApplied: weatherMult,
       weatherNote: weatherNote,
+      churchEventMultiplierApplied: churchMult,
+      churchEventNote: churchNote,
       suggestions: suggestions,
     ),
   );
@@ -725,6 +785,7 @@ class PlannerService {
     required int startMinute,
     required ShiftSchedulePlan plan,
     String? weatherNote,
+    String? churchEventNote,
     String? holidayName,
   }) async {
     final doc = pw.Document();
@@ -749,13 +810,14 @@ class PlannerService {
                 pw.Text('Inicio: $startClock', style: const pw.TextStyle(fontSize: 9.5)),
               ],
             ),
-            if (holidayName != null || weatherNote != null)
+            if (holidayName != null || weatherNote != null || churchEventNote != null)
               pw.Padding(
                 padding: const pw.EdgeInsets.only(top: 3),
                 child: pw.Text(
                   _pdfSafe([
                     if (holidayName != null) 'Feriado/Evento SP: $holidayName',
                     if (weatherNote != null) weatherNote,
+                    if (churchEventNote != null) churchEventNote,
                   ].join(' | ')),
                   style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700),
                 ),

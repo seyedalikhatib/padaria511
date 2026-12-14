@@ -110,33 +110,35 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
     }
   }
 
-  /// Ação direta "Abrir Pacote" no card do produto:
-  /// - Se Freezer Padaria > 0: abre 1 pacote imediatamente (com regra DIA +(days-1) e teto na DV do lote fechado).
-  /// - Se Padaria == 0 mas Reserva (Branco ou Vidro) > 0: oferece "Transferir 1 da Reserva e Abrir?" em 1 toque.
-  Future<void> _handleQuickOpenPackage(Product product, List<CdReceipt> productReceipts) async {
+  /// Fluxo estrito "Abrir Pacote" no card do produto (Padaria > 0 baixa direto;
+  /// Padaria == 0 pergunta somente de qual Reserva com estoque > 0; grava/reordena só após Confirmar + Undo 30s)
+  Future<void> _handleStrictOpenPackage(Product product, List<CdReceipt> productReceipts) async {
+    final invService = ref.read(inventoryServiceProvider);
     final fefo = sortActiveReceiptsFefo(productReceipts);
     final nearestLot = fefo.isNotEmpty ? fefo.first : null;
     final brFmt = DateFormat('dd/MM');
 
     if (product.qtyPadariaFechados > 0) {
       HapticFeedback.mediumImpact();
-      final ok = await ref.read(inventoryServiceProvider).openPackage(
-            product,
-            cdReceiptId: nearestLot?.id,
-            cdReceivedDateIso: nearestLot?.receivedDate,
-            sealedExpiryDateIso: nearestLot?.expiryDate,
-          );
-      if (ok && mounted) {
-        final exp = ref.read(inventoryServiceProvider).computePostOpenExpiry(
-              openedAt: DateTime.now(),
-              postOpenValidityDays: product.postOpenValidityDays,
-              sealedExpiryDateIso: nearestLot?.expiryDate,
-            );
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Pacote aberto: ${product.name} • Vence ${brFmt.format(exp)}.'),
-            backgroundColor: AppColors.success,
-          ),
+      final token = await invService.openPackageWithUndo(
+        product,
+        sourceFreezer: 'padaria',
+        cdReceiptId: nearestLot?.id,
+        cdReceivedDateIso: nearestLot?.receivedDate,
+        sealedExpiryDateIso: nearestLot?.expiryDate,
+      );
+      if (token != null && mounted) {
+        final exp = invService.computePostOpenExpiry(
+          openedAt: DateTime.now(),
+          postOpenValidityDays: product.postOpenValidityDays,
+          sealedExpiryDateIso: nearestLot?.expiryDate,
+        );
+        showUndoSnackBar(
+          context,
+          message: 'Pacote aberto: ${product.name} (-1 Padaria • Vence ${brFmt.format(exp)}).',
+          undoConfirmedMessage: 'Abertura de ${product.name} desfeita.',
+          backgroundColor: AppColors.success,
+          onUndo: () => invService.undoOpenPackage(token),
         );
       }
       return;
@@ -147,8 +149,10 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
     if (!hasBranco && !hasVidro) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Sem pacotes fechados nos 3 freezers para abrir.'),
+          SnackBar(
+            content: Text(
+              '${product.name} está zerado nos 3 freezers. Toque no item para atualizar o estoque primeiro.',
+            ),
             backgroundColor: AppColors.warning,
           ),
         );
@@ -156,118 +160,494 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
       return;
     }
 
-    final choice = await showDialog<String>(
+    String selectedFreezer = hasBranco ? 'branco' : 'vidro';
+    final confirmed = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Freezer da Padaria zerado'),
-        content: Text(
-          '${product.name} está com 0 no Freezer da Padaria.\n'
-          'Transferir 1 pacote da Reserva e abrir agora?\n\n'
-          'Reserva Branco: ${product.qtyReservaBranco} pct • Reserva Vidro: ${product.qtyReservaVidro} pct',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-          if (hasBranco)
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('De qual freezer você pegou o pacote?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Freezer Padaria está zerado para ${product.name}. Selecione a reserva:',
+                style: AppTextStyles.bodySecondary,
+              ),
+              const SizedBox(height: 10),
+              RadioGroup<String>(
+                groupValue: selectedFreezer,
+                onChanged: (v) {
+                  if (v != null) setD(() => selectedFreezer = v);
+                },
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (hasBranco)
+                      RadioListTile<String>(
+                        contentPadding: EdgeInsets.zero,
+                        value: 'branco',
+                        title: Text('Reserva Branco (${product.qtyReservaBranco} fechados)'),
+                      ),
+                    if (hasVidro)
+                      RadioListTile<String>(
+                        contentPadding: EdgeInsets.zero,
+                        value: 'vidro',
+                        title: Text('Reserva Vidro (${product.qtyReservaVidro} fechados)'),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
             FilledButton(
-              onPressed: () => Navigator.pop(ctx, 'branco'),
-              child: const Text('1 Branco e Abrir'),
+              onPressed: () => Navigator.pop(ctx, selectedFreezer),
+              child: const Text('Confirmar'),
             ),
-          if (hasVidro)
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, 'vidro'),
-              child: const Text('1 Vidro e Abrir'),
-            ),
-        ],
-      ),
-    );
-
-    if (choice == null || !mounted) return;
-    HapticFeedback.mediumImpact();
-    final ok = await ref.read(inventoryServiceProvider).transferFromReservaAndOpen(
-          product,
-          fromFreezer: choice,
-        );
-    if (ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('1 pacote transferido (${_freezerName(choice)}) e aberto para ${product.name}.'),
-          backgroundColor: AppColors.success,
-        ),
-      );
-    }
-  }
-
-  /// Sheet rápido ao tocar na pílula de pacotes abertos no card -> Finalizar em 1 toque
-  Future<void> _showOpenPackagesSheet(Product product, List<OpenPackage> opens) async {
-    final fmt = DateFormat('dd/MM/yyyy');
-    await showModalBottomSheet(
-      context: context,
-      useSafeArea: true,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Pacotes Abertos — ${product.name}',
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-            ),
-            Text(
-              'Cód. Pós-Aberto: ${product.postOpenCode ?? "A definir"} (${product.postOpenValidityDays}d inclusivo)',
-              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-            const Divider(height: 18),
-            if (opens.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text('Nenhum pacote aberto no momento.'),
-              )
-            else
-              ...opens.map((pkg) {
-                final expired = pkg.expiresAt.isBefore(DateTime.now());
-                return ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Aberto em ${fmt.format(pkg.openedAt)}'),
-                  subtitle: Text(
-                    '${expired ? "VENCIDO" : "Vence"} ${fmt.format(pkg.expiresAt)}'
-                    '${pkg.cdReceivedDate != null ? " • CD ${fmt.format(parseIsoDate(pkg.cdReceivedDate!))}" : ""}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: expired ? FontWeight.w700 : FontWeight.w400,
-                      color: expired ? AppColors.danger : AppColors.textSecondary,
-                    ),
-                  ),
-                  trailing: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: expired ? AppColors.danger : AppColors.success,
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    onPressed: () async {
-                      HapticFeedback.lightImpact();
-                      await ref.read(inventoryServiceProvider).finishOpenPackage(pkg.id);
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Pacote aberto de ${product.name} finalizado.'),
-                            backgroundColor: AppColors.success,
-                          ),
-                        );
-                      }
-                    },
-                    child: const Text('Finalizar'),
-                  ),
-                );
-              }),
           ],
         ),
       ),
     );
+
+    if (confirmed == null || !mounted) return;
+    HapticFeedback.mediumImpact();
+    final token = await invService.openPackageWithUndo(product, sourceFreezer: confirmed);
+    if (token != null && mounted) {
+      showUndoSnackBar(
+        context,
+        message: 'Pacote aberto: ${product.name} (-1 ${_freezerName(confirmed)}).',
+        undoConfirmedMessage: 'Abertura de ${product.name} desfeita.',
+        backgroundColor: AppColors.success,
+        onUndo: () => invService.undoOpenPackage(token),
+      );
+    }
   }
 
-  /// Criar ou Editar Produto Assado no Android (sincroniza 2-vias com Windows & itens_produtos.txt)
+  /// Janela dedicada (AppBottomSheetShell — OnePlus 12R) ao tocar em um Produto na lista somente leitura:
+  /// somente aqui as quantidades nos 3 freezers podem ser alteradas (+ trava de erro de digitação + Rendimento + DVs)
+  Future<void> _showProductStockEditSheet({
+    required Product product,
+    required List<OpenPackage> opens,
+    required List<CdReceipt> receipts,
+    required ProductYieldInfo? yieldInfo,
+  }) async {
+    int pad = product.qtyPadariaFechados;
+    int bra = product.qtyReservaBranco;
+    int vid = product.qtyReservaVidro;
+    bool countAsConsumption = true;
+    final activeLots = sortActiveReceiptsFefo(receipts);
+    final fmt = DateFormat('dd/MM/yyyy');
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) {
+          final totalReduction = (product.qtyPadariaFechados - pad).clamp(0, 9999) +
+              (product.qtyReservaBranco - bra).clamp(0, 9999) +
+              (product.qtyReservaVidro - vid).clamp(0, 9999);
+          final hasChanges = pad != product.qtyPadariaFechados ||
+              bra != product.qtyReservaBranco ||
+              vid != product.qtyReservaVidro;
+
+          return AppBottomSheetShell(
+            title: '${product.scaleCode} | ${product.name}',
+            subtitle:
+                '${product.brand} • Pós-Aberto: ${product.postOpenCode ?? "-"} (${product.postOpenValidityDays}d)',
+            trailing: IconButton(
+              tooltip: 'Editar cadastro do produto',
+              onPressed: () {
+                Navigator.pop(ctx);
+                _showProductEditorSheet(existing: product);
+              },
+              icon: const Icon(Icons.edit_outlined, color: AppColors.info),
+            ),
+            footer: SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton.icon(
+                onPressed: hasChanges
+                    ? () async {
+                        await ref.read(inventoryServiceProvider).updateProductFreezerCounts(
+                              product: product,
+                              newPadaria: pad,
+                              newBranco: bra,
+                              newVidro: vid,
+                              countReductionAsConsumption: countAsConsumption,
+                            );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                totalReduction > 0 && countAsConsumption
+                                    ? 'Estoque salvo (-$totalReduction pct contabilizado no Rendimento).'
+                                    : 'Estoque de ${product.name} atualizado.',
+                              ),
+                              backgroundColor: AppColors.success,
+                            ),
+                          );
+                        }
+                      }
+                    : null,
+                icon: const Icon(Icons.save_outlined),
+                label: const Text('Salvar Quantidades'),
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildYieldCard(yieldInfo),
+                const SizedBox(height: 14),
+                const Text('QUANTIDADE NOS 3 FREEZERS', style: AppTextStyles.microHeader),
+                const SizedBox(height: 8),
+                _freezerRowStepper('Freezer Padaria', pad, (v) => setS(() => pad = v)),
+                const SizedBox(height: 8),
+                _freezerRowStepper('Reserva Branco', bra, (v) => setS(() => bra = v)),
+                const SizedBox(height: 8),
+                _freezerRowStepper('Reserva Vidro', vid, (v) => setS(() => vid = v)),
+                if (totalReduction > 0) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: AppColors.warningSoft,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.warning.withValues(alpha: 0.35)),
+                    ),
+                    child: SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      value: countAsConsumption,
+                      onChanged: (v) => setS(() => countAsConsumption = v),
+                      title: const Text(
+                        'Contar como consumo/saída',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        'Redução de -$totalReduction pct entra no Rendimento. Desmarque para corrigir erro de digitação.',
+                        style: AppTextStyles.bodySecondary.copyWith(fontSize: 11),
+                      ),
+                    ),
+                  ),
+                ],
+                const Divider(height: 24),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    AppTonalButton(
+                      label: 'Receber CD (+DV)',
+                      icon: Icons.local_shipping_outlined,
+                      color: AppColors.success,
+                      backgroundColor: AppColors.successSoft,
+                      compact: true,
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _showSealedLotEditorSheet(product: product, defaultAddToFreezer: true);
+                      },
+                    ),
+                    AppTonalButton(
+                      label: 'Anotar DV Reserva',
+                      icon: Icons.event_note_outlined,
+                      color: AppColors.info,
+                      backgroundColor: AppColors.infoSoft,
+                      compact: true,
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _showSealedLotEditorSheet(product: product, defaultAddToFreezer: false);
+                      },
+                    ),
+                    AppTonalButton(
+                      label: product.isOutOfStock ? 'Desmarcar Esgotado' : 'Marcar Esgotado',
+                      icon: product.isOutOfStock ? Icons.check_box : Icons.check_box_outline_blank,
+                      color: product.isOutOfStock ? AppColors.success : AppColors.danger,
+                      backgroundColor: product.isOutOfStock ? AppColors.successSoft : AppColors.dangerSoft,
+                      compact: true,
+                      onPressed: () async {
+                        await ref
+                            .read(inventoryAuditServiceProvider)
+                            .markProductOutOfStock(product, outOfStock: !product.isOutOfStock);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      },
+                    ),
+                  ],
+                ),
+                if (activeLots.isNotEmpty) ...[
+                  const Divider(height: 22),
+                  Text('VALIDADES FECHADOS (${activeLots.length})', style: AppTextStyles.microHeader),
+                  const SizedBox(height: 4),
+                  ...activeLots.map((lot) {
+                    final dvTxt = (lot.expiryDate != null && lot.expiryDate!.isNotEmpty)
+                        ? 'DV ${fmt.format(parseIsoDate(lot.expiryDate!))}'
+                        : 'Sem DV';
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        '$dvTxt • ${lot.remainingSealedQty} pct (${_freezerName(lot.destinationFreezer)})',
+                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              _showSealedLotEditorSheet(product: product, existingLot: lot);
+                            },
+                            icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.info),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () async {
+                              await ref.read(inventoryServiceProvider).deleteCdReceipt(lot.id);
+                              if (ctx.mounted) Navigator.pop(ctx);
+                            },
+                            icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+                if (opens.isNotEmpty) ...[
+                  const Divider(height: 22),
+                  Text('PACOTES ABERTOS (${opens.length})', style: AppTextStyles.microHeader),
+                  const SizedBox(height: 4),
+                  ...opens.map((pkg) {
+                    final expired = pkg.expiresAt.isBefore(DateTime.now());
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('Aberto ${fmt.format(pkg.openedAt)} • Vence ${fmt.format(pkg.expiresAt)}',
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                      trailing: AppTonalButton(
+                        label: 'Finalizar',
+                        color: expired ? AppColors.danger : AppColors.success,
+                        backgroundColor: expired ? AppColors.dangerSoft : AppColors.successSoft,
+                        compact: true,
+                        onPressed: () async {
+                          await ref.read(inventoryServiceProvider).finishOpenPackage(pkg.id);
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (mounted) {
+                            showUndoSnackBar(
+                              context,
+                              message: 'Pacote aberto de ${product.name} finalizado.',
+                              undoConfirmedMessage: 'Pacote aberto restaurado.',
+                              onUndo: () => ref.read(inventoryServiceProvider).reopenFinishedPackage(pkg.id),
+                            );
+                          }
+                        },
+                      ),
+                    );
+                  }),
+                ],
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildYieldCard(ProductYieldInfo? yInfo) {
+    final hasYield = yInfo != null && yInfo.bagsConsumed > 0 && yInfo.packsPerBag != null;
+    final startTxt = (yInfo?.trackingStartIso != null)
+        ? DateFormat('dd/MM').format(parseIsoDate(yInfo!.trackingStartIso!))
+        : null;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: hasYield ? AppColors.metricVendaSoft : AppColors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: hasYield ? AppColors.metricVenda.withValues(alpha: 0.35) : AppColors.border,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('RENDIMENTO POR PACOTE RESERVA', style: AppTextStyles.microHeader),
+          const SizedBox(height: 2),
+          if (hasYield)
+            Text(
+              '${yInfo.packsPerBag!.toStringAsFixed(1).replaceAll('.', ',')} emb./pct'
+              ' (${yInfo.packsBaked} assadas ÷ ${yInfo.bagsConsumed} pct${startTxt != null ? " desde $startTxt" : ""})',
+              style: AppTextStyles.metricNumber(fontSize: 12.5, color: AppColors.metricVenda),
+            )
+          else
+            Text(
+              yInfo != null && yInfo.bagsConsumed > 0
+                  ? '${yInfo.bagsConsumed} pct consumido(s) — aguardando fornadas para calcular.'
+                  : 'Calculado automaticamente conforme pacotes fechados são abertos/reduzidos e assados.',
+              style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _freezerRowStepper(String label, int val, ValueChanged<int> onChanged) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: AppTextStyles.itemPrimary),
+          AppThumbStepper(value: val, min: 0, label: label, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+
+  /// Sheet dedicado para editar quantidade de um Consumível (lista somente leitura)
+  Future<void> _showConsumableStockSheet(Consumable item) async {
+    final step = item.name.toLowerCase().contains('celofane') ? 0.5 : 1.0;
+    final qtyCtrl = TextEditingController(text: _fmtQty(item.sealedQty).replaceAll(',', '.'));
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) {
+          final parsed = double.tryParse(qtyCtrl.text.replaceAll(',', '.'));
+          final valid = parsed != null && parsed >= 0;
+
+          void bump(double delta) {
+            HapticFeedback.lightImpact();
+            final cur = double.tryParse(qtyCtrl.text.replaceAll(',', '.')) ?? item.sealedQty;
+            final next = (cur + delta).clamp(0.0, 99999.0);
+            qtyCtrl.text = _fmtQty(next).replaceAll(',', '.');
+            setS(() {});
+          }
+
+          return AppBottomSheetShell(
+            title: item.name,
+            subtitle: '${item.category} • Unidade: ${item.unitLabel}',
+            trailing: IconButton(
+              tooltip: 'Editar cadastro / EAN',
+              onPressed: () {
+                Navigator.pop(ctx);
+                _showConsumableEditorSheet(existing: item);
+              },
+              icon: const Icon(Icons.edit_outlined, color: AppColors.info),
+            ),
+            footer: SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton.icon(
+                onPressed: valid
+                    ? () async {
+                        await ref.read(inventoryServiceProvider).setConsumableQty(item, parsed);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      }
+                    : null,
+                icon: const Icon(Icons.save_outlined),
+                label: const Text('Salvar Quantidade'),
+              ),
+            ),
+            child: Row(
+              children: [
+                IconButton.outlined(
+                  onPressed: () => bump(-step),
+                  icon: const Icon(Icons.remove),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: qtyCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => setS(() {}),
+                    decoration: InputDecoration(
+                      labelText: 'Estoque fechado (${item.unitLabel}) *',
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                IconButton.outlined(
+                  onPressed: () => bump(step),
+                  icon: const Icon(Icons.add),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showOpenPackagesSheet(Product product, List<OpenPackage> opens) async {
+    final fmt = DateFormat('dd/MM/yyyy');
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => AppBottomSheetShell(
+        title: 'Pacotes Abertos — ${product.name}',
+        subtitle:
+            'Cód. Pós-Aberto: ${product.postOpenCode ?? "A definir"} (${product.postOpenValidityDays}d inclusivo)',
+        child: opens.isEmpty
+            ? const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text('Nenhum pacote aberto no momento.'),
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: opens.map((pkg) {
+                  final expired = pkg.expiresAt.isBefore(DateTime.now());
+                  return ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('Aberto em ${fmt.format(pkg.openedAt)}'),
+                    subtitle: Text(
+                      '${expired ? "VENCIDO" : "Vence"} ${fmt.format(pkg.expiresAt)}'
+                      '${pkg.cdReceivedDate != null ? " • CD ${fmt.format(parseIsoDate(pkg.cdReceivedDate!))}" : ""}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: expired ? FontWeight.w700 : FontWeight.w400,
+                        color: expired ? AppColors.danger : AppColors.textSecondary,
+                      ),
+                    ),
+                    trailing: AppTonalButton(
+                      label: 'Finalizar',
+                      color: expired ? AppColors.danger : AppColors.success,
+                      backgroundColor: expired ? AppColors.dangerSoft : AppColors.successSoft,
+                      compact: true,
+                      onPressed: () async {
+                        HapticFeedback.lightImpact();
+                        await ref.read(inventoryServiceProvider).finishOpenPackage(pkg.id);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          showUndoSnackBar(
+                            context,
+                            message: 'Pacote aberto de ${product.name} finalizado.',
+                            undoConfirmedMessage: 'Pacote aberto restaurado.',
+                            onUndo: () => ref.read(inventoryServiceProvider).reopenFinishedPackage(pkg.id),
+                          );
+                        }
+                      },
+                    ),
+                  );
+                }).toList(),
+              ),
+      ),
+    );
+  }
+
   Future<void> _showProductEditorSheet({Product? existing, String? prefillBarcode}) async {
     final scaleCtrl = TextEditingController(text: existing?.scaleCode ?? '');
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
@@ -297,275 +677,84 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
               nameCtrl.text.trim().isNotEmpty &&
               brandCtrl.text.trim().isNotEmpty;
 
-          return Padding(
-            padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    existing == null ? 'Novo Produto da Padaria' : 'Editar Produto',
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: scaleCtrl,
-                          keyboardType: TextInputType.number,
-                          onChanged: (_) => setS(() {}),
-                          decoration: const InputDecoration(
-                            labelText: 'Cód. Balança *',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: brandCtrl,
-                          textCapitalization: TextCapitalization.characters,
-                          onChanged: (_) => setS(() {}),
-                          decoration: const InputDecoration(
-                            labelText: 'Marca *',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: nameCtrl,
-                    onChanged: (_) => setS(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Nome do Produto *',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  InputDecorator(
-                    decoration: const InputDecoration(
-                      labelText: 'Categoria',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        value: category,
-                        isExpanded: true,
-                        items: kProductCategories
-                            .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) setS(() => category = v);
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: subCatCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Subcategoria',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: postOpenCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Cód. Pós-Aberto',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: unitsCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Unid./Pacote',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: shelfDaysCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Validade (dias)',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  InputDecorator(
-                    decoration: const InputDecoration(
-                      labelText: 'Embalagem (baixa automática)',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        value: packagingType,
-                        isExpanded: true,
-                        items: kPackagingLabels.entries
-                            .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) {
-                            setS(() {
-                              packagingType = v;
-                              packFraction = (v == 'celofane' && category == 'Baguetes') ? 0.5 : 1.0;
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: barcodeCtrl,
-                    decoration: InputDecoration(
-                      labelText: 'Código de Barras (EAN-13)',
-                      border: const OutlineInputBorder(),
-                      isDense: true,
-                      suffixIcon: IconButton(
-                        tooltip: 'Escanear código de barras',
-                        icon: const Icon(Icons.qr_code_scanner, color: AppColors.diaRed),
-                        onPressed: () async {
-                          final code = await Navigator.of(ctx).push<String>(
-                            MaterialPageRoute(
-                              builder: (_) => const AndroidSmartScannerScreen(pickerOnly: true),
+          return AppBottomSheetShell(
+            title: existing == null ? 'Novo Produto da Padaria' : 'Editar Cadastro do Produto',
+            footer: SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton.icon(
+                onPressed: canSave
+                    ? () async {
+                        final days = (int.tryParse(shelfDaysCtrl.text) ?? 1).clamp(1, 30);
+                        await ref.read(inventoryAuditServiceProvider).saveProductUnified(
+                              existingId: existing?.id,
+                              scaleCode: scaleCtrl.text,
+                              name: nameCtrl.text,
+                              brand: brandCtrl.text,
+                              category: category,
+                              subCategory: subCatCtrl.text,
+                              postOpenCode: postOpenCtrl.text,
+                              postOpenValidityDays: existing?.postOpenValidityDays ?? 15,
+                              shelfLifeHours: days * 24,
+                              unitsPerPack: (int.tryParse(unitsCtrl.text) ?? 1).clamp(1, 50),
+                              packagingType: packagingType,
+                              packagingFraction: packFraction,
+                              barcode: barcodeCtrl.text,
+                              isActive: isActive,
+                            );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(existing == null ? 'Produto criado.' : 'Produto atualizado.'),
+                              backgroundColor: AppColors.success,
                             ),
                           );
-                          if (code != null && code.isNotEmpty) {
-                            barcodeCtrl.text = code;
-                            setS(() {});
-                          }
-                        },
-                      ),
-                    ),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Produto Ativo no Catálogo', style: TextStyle(fontSize: 13)),
-                    value: isActive,
-                    onChanged: (v) => setS(() => isActive = v),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 46,
-                    child: FilledButton.icon(
-                      onPressed: canSave
-                          ? () async {
-                              final days = (int.tryParse(shelfDaysCtrl.text) ?? 1).clamp(1, 30);
-                              await ref.read(inventoryAuditServiceProvider).saveProductUnified(
-                                    existingId: existing?.id,
-                                    scaleCode: scaleCtrl.text,
-                                    name: nameCtrl.text,
-                                    brand: brandCtrl.text,
-                                    category: category,
-                                    subCategory: subCatCtrl.text,
-                                    postOpenCode: postOpenCtrl.text,
-                                    postOpenValidityDays: existing?.postOpenValidityDays ?? 15,
-                                    shelfLifeHours: days * 24,
-                                    unitsPerPack: (int.tryParse(unitsCtrl.text) ?? 1).clamp(1, 50),
-                                    packagingType: packagingType,
-                                    packagingFraction: packFraction,
-                                    barcode: barcodeCtrl.text,
-                                    isActive: isActive,
-                                  );
-                              if (ctx.mounted) Navigator.pop(ctx);
-                              if (mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(existing == null
-                                        ? 'Produto criado! Sincronize no Drive para enviar ao Windows.'
-                                        : 'Produto atualizado.'),
-                                    backgroundColor: AppColors.success,
-                                  ),
-                                );
-                              }
-                            }
-                          : null,
-                      icon: const Icon(Icons.save_outlined),
-                      label: const Text('Salvar Produto'),
-                    ),
-                  ),
-                ],
+                        }
+                      }
+                    : null,
+                icon: const Icon(Icons.save_outlined),
+                label: const Text('Salvar Produto'),
               ),
             ),
-          );
-        },
-      ),
-    );
-  }
-
-  /// Criar ou Editar Consumível no Android (com scanner de código de barras EAN-13)
-  Future<void> _showConsumableEditorSheet({Consumable? existing, String? prefillBarcode}) async {
-    final nameCtrl = TextEditingController(text: existing?.name ?? '');
-    final qtyCtrl = TextEditingController(
-      text: existing != null ? _fmtQty(existing.sealedQty).replaceAll(',', '.') : '0',
-    );
-    final unitCtrl = TextEditingController(text: existing?.unitLabel ?? 'frasco');
-    final barcodeCtrl = TextEditingController(text: existing?.barcode ?? prefillBarcode ?? '');
-    final postOpenCodeCtrl = TextEditingController(text: existing?.postOpenCode ?? '');
-    final postOpenDaysCtrl =
-        TextEditingController(text: existing?.postOpenValidityDays?.toString() ?? '');
-
-    String category = existing != null && kConsumableCategories.contains(existing.category)
-        ? existing.category
-        : kConsumableCategories.last; // Sanitização / Embalagens
-    int priorityTier = existing?.priorityTier ?? 2;
-
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => Padding(
-          padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
-          child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  existing == null ? 'Novo Consumível' : 'Editar Consumível',
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: scaleCtrl,
+                        keyboardType: TextInputType.number,
+                        onChanged: (_) => setS(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Cód. Balança *',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: brandCtrl,
+                        textCapitalization: TextCapitalization.characters,
+                        onChanged: (_) => setS(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Marca *',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 TextField(
                   controller: nameCtrl,
                   onChanged: (_) => setS(() {}),
                   decoration: const InputDecoration(
-                    labelText: 'Nome * (ex: Lava Louças Neutro — DIA 1L)',
+                    labelText: 'Nome do Produto *',
                     border: OutlineInputBorder(),
                     isDense: true,
                   ),
@@ -581,7 +770,7 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                     child: DropdownButton<String>(
                       value: category,
                       isExpanded: true,
-                      items: kConsumableCategories
+                      items: kProductCategories
                           .map((c) => DropdownMenuItem(value: c, child: Text(c)))
                           .toList(),
                       onChanged: (v) {
@@ -595,10 +784,9 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                   children: [
                     Expanded(
                       child: TextField(
-                        controller: qtyCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        controller: subCatCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'Qtd. Fechados',
+                          labelText: 'Subcategoria',
                           border: OutlineInputBorder(),
                           isDense: true,
                         ),
@@ -607,15 +795,68 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                     const SizedBox(width: 8),
                     Expanded(
                       child: TextField(
-                        controller: unitCtrl,
+                        controller: postOpenCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'Unidade (frasco, pct...)',
+                          labelText: 'Cód. Pós-Aberto',
                           border: OutlineInputBorder(),
                           isDense: true,
                         ),
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: unitsCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Unid./Pacote',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: shelfDaysCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Validade (dias)',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Embalagem (baixa automática)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: packagingType,
+                      isExpanded: true,
+                      items: kPackagingLabels.entries
+                          .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) {
+                          setS(() {
+                            packagingType = v;
+                            packFraction = (v == 'celofane' && category == 'Baguetes') ? 0.5 : 1.0;
+                          });
+                        }
+                      },
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 10),
                 TextField(
@@ -625,7 +866,7 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                     border: const OutlineInputBorder(),
                     isDense: true,
                     suffixIcon: IconButton(
-                      tooltip: 'Ler com câmera',
+                      tooltip: 'Escanear código de barras',
                       icon: const Icon(Icons.qr_code_scanner, color: AppColors.diaRed),
                       onPressed: () async {
                         final code = await Navigator.of(ctx).push<String>(
@@ -641,109 +882,217 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                     ),
                   ),
                 ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: postOpenCodeCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Cód. Pós-Aberto (opc.)',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: postOpenDaysCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Val. Aberto (dias)',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Prioridade 1 (Essencial)'),
-                      selected: priorityTier == 1,
-                      onSelected: (_) => setS(() => priorityTier = 1),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Prioridade 2 (Normal)'),
-                      selected: priorityTier == 2,
-                      onSelected: (_) => setS(() => priorityTier = 2),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  height: 46,
-                  child: FilledButton.icon(
-                    onPressed: nameCtrl.text.trim().isNotEmpty
-                        ? () async {
-                            final qty = double.tryParse(qtyCtrl.text.replaceAll(',', '.')) ?? 0.0;
-                            final valDays = int.tryParse(postOpenDaysCtrl.text.trim());
-                            final svc = ref.read(inventoryServiceProvider);
-                            if (existing == null) {
-                              await svc.createConsumable(
-                                name: nameCtrl.text,
-                                category: category,
-                                priorityTier: priorityTier,
-                                sealedQty: qty,
-                                unitLabel: unitCtrl.text,
-                                postOpenCode: postOpenCodeCtrl.text,
-                                postOpenValidityDays: valDays,
-                                barcode: barcodeCtrl.text,
-                              );
-                            } else {
-                              await svc.updateConsumable(
-                                id: existing.id,
-                                name: nameCtrl.text,
-                                category: category,
-                                priorityTier: priorityTier,
-                                sealedQty: qty,
-                                unitLabel: unitCtrl.text,
-                                postOpenCode: postOpenCodeCtrl.text,
-                                postOpenValidityDays: valDays,
-                                barcode: barcodeCtrl.text,
-                              );
-                            }
-                            if (ctx.mounted) Navigator.pop(ctx);
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(existing == null
-                                      ? 'Consumível criado e sincronizável com Windows.'
-                                      : 'Consumível atualizado.'),
-                                  backgroundColor: AppColors.success,
-                                ),
-                              );
-                            }
-                          }
-                        : null,
-                    icon: const Icon(Icons.save_outlined),
-                    label: const Text('Salvar Consumível'),
-                  ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Produto Ativo no Catálogo', style: TextStyle(fontSize: 13)),
+                  value: isActive,
+                  onChanged: (v) => setS(() => isActive = v),
                 ),
               ],
             ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showConsumableEditorSheet({Consumable? existing, String? prefillBarcode}) async {
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final qtyCtrl = TextEditingController(
+      text: existing != null ? _fmtQty(existing.sealedQty).replaceAll(',', '.') : '0',
+    );
+    final unitCtrl = TextEditingController(text: existing?.unitLabel ?? 'frasco');
+    final barcodeCtrl = TextEditingController(text: existing?.barcode ?? prefillBarcode ?? '');
+    final postOpenCodeCtrl = TextEditingController(text: existing?.postOpenCode ?? '');
+    final postOpenDaysCtrl =
+        TextEditingController(text: existing?.postOpenValidityDays?.toString() ?? '');
+
+    String category = existing != null && kConsumableCategories.contains(existing.category)
+        ? existing.category
+        : kConsumableCategories.last;
+    int priorityTier = existing?.priorityTier ?? 2;
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AppBottomSheetShell(
+          title: existing == null ? 'Novo Consumível' : 'Editar Consumível',
+          footer: SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: FilledButton.icon(
+              onPressed: nameCtrl.text.trim().isNotEmpty
+                  ? () async {
+                      final qty = double.tryParse(qtyCtrl.text.replaceAll(',', '.')) ?? 0.0;
+                      final valDays = int.tryParse(postOpenDaysCtrl.text.trim());
+                      final svc = ref.read(inventoryServiceProvider);
+                      if (existing == null) {
+                        await svc.createConsumable(
+                          name: nameCtrl.text,
+                          category: category,
+                          priorityTier: priorityTier,
+                          sealedQty: qty,
+                          unitLabel: unitCtrl.text,
+                          postOpenCode: postOpenCodeCtrl.text,
+                          postOpenValidityDays: valDays,
+                          barcode: barcodeCtrl.text,
+                        );
+                      } else {
+                        await svc.updateConsumable(
+                          id: existing.id,
+                          name: nameCtrl.text,
+                          category: category,
+                          priorityTier: priorityTier,
+                          sealedQty: qty,
+                          unitLabel: unitCtrl.text,
+                          postOpenCode: postOpenCodeCtrl.text,
+                          postOpenValidityDays: valDays,
+                          barcode: barcodeCtrl.text,
+                        );
+                      }
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    }
+                  : null,
+              icon: const Icon(Icons.save_outlined),
+              label: const Text('Salvar Consumível'),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                onChanged: (_) => setS(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Nome *',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              InputDecorator(
+                decoration: const InputDecoration(
+                  labelText: 'Categoria',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: category,
+                    isExpanded: true,
+                    items: kConsumableCategories
+                        .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setS(() => category = v);
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: qtyCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Qtd. Fechados',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: unitCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Unidade',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: barcodeCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Código de Barras (EAN-13)',
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                  suffixIcon: IconButton(
+                    tooltip: 'Ler com câmera',
+                    icon: const Icon(Icons.qr_code_scanner, color: AppColors.diaRed),
+                    onPressed: () async {
+                      final code = await Navigator.of(ctx).push<String>(
+                        MaterialPageRoute(
+                          builder: (_) => const AndroidSmartScannerScreen(pickerOnly: true),
+                        ),
+                      );
+                      if (code != null && code.isNotEmpty) {
+                        barcodeCtrl.text = code;
+                        setS(() {});
+                      }
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: postOpenCodeCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Cód. Pós-Aberto (opc.)',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: postOpenDaysCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Val. Aberto (dias)',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Prioridade 1 (Essencial)'),
+                    selected: priorityTier == 1,
+                    onSelected: (_) => setS(() => priorityTier = 1),
+                  ),
+                  ChoiceChip(
+                    label: const Text('Prioridade 2 (Normal)'),
+                    selected: priorityTier == 2,
+                    onSelected: (_) => setS(() => priorityTier = 2),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  /// Registra abertura de consumível (1 toque + volume/data para cálculo de burn-rate)
   Future<void> _showLogConsumableOpenSheet(Consumable item) async {
     final amountCtrl = TextEditingController(text: '1 ${item.unitLabel}');
     final notesCtrl = TextEditingController();
@@ -756,15 +1105,38 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
       isScrollControlled: true,
       useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => Padding(
-          padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
+        builder: (ctx, setS) => AppBottomSheetShell(
+          title: 'Abrir Consumível — ${item.name}',
+          footer: SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: FilledButton.icon(
+              onPressed: () async {
+                await ref.read(inventoryServiceProvider).logConsumableOpen(
+                      item,
+                      contentAmount: amountCtrl.text,
+                      notes: notesCtrl.text,
+                      decrementSealed: decrementSealed,
+                      openedAt: openedDate,
+                    );
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Abertura registrada para ${item.name} (${fmt.format(openedDate)}).'),
+                      backgroundColor: AppColors.success,
+                    ),
+                  );
+                }
+              },
+              icon: const Icon(Icons.lock_open_outlined),
+              label: const Text('Registrar Abertura'),
+            ),
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Abrir Consumível — ${item.name}',
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5)),
-              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
@@ -812,33 +1184,6 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                   value: decrementSealed,
                   onChanged: (v) => setS(() => decrementSealed = v),
                 ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                height: 46,
-                child: FilledButton.icon(
-                  onPressed: () async {
-                    await ref.read(inventoryServiceProvider).logConsumableOpen(
-                          item,
-                          contentAmount: amountCtrl.text,
-                          notes: notesCtrl.text,
-                          decrementSealed: decrementSealed,
-                          openedAt: openedDate,
-                        );
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Abertura registrada para ${item.name} (${fmt.format(openedDate)}).'),
-                          backgroundColor: AppColors.success,
-                        ),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.lock_open_outlined),
-                  label: const Text('Registrar Abertura'),
-                ),
-              ),
             ],
           ),
         ),
@@ -846,7 +1191,6 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
     );
   }
 
-  /// Adicionar ou Editar Lote Fechado (DV do fabricante) na Reserva — ideal para auditoria de sábado
   Future<void> _showSealedLotEditorSheet({
     required Product product,
     CdReceipt? existingLot,
@@ -872,228 +1216,36 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
       isScrollControlled: true,
       useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => Padding(
-          padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  existingLot == null
-                      ? (defaultAddToFreezer
-                          ? 'Receber do CD — ${product.name}'
-                          : 'Registrar Validade (DV) — ${product.name}')
-                      : 'Editar Lote DV — ${product.name}',
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        expiryDate != null
-                            ? 'Validade (DV): ${fmt.format(expiryDate!)}'
-                            : 'Validade (DV): Não informada',
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.diaRed),
-                      ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        final picked = await showDatePicker(
-                          context: ctx,
-                          initialDate: expiryDate ?? DateTime.now().add(const Duration(days: 90)),
-                          firstDate: DateTime.now().subtract(const Duration(days: 30)),
-                          lastDate: DateTime.now().add(const Duration(days: 1095)),
-                          locale: const Locale('pt', 'BR'),
-                        );
-                        if (picked != null) setS(() => expiryDate = picked);
-                      },
-                      icon: const Icon(Icons.event, size: 16),
-                      label: const Text('Escolher DV'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(child: Text('Data recebimento CD: ${fmt.format(receivedDate)}')),
-                    TextButton(
-                      onPressed: () async {
-                        final picked = await showDatePicker(
-                          context: ctx,
-                          initialDate: receivedDate,
-                          firstDate: DateTime.now().subtract(const Duration(days: 180)),
-                          lastDate: DateTime.now(),
-                          locale: const Locale('pt', 'BR'),
-                        );
-                        if (picked != null) setS(() => receivedDate = picked);
-                      },
-                      child: const Text('Alterar'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Padaria'),
-                      selected: freezer == 'padaria',
-                      onSelected: (_) => setS(() => freezer = 'padaria'),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Reserva Branco'),
-                      selected: freezer == 'branco',
-                      onSelected: (_) => setS(() => freezer = 'branco'),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Reserva Vidro'),
-                      selected: freezer == 'vidro',
-                      onSelected: (_) => setS(() => freezer = 'vidro'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.only(top: 10),
-                      child: Text('Pacotes neste lote:', style: TextStyle(fontWeight: FontWeight.w600)),
-                    ),
-                    AppThumbStepper(
-                      value: qty,
-                      min: existingLot == null ? 1 : 0,
-                      label: product.name,
-                      showQuickChips: true,
-                      onChanged: (next) => setS(() => qty = next),
-                    ),
-                  ],
-                ),
-                if (existingLot == null) ...[
-                  const SizedBox(height: 6),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    title: const Text('Somar no estoque do freezer', style: TextStyle(fontSize: 13)),
-                    subtitle: const Text(
-                      'Desligue ao cadastrar DV de pacotes que já estão contados na Reserva.',
-                      style: TextStyle(fontSize: 11),
-                    ),
-                    value: addToFreezerCount,
-                    onChanged: (v) => setS(() => addToFreezerCount = v),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                TextField(
-                  controller: noteCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Observação / Lote (opcional)',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  height: 46,
-                  child: FilledButton.icon(
-                    onPressed: () async {
-                      await ref.read(inventoryServiceProvider).saveSealedLot(
-                            existingId: existingLot?.id,
-                            product: product,
-                            destinationFreezer: freezer,
-                            remainingSealedQty: qty,
-                            receivedDateIso: formatIsoDate(receivedDate),
-                            expiryDateIso: expiryDate != null ? formatIsoDate(expiryDate!) : null,
-                            batchNote: noteCtrl.text,
-                            addToFreezerCount: addToFreezerCount,
-                          );
-                      if (addToFreezerCount) {
-                        await ref.read(inventoryAuditServiceProvider).syncOutOfStockFlagAfterRestock(product.id);
-                      }
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Lote salvo para ${product.name}${expiryDate != null ? " (DV ${fmt.format(expiryDate!)})" : ""}.',
-                            ),
-                            backgroundColor: AppColors.success,
-                          ),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.save_outlined),
-                    label: Text(existingLot == null ? 'Salvar Lote DV' : 'Atualizar Lote DV'),
-                  ),
-                ),
-              ],
+        builder: (ctx, setS) => AppBottomSheetShell(
+          title: existingLot == null
+              ? (defaultAddToFreezer
+                  ? 'Receber do CD — ${product.name}'
+                  : 'Registrar Validade (DV) — ${product.name}')
+              : 'Editar Lote DV — ${product.name}',
+          footer: SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: FilledButton.icon(
+              onPressed: () async {
+                await ref.read(inventoryServiceProvider).saveSealedLot(
+                      existingId: existingLot?.id,
+                      product: product,
+                      destinationFreezer: freezer,
+                      remainingSealedQty: qty,
+                      receivedDateIso: formatIsoDate(receivedDate),
+                      expiryDateIso: expiryDate != null ? formatIsoDate(expiryDate!) : null,
+                      batchNote: noteCtrl.text,
+                      addToFreezerCount: addToFreezerCount,
+                    );
+                if (addToFreezerCount) {
+                  await ref.read(inventoryAuditServiceProvider).syncOutOfStockFlagAfterRestock(product.id);
+                }
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              icon: const Icon(Icons.save_outlined),
+              label: Text(existingLot == null ? 'Salvar Lote DV' : 'Atualizar Lote DV'),
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _promptDirectFreezerQty({
-    required Product product,
-    required String freezerLabel,
-    required int currentQty,
-    required Future<void> Function(int delta) onApplyDelta,
-  }) async {
-    final ctrl = TextEditingController(text: '$currentQty');
-    final typed = await showDialog<int>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('$freezerLabel — ${product.name}', style: const TextStyle(fontSize: 15.5)),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: const InputDecoration(
-            labelText: 'Pacotes fechados',
-            border: OutlineInputBorder(),
-          ),
-          onSubmitted: (v) => Navigator.pop(ctx, int.tryParse(v)),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, int.tryParse(ctrl.text)),
-            child: const Text('Salvar'),
-          ),
-        ],
-      ),
-    );
-    if (typed != null) {
-      final delta = typed.clamp(0, 9999) - currentQty;
-      if (delta != 0) {
-        HapticFeedback.lightImpact();
-        await onApplyDelta(delta);
-        await ref.read(inventoryAuditServiceProvider).syncOutOfStockFlagAfterRestock(product.id);
-      }
-    }
-  }
-
-  Future<void> _showProductActionsSheet(
-    Product product,
-    List<OpenPackage> opens,
-    List<CdReceipt> receipts,
-  ) async {
-    final activeLots = sortActiveReceiptsFefo(receipts);
-    final fmt = DateFormat('dd/MM/yyyy');
-
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
-        child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1102,203 +1254,109 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                 children: [
                   Expanded(
                     child: Text(
-                      '${product.scaleCode} | ${product.name}',
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                      expiryDate != null
+                          ? 'Validade (DV): ${fmt.format(expiryDate!)}'
+                          : 'Validade (DV): Não informada',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.diaRed),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Editar dados do produto',
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      _showProductEditorSheet(existing: product);
-                    },
-                    icon: const Icon(Icons.edit_outlined, color: AppColors.info),
-                  ),
-                ],
-              ),
-              Text(
-                '${product.brand} • Pós Aberto: ${product.postOpenCode ?? "A definir"} (${product.postOpenValidityDays}d)',
-                style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton.icon(
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      _handleQuickOpenPackage(product, receipts);
-                    },
-                    icon: const Icon(Icons.open_in_new, size: 17),
-                    label: const Text('Abrir 1 Pacote'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      _showSealedLotEditorSheet(product: product, defaultAddToFreezer: true);
-                    },
-                    icon: const Icon(Icons.local_shipping_outlined, size: 17, color: AppColors.success),
-                    label: const Text('Receber CD (+DV)'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      _showSealedLotEditorSheet(product: product, defaultAddToFreezer: false);
-                    },
-                    icon: const Icon(Icons.event_note_outlined, size: 17, color: AppColors.info),
-                    label: const Text('Anotar DV Reserva'),
                   ),
                   OutlinedButton.icon(
                     onPressed: () async {
-                      final nextState = !product.isOutOfStock;
-                      await ref
-                          .read(inventoryAuditServiceProvider)
-                          .markProductOutOfStock(product, outOfStock: nextState);
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(nextState
-                                ? '${product.name} marcado como Esgotado (oculto na Fornada).'
-                                : '${product.name} reativado na Fornada.'),
-                            backgroundColor: nextState ? AppColors.warning : AppColors.success,
-                          ),
-                        );
-                      }
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: expiryDate ?? DateTime.now().add(const Duration(days: 90)),
+                        firstDate: DateTime.now().subtract(const Duration(days: 30)),
+                        lastDate: DateTime.now().add(const Duration(days: 1095)),
+                        locale: const Locale('pt', 'BR'),
+                      );
+                      if (picked != null) setS(() => expiryDate = picked);
                     },
-                    icon: Icon(
-                      product.isOutOfStock ? Icons.check_box : Icons.check_box_outline_blank,
-                      size: 17,
-                      color: product.isOutOfStock ? AppColors.success : AppColors.danger,
-                    ),
-                    label: Text(product.isOutOfStock ? 'Desmarcar Esgotado' : 'Marcar Esgotado'),
+                    icon: const Icon(Icons.event, size: 16),
+                    label: const Text('Escolher DV'),
                   ),
-                  if (product.qtyReservaBranco > 0)
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        await ref
-                            .read(inventoryServiceProvider)
-                            .transferToPadaria(product, fromFreezer: 'branco', qty: 1);
-                        if (ctx.mounted) Navigator.pop(ctx);
-                      },
-                      icon: const Icon(Icons.swap_horiz, size: 17),
-                      label: const Text('1 Branco → Padaria'),
-                    ),
-                  if (product.qtyReservaVidro > 0)
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        await ref
-                            .read(inventoryServiceProvider)
-                            .transferToPadaria(product, fromFreezer: 'vidro', qty: 1);
-                        if (ctx.mounted) Navigator.pop(ctx);
-                      },
-                      icon: const Icon(Icons.swap_horiz, size: 17),
-                      label: const Text('1 Vidro → Padaria'),
-                    ),
                 ],
               ),
-
-              // Lotes fechados na Reserva (PVPS / FEFO)
-              const Divider(height: 22),
+              const SizedBox(height: 10),
               Row(
                 children: [
-                  Expanded(
-                    child: Text(
-                      'Validades Fechados / Reserva (${activeLots.length})',
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      _showSealedLotEditorSheet(product: product, defaultAddToFreezer: false);
+                  Expanded(child: Text('Data recebimento CD: ${fmt.format(receivedDate)}')),
+                  TextButton(
+                    onPressed: () async {
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: receivedDate,
+                        firstDate: DateTime.now().subtract(const Duration(days: 180)),
+                        lastDate: DateTime.now(),
+                        locale: const Locale('pt', 'BR'),
+                      );
+                      if (picked != null) setS(() => receivedDate = picked);
                     },
-                    icon: const Icon(Icons.add, size: 16),
-                    label: const Text('Nova DV'),
+                    child: const Text('Alterar'),
                   ),
                 ],
               ),
-              if (activeLots.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    'Nenhuma DV cadastrada para pacotes fechados ainda. Toque em "+ Nova DV" para registrar.',
-                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Padaria'),
+                    selected: freezer == 'padaria',
+                    onSelected: (_) => setS(() => freezer = 'padaria'),
                   ),
-                )
-              else
-                ...activeLots.map((lot) {
-                  final dvTxt = (lot.expiryDate != null && lot.expiryDate!.isNotEmpty)
-                      ? 'DV ${fmt.format(parseIsoDate(lot.expiryDate!))}'
-                      : 'Sem DV';
-                  return ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      '$dvTxt • ${lot.remainingSealedQty} pct (${_freezerName(lot.destinationFreezer)})',
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                    ),
-                    subtitle: Text(
-                      'CD ${fmt.format(parseIsoDate(lot.receivedDate))}'
-                      '${lot.batchNote != null ? " • ${lot.batchNote}" : ""}',
-                      style: const TextStyle(fontSize: 11.5),
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: 'Editar DV',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            _showSealedLotEditorSheet(product: product, existingLot: lot);
-                          },
-                          icon: const Icon(Icons.edit_outlined, size: 19, color: AppColors.info),
-                        ),
-                        IconButton(
-                          tooltip: 'Remover registro DV',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () async {
-                            await ref.read(inventoryServiceProvider).deleteCdReceipt(lot.id);
-                            if (ctx.mounted) Navigator.pop(ctx);
-                          },
-                          icon: const Icon(Icons.delete_outline, size: 19, color: AppColors.danger),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
-
-              if (opens.isNotEmpty) ...[
-                const Divider(height: 22),
-                Text('Pacotes Abertos (${opens.length})',
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                  ChoiceChip(
+                    label: const Text('Reserva Branco'),
+                    selected: freezer == 'branco',
+                    onSelected: (_) => setS(() => freezer = 'branco'),
+                  ),
+                  ChoiceChip(
+                    label: const Text('Reserva Vidro'),
+                    selected: freezer == 'vidro',
+                    onSelected: (_) => setS(() => freezer = 'vidro'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 10),
+                    child: Text('Pacotes neste lote:', style: AppTextStyles.itemPrimary),
+                  ),
+                  AppThumbStepper(
+                    value: qty,
+                    min: existingLot == null ? 1 : 0,
+                    label: product.name,
+                    showQuickChips: true,
+                    onChanged: (next) => setS(() => qty = next),
+                  ),
+                ],
+              ),
+              if (existingLot == null) ...[
                 const SizedBox(height: 6),
-                ...opens.map((pkg) {
-                  final expired = pkg.expiresAt.isBefore(DateTime.now());
-                  return ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text('Aberto em ${fmt.format(pkg.openedAt)}'),
-                    subtitle: Text(
-                      '${expired ? "VENCIDO" : "Vence"} ${fmt.format(pkg.expiresAt)}'
-                      '${pkg.cdReceivedDate != null ? " • CD ${pkg.cdReceivedDate}" : ""}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: expired ? AppColors.danger : AppColors.textSecondary,
-                      ),
-                    ),
-                    trailing: OutlinedButton(
-                      onPressed: () async {
-                        await ref.read(inventoryServiceProvider).finishOpenPackage(pkg.id);
-                        if (ctx.mounted) Navigator.pop(ctx);
-                      },
-                      child: const Text('Finalizar'),
-                    ),
-                  );
-                }),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text('Somar no estoque do freezer', style: TextStyle(fontSize: 13)),
+                  subtitle: const Text(
+                    'Desligue ao cadastrar DV de pacotes já contados na Reserva.',
+                    style: TextStyle(fontSize: 11),
+                  ),
+                  value: addToFreezerCount,
+                  onChanged: (v) => setS(() => addToFreezerCount = v),
+                ),
               ],
+              const SizedBox(height: 8),
+              TextField(
+                controller: noteCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Observação / Lote (opcional)',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
             ],
           ),
         ),
@@ -1306,7 +1364,6 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
     );
   }
 
-  /// Conferência de contagem real para um produto (calcula e registra diferença)
   Future<void> _showAuditProductSheet(Product product) async {
     int pad = product.qtyPadariaFechados;
     int bra = product.qtyReservaBranco;
@@ -1329,73 +1386,50 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                   ? AppColors.danger
                   : AppColors.info;
 
-          return Padding(
-            padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Conferir — ${product.name}',
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                  Text(
-                    'Sistema: $prevTotal pct → Contado: $nextTotal pct (Dif.: $diffTxt)',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: diffColor),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Freezer Padaria', style: TextStyle(fontWeight: FontWeight.w600)),
-                      AppThumbStepper(value: pad, min: 0, onChanged: (v) => setS(() => pad = v)),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Reserva Branco', style: TextStyle(fontWeight: FontWeight.w600)),
-                      AppThumbStepper(value: bra, min: 0, onChanged: (v) => setS(() => bra = v)),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Reserva Vidro', style: TextStyle(fontWeight: FontWeight.w600)),
-                      AppThumbStepper(value: vid, min: 0, onChanged: (v) => setS(() => vid = v)),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: noteCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Observação da diferença (ex: assado à tarde, falta CD)',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 46,
-                    child: FilledButton.icon(
-                      onPressed: () async {
-                        await ref.read(inventoryAuditServiceProvider).applyProductAuditCount(
-                              product: product,
-                              newPadaria: pad,
-                              newBranco: bra,
-                              newVidro: vid,
-                              notes: noteCtrl.text,
-                            );
-                        if (ctx.mounted) Navigator.pop(ctx);
-                      },
-                      icon: const Icon(Icons.fact_check_outlined),
-                      label: const Text('Registrar Contagem'),
-                    ),
-                  ),
-                ],
+          return AppBottomSheetShell(
+            title: 'Conferir — ${product.name}',
+            subtitle: 'Sistema: $prevTotal pct → Contado: $nextTotal pct (Dif.: $diffTxt)',
+            trailing: AppStatusBadge(
+              label: diffTxt,
+              color: diffColor,
+              backgroundColor: diffColor.withValues(alpha: 0.12),
+            ),
+            footer: SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton.icon(
+                onPressed: () async {
+                  await ref.read(inventoryAuditServiceProvider).applyProductAuditCount(
+                        product: product,
+                        newPadaria: pad,
+                        newBranco: bra,
+                        newVidro: vid,
+                        notes: noteCtrl.text,
+                      );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                icon: const Icon(Icons.fact_check_outlined),
+                label: const Text('Registrar Contagem'),
               ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _freezerRowStepper('Freezer Padaria', pad, (v) => setS(() => pad = v)),
+                const SizedBox(height: 8),
+                _freezerRowStepper('Reserva Branco', bra, (v) => setS(() => bra = v)),
+                const SizedBox(height: 8),
+                _freezerRowStepper('Reserva Vidro', vid, (v) => setS(() => vid = v)),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: noteCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Observação da diferença (ex: assado à tarde, falta CD)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ],
             ),
           );
         },
@@ -1410,19 +1444,38 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
 
     await showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => Padding(
-          padding: const EdgeInsets.all(16),
+        builder: (ctx, setS) => AppBottomSheetShell(
+          title: 'Agendar Lembrete Semanal',
+          footer: SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: FilledButton(
+              onPressed: () async {
+                await ref.read(appSettingsServiceProvider).setWeeklyAuditSchedule(
+                      weekday: day,
+                      hour: hour,
+                    );
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Lembrete semanal atualizado: ${kWeekdayNames[day]} às ${hour.toString().padLeft(2, '0')}:00.',
+                      ),
+                      backgroundColor: AppColors.success,
+                    ),
+                  );
+                }
+              },
+              child: const Text('Salvar Lembrete'),
+            ),
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Agendar Lembrete Semanal de Inventário',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-              ),
-              const SizedBox(height: 12),
               InputDecorator(
                 decoration: const InputDecoration(
                   labelText: 'Dia da semana',
@@ -1465,36 +1518,23 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                height: 46,
-                child: FilledButton(
-                  onPressed: () async {
-                    await ref.read(appSettingsServiceProvider).setWeeklyAuditSchedule(
-                          weekday: day,
-                          hour: hour,
-                        );
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'Lembrete semanal atualizado: ${kWeekdayNames[day]} às ${hour.toString().padLeft(2, '0')}:00.',
-                          ),
-                          backgroundColor: AppColors.success,
-                        ),
-                      );
-                    }
-                  },
-                  child: const Text('Salvar Lembrete'),
-                ),
-              ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _completeWeeklyAudit() async {
+    await ref.read(inventoryAuditServiceProvider).completeWeeklyAuditSession();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Conferência Semanal marcada como concluída!'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    }
   }
 
   Widget _sortChip(String key, String label) {
@@ -1516,6 +1556,7 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
     final consumablesAsync = ref.watch(consumablesStreamProvider);
     final consumableOpenLogs = ref.watch(consumableOpenLogsStreamProvider).valueOrNull ?? [];
     final audits = ref.watch(inventoryAuditsStreamProvider).valueOrNull ?? [];
+    final yieldMap = ref.watch(productYieldMapProvider);
     final lastAuditIso = ref.watch(lastInventoryAuditDateProvider);
     final auditSchedule = ref.watch(weeklyAuditScheduleProvider);
     final shortFmt = DateFormat('dd/MM');
@@ -1540,10 +1581,12 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
 
     return Column(
       children: [
-        // Barra de PDFs + Botão Dinâmico (+ Produto / + Consumível)
         Container(
           color: AppColors.surface,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppLayout.mobileHorizontalPadding,
+            vertical: 6,
+          ),
           child: Row(
             children: [
               Expanded(
@@ -1590,7 +1633,7 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
           child: TabBarView(
             controller: _tabController,
             children: [
-              // ABA 1: Produtos (3 Freezers) — Abrir Pacote direto + Pílula Abertos + DV Reserva PVPS
+              // ABA 1: Produtos — Cards SOMENTE LEITURA (toque abre editor) + Abrir Pacote direto no card
               productsAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => Center(child: Text('Erro: $e')),
@@ -1615,7 +1658,12 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                   return Column(
                     children: [
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                        padding: const EdgeInsets.fromLTRB(
+                          AppLayout.mobileHorizontalPadding,
+                          10,
+                          AppLayout.mobileHorizontalPadding,
+                          6,
+                        ),
                         child: AppSearchBar(
                           controller: _searchCtrl,
                           hintText: 'Buscar código, nome ou marca...',
@@ -1626,7 +1674,9 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                         height: 38,
                         child: ListView(
                           scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppLayout.mobileHorizontalPadding,
+                          ),
                           children: ['Todas', ...kProductCategories]
                               .map(
                                 (c) => Padding(
@@ -1643,11 +1693,15 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                         ),
                       ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                        padding: const EdgeInsets.fromLTRB(
+                          AppLayout.mobileHorizontalPadding,
+                          4,
+                          AppLayout.mobileHorizontalPadding,
+                          4,
+                        ),
                         child: Row(
                           children: [
-                            const Text('Ordenar:',
-                                style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                            const Text('Ordenar:', style: AppTextStyles.bodySecondary),
                             const SizedBox(width: 6),
                             _sortChip('closed', 'Fechados'),
                             const SizedBox(width: 6),
@@ -1665,231 +1719,117 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                                 subtitle: 'Ajuste o filtro ou toque em "+ Produto" para cadastrar.',
                               )
                             : ListView.separated(
-                                padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                                padding: const EdgeInsets.fromLTRB(
+                                  AppLayout.mobileHorizontalPadding,
+                                  0,
+                                  AppLayout.mobileHorizontalPadding,
+                                  24,
+                                ),
                                 itemCount: filtered.length,
                                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                                 itemBuilder: (_, index) {
                                   final prod = filtered[index];
                                   final opens = openByProd[prod.id] ?? [];
                                   final prodReceipts = receiptsByProd[prod.id] ?? [];
-                                  final fefoLots = sortActiveReceiptsFefo(prodReceipts);
-                                  final nearestDvLot = fefoLots.where(
-                                    (r) => r.expiryDate != null && r.expiryDate!.isNotEmpty,
-                                  );
-                                  final nearestDvIso =
-                                      nearestDvLot.isNotEmpty ? nearestDvLot.first.expiryDate : null;
-
+                                  final yInfo = yieldMap[prod.id];
                                   final closedTotal = prod.qtyPadariaFechados +
                                       prod.qtyReservaBranco +
                                       prod.qtyReservaVidro;
                                   final inStock = !prod.isOutOfStock && (closedTotal > 0 || opens.isNotEmpty);
-                                  final canOpenAny = closedTotal > 0;
 
                                   return Card(
-                                    color: inStock ? AppColors.surface : const Color(0xFFFAFAFB),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(12),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          // Cabeçalho limpo: Código/Nome + Menu Mais
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: Text(
-                                                  '${prod.scaleCode} | ${prod.name}',
-                                                  style: TextStyle(
-                                                    fontWeight: FontWeight.w700,
-                                                    fontSize: 13.5,
-                                                    color: prod.isOutOfStock
-                                                        ? AppColors.textSecondary
-                                                        : AppColors.textPrimary,
+                                    color: inStock ? AppColors.surface : AppColors.surfaceSubtle,
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(12),
+                                      onTap: () => _showProductStockEditSheet(
+                                        product: prod,
+                                        opens: opens,
+                                        receipts: prodReceipts,
+                                        yieldInfo: yInfo,
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(12),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                AppCodeChip(code: prod.scaleCode, fontSize: 11),
+                                                const SizedBox(width: 6),
+                                                Expanded(
+                                                  child: Text(
+                                                    prod.name,
+                                                    style: AppTextStyles.itemPrimary.copyWith(
+                                                      fontSize: 13.5,
+                                                      color: prod.isOutOfStock
+                                                          ? AppColors.textMuted
+                                                          : AppColors.textPrimary,
+                                                    ),
+                                                    overflow: TextOverflow.ellipsis,
                                                   ),
-                                                  overflow: TextOverflow.ellipsis,
                                                 ),
-                                              ),
-                                              IconButton(
-                                                tooltip: 'Mais opções (CD, DVs, Editar)',
-                                                visualDensity: VisualDensity.compact,
-                                                onPressed: () =>
-                                                    _showProductActionsSheet(prod, opens, prodReceipts),
-                                                icon: const Icon(Icons.more_horiz, size: 22),
-                                              ),
-                                            ],
-                                          ),
-                                          Text(
-                                            '${prod.brand} • Total fechados: $closedTotal pct',
-                                            style: const TextStyle(
-                                              fontSize: 11.5,
-                                              color: AppColors.textSecondary,
+                                                const Icon(Icons.chevron_right, size: 19, color: AppColors.textMuted),
+                                              ],
                                             ),
-                                          ),
-                                          const SizedBox(height: 8),
-
-                                          // Linha de Ações Diretas: Abrir Pacote + Pílula Abertos + DV Reserva + Esgotado
-                                          Wrap(
-                                            spacing: 6,
-                                            runSpacing: 6,
-                                            crossAxisAlignment: WrapCrossAlignment.center,
-                                            children: [
-                                              FilledButton.icon(
-                                                style: FilledButton.styleFrom(
-                                                  visualDensity: VisualDensity.compact,
-                                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                            const SizedBox(height: 3),
+                                            Text(
+                                              '${prod.brand} • Fechados: $closedTotal pct (P:${prod.qtyPadariaFechados} • B:${prod.qtyReservaBranco} • V:${prod.qtyReservaVidro})',
+                                              style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5),
+                                            ),
+                                            const SizedBox(height: 8),
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 6,
+                                              crossAxisAlignment: WrapCrossAlignment.center,
+                                              children: [
+                                                AppTonalButton(
+                                                  label: 'Abrir Pacote',
+                                                  icon: Icons.open_in_new,
+                                                  color: AppColors.diaRed,
+                                                  backgroundColor: AppColors.diaRedSoft,
+                                                  compact: true,
+                                                  onPressed: closedTotal > 0
+                                                      ? () => _handleStrictOpenPackage(prod, prodReceipts)
+                                                      : null,
                                                 ),
-                                                onPressed: canOpenAny
-                                                    ? () => _handleQuickOpenPackage(prod, prodReceipts)
-                                                    : null,
-                                                icon: const Icon(Icons.open_in_new, size: 15),
-                                                label: const Text('Abrir Pacote', style: TextStyle(fontSize: 12)),
-                                              ),
-                                              if (opens.isNotEmpty)
-                                                InkWell(
-                                                  onTap: () => _showOpenPackagesSheet(prod, opens),
-                                                  borderRadius: BorderRadius.circular(16),
-                                                  child: AppStatusBadge(
+                                                if (opens.isNotEmpty)
+                                                  InkWell(
+                                                    onTap: () => _showOpenPackagesSheet(prod, opens),
+                                                    borderRadius: BorderRadius.circular(16),
+                                                    child: AppStatusBadge(
+                                                      label:
+                                                          '${opens.length} ab. • ${shortFmt.format(opens.first.expiresAt)}',
+                                                      color: opens.first.expiresAt.isBefore(DateTime.now())
+                                                          ? AppColors.danger
+                                                          : AppColors.info,
+                                                      backgroundColor:
+                                                          opens.first.expiresAt.isBefore(DateTime.now())
+                                                              ? AppColors.dangerSoft
+                                                              : AppColors.infoSoft,
+                                                      fontSize: 10.5,
+                                                    ),
+                                                  ),
+                                                if (yInfo != null &&
+                                                    yInfo.bagsConsumed > 0 &&
+                                                    yInfo.packsPerBag != null)
+                                                  AppStatusBadge(
                                                     label:
-                                                        '${opens.length} aberto • vence ${shortFmt.format(opens.first.expiresAt)}',
-                                                    color: opens.first.expiresAt.isBefore(DateTime.now())
-                                                        ? AppColors.danger
-                                                        : AppColors.info,
-                                                    backgroundColor: opens.first.expiresAt.isBefore(DateTime.now())
-                                                        ? AppColors.dangerSoft
-                                                        : AppColors.infoSoft,
-                                                    fontSize: 11,
+                                                        'Rend. ${yInfo.packsPerBag!.toStringAsFixed(1).replaceAll('.', ',')} emb/pct',
+                                                    color: AppColors.metricVenda,
+                                                    backgroundColor: AppColors.metricVendaSoft,
+                                                    fontSize: 10.5,
                                                   ),
-                                                ),
-                                              InkWell(
-                                                onTap: () => _showProductActionsSheet(prod, opens, prodReceipts),
-                                                borderRadius: BorderRadius.circular(16),
-                                                child: AppStatusBadge(
-                                                  label: nearestDvIso != null
-                                                      ? 'DV Reserva ${shortFmt.format(parseIsoDate(nearestDvIso))}'
-                                                      : '+ DV Reserva',
-                                                  color: nearestDvIso != null
-                                                      ? AppColors.success
-                                                      : AppColors.textSecondary,
-                                                  backgroundColor: nearestDvIso != null
-                                                      ? AppColors.successSoft
-                                                      : AppColors.background,
-                                                  fontSize: 11,
-                                                ),
-                                              ),
-                                              InkWell(
-                                                onTap: () => ref
-                                                    .read(inventoryAuditServiceProvider)
-                                                    .markProductOutOfStock(prod, outOfStock: !prod.isOutOfStock),
-                                                borderRadius: BorderRadius.circular(16),
-                                                child: AppStatusBadge(
-                                                  label: prod.isOutOfStock ? 'ESGOTADO ✓' : 'Esgotado',
-                                                  color: prod.isOutOfStock
-                                                      ? AppColors.danger
-                                                      : AppColors.textSecondary,
-                                                  backgroundColor: prod.isOutOfStock
-                                                      ? AppColors.dangerSoft
-                                                      : AppColors.background,
-                                                  fontSize: 11,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 10),
-
-                                          // Steppers dos 3 Freezers
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: _freezerPillStepper(
-                                                  label: 'Padaria',
-                                                  value: prod.qtyPadariaFechados,
-                                                  onMinus: () {
-                                                    HapticFeedback.lightImpact();
-                                                    ref
-                                                        .read(inventoryServiceProvider)
-                                                        .adjustFreezerQty(prod, deltaPadaria: -1);
-                                                  },
-                                                  onPlus: () async {
-                                                    HapticFeedback.lightImpact();
-                                                    await ref
-                                                        .read(inventoryServiceProvider)
-                                                        .adjustFreezerQty(prod, deltaPadaria: 1);
-                                                    await ref
-                                                        .read(inventoryAuditServiceProvider)
-                                                        .syncOutOfStockFlagAfterRestock(prod.id);
-                                                  },
-                                                  onTapNumber: () => _promptDirectFreezerQty(
-                                                    product: prod,
-                                                    freezerLabel: 'Freezer Padaria',
-                                                    currentQty: prod.qtyPadariaFechados,
-                                                    onApplyDelta: (d) => ref
-                                                        .read(inventoryServiceProvider)
-                                                        .adjustFreezerQty(prod, deltaPadaria: d),
+                                                if (prod.isOutOfStock)
+                                                  const AppStatusBadge(
+                                                    label: 'ESGOTADO',
+                                                    color: AppColors.danger,
+                                                    backgroundColor: AppColors.dangerSoft,
+                                                    fontSize: 10,
                                                   ),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 6),
-                                              Expanded(
-                                                child: _freezerPillStepper(
-                                                  label: 'Branco',
-                                                  value: prod.qtyReservaBranco,
-                                                  onMinus: () {
-                                                    HapticFeedback.lightImpact();
-                                                    ref
-                                                        .read(inventoryServiceProvider)
-                                                        .adjustFreezerQty(prod, deltaBranco: -1);
-                                                  },
-                                                  onPlus: () async {
-                                                    HapticFeedback.lightImpact();
-                                                    await ref
-                                                        .read(inventoryServiceProvider)
-                                                        .adjustFreezerQty(prod, deltaBranco: 1);
-                                                    await ref
-                                                        .read(inventoryAuditServiceProvider)
-                                                        .syncOutOfStockFlagAfterRestock(prod.id);
-                                                  },
-                                                  onTapNumber: () => _promptDirectFreezerQty(
-                                                    product: prod,
-                                                    freezerLabel: 'Reserva Branco',
-                                                    currentQty: prod.qtyReservaBranco,
-                                                    onApplyDelta: (d) => ref
-                                                        .read(inventoryServiceProvider)
-                                                        .adjustFreezerQty(prod, deltaBranco: d),
-                                                  ),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 6),
-                                              Expanded(
-                                                child: _freezerPillStepper(
-                                                  label: 'Vidro',
-                                                  value: prod.qtyReservaVidro,
-                                                  onMinus: () {
-                                                    HapticFeedback.lightImpact();
-                                                    ref
-                                                        .read(inventoryServiceProvider)
-                                                        .adjustFreezerQty(prod, deltaVidro: -1);
-                                                  },
-                                                  onPlus: () async {
-                                                    HapticFeedback.lightImpact();
-                                                    await ref
-                                                        .read(inventoryServiceProvider)
-                                                        .adjustFreezerQty(prod, deltaVidro: 1);
-                                                    await ref
-                                                        .read(inventoryAuditServiceProvider)
-                                                        .syncOutOfStockFlagAfterRestock(prod.id);
-                                                  },
-                                                  onTapNumber: () => _promptDirectFreezerQty(
-                                                    product: prod,
-                                                    freezerLabel: 'Reserva Vidro',
-                                                    currentQty: prod.qtyReservaVidro,
-                                                    onApplyDelta: (d) => ref
-                                                        .read(inventoryServiceProvider)
-                                                        .adjustFreezerQty(prod, deltaVidro: d),
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
+                                              ],
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   );
@@ -1901,7 +1841,7 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                 },
               ),
 
-              // ABA 2: Consumíveis (+ Novo Consumível, Abrir em 1 toque, EAN-13 e última abertura)
+              // ABA 2: Consumíveis — Cards somente leitura (toque edita quantidade) + Abrir no card
               consumablesAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => Center(child: Text('Erro: $e')),
@@ -1922,7 +1862,10 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                         height: 46,
                         child: ListView(
                           scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppLayout.mobileHorizontalPadding,
+                            vertical: 6,
+                          ),
                           children: ['Todos', ...kConsumableCategories]
                               .map(
                                 (c) => Padding(
@@ -1939,80 +1882,64 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                       ),
                       Expanded(
                         child: ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                          padding: const EdgeInsets.fromLTRB(
+                            AppLayout.mobileHorizontalPadding,
+                            4,
+                            AppLayout.mobileHorizontalPadding,
+                            24,
+                          ),
                           itemCount: filtered.length,
                           separatorBuilder: (_, _) => const SizedBox(height: 8),
                           itemBuilder: (_, index) {
                             final c = filtered[index];
-                            final step = c.name.toLowerCase().contains('celofane') ? 0.5 : 1.0;
                             final lastOpen = latestOpenByConsumable[c.id];
 
                             return Card(
-                              child: Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            c.name,
-                                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-                                          ),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: () => _showConsumableStockSheet(c),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(c.name, style: AppTextStyles.itemPrimary.copyWith(fontSize: 13.5)),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '${c.category} • P${c.priorityTier}'
+                                              '${lastOpen != null ? " • Últ. aberto: ${shortFmt.format(lastOpen.openedAt)}" : ""}',
+                                              style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5),
+                                            ),
+                                            const SizedBox(height: 6),
+                                            AppStatusBadge(
+                                              label: '${_fmtQty(c.sealedQty)} ${c.unitLabel}',
+                                              color: c.sealedQty > 0
+                                                  ? AppColors.metricVenda
+                                                  : AppColors.textMuted,
+                                              backgroundColor: c.sealedQty > 0
+                                                  ? AppColors.metricVendaSoft
+                                                  : AppColors.surfaceSubtle,
+                                              fontSize: 11,
+                                            ),
+                                          ],
                                         ),
-                                        IconButton(
-                                          tooltip: 'Editar consumível / EAN',
-                                          visualDensity: VisualDensity.compact,
-                                          onPressed: () => _showConsumableEditorSheet(existing: c),
-                                          icon: const Icon(Icons.edit_outlined, size: 19, color: AppColors.info),
-                                        ),
-                                      ],
-                                    ),
-                                    Text(
-                                      '${c.category} • P${c.priorityTier}'
-                                      '${c.barcode != null && c.barcode!.isNotEmpty ? " • EAN ${c.barcode}" : ""}'
-                                      '${lastOpen != null ? " • Últ. aberto: ${shortFmt.format(lastOpen.openedAt)}" : ""}',
-                                      style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Row(
-                                      children: [
-                                        OutlinedButton.icon(
-                                          style: OutlinedButton.styleFrom(
-                                            visualDensity: VisualDensity.compact,
-                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                          ),
-                                          onPressed: () => _showLogConsumableOpenSheet(c),
-                                          icon: const Icon(Icons.lock_open_outlined, size: 15, color: AppColors.diaRed),
-                                          label: const Text('Abrir', style: TextStyle(fontSize: 12)),
-                                        ),
-                                        const Spacer(),
-                                        IconButton(
-                                          visualDensity: VisualDensity.compact,
-                                          onPressed: c.sealedQty > 0
-                                              ? () {
-                                                  HapticFeedback.lightImpact();
-                                                  ref.read(inventoryServiceProvider).adjustConsumableQty(c, -step);
-                                                }
-                                              : null,
-                                          icon: const Icon(Icons.remove_circle_outline, size: 22),
-                                        ),
-                                        Text(
-                                          '${_fmtQty(c.sealedQty)} ${c.unitLabel}',
-                                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-                                        ),
-                                        IconButton(
-                                          visualDensity: VisualDensity.compact,
-                                          onPressed: () {
-                                            HapticFeedback.lightImpact();
-                                            ref.read(inventoryServiceProvider).adjustConsumableQty(c, step);
-                                          },
-                                          icon: const Icon(Icons.add_circle_outline, size: 22),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
+                                      ),
+                                      const SizedBox(width: 8),
+                                      AppTonalButton(
+                                        label: 'Abrir',
+                                        icon: Icons.lock_open_outlined,
+                                        color: AppColors.diaRed,
+                                        backgroundColor: AppColors.diaRedSoft,
+                                        compact: true,
+                                        onPressed: () => _showLogConsumableOpenSheet(c),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      const Icon(Icons.chevron_right, size: 19, color: AppColors.textMuted),
+                                    ],
+                                  ),
                                 ),
                               ),
                             );
@@ -2024,9 +1951,14 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                 },
               ),
 
-              // ABA 3: Conferência Semanal (Lembrete + Contagem com Log de Diferenças)
+              // ABA 3: Conferência Semanal (mantém contagem rápida)
               ListView(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(
+                  AppLayout.mobileHorizontalPadding,
+                  12,
+                  AppLayout.mobileHorizontalPadding,
+                  24,
+                ),
                 children: [
                   Card(
                     child: Padding(
@@ -2039,10 +1971,7 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                               const Icon(Icons.fact_check_outlined, size: 20, color: AppColors.diaRed),
                               const SizedBox(width: 8),
                               const Expanded(
-                                child: Text(
-                                  'Conferência Semanal',
-                                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                                ),
+                                child: Text('Conferência Semanal', style: AppTextStyles.sectionTitle),
                               ),
                               TextButton.icon(
                                 onPressed: _showAuditScheduleSheet,
@@ -2058,23 +1987,13 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                             lastAuditIso == null
                                 ? 'Nenhuma conferência concluída ainda.'
                                 : 'Última concluída: ${DateFormat('dd/MM/yyyy').format(parseIsoDate(lastAuditIso))}',
-                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                            style: AppTextStyles.bodySecondary,
                           ),
                           const SizedBox(height: 10),
                           SizedBox(
                             width: double.infinity,
                             child: FilledButton.icon(
-                              onPressed: () async {
-                                await ref.read(inventoryAuditServiceProvider).completeWeeklyAuditSession();
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Conferência Semanal marcada como concluída!'),
-                                      backgroundColor: AppColors.success,
-                                    ),
-                                  );
-                                }
-                              },
+                              onPressed: _completeWeeklyAudit,
                               icon: const Icon(Icons.check_circle_outline, size: 18),
                               label: const Text('Concluir Conferência Semanal'),
                             ),
@@ -2084,10 +2003,7 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'CONFERIR PRODUTOS (REGISTRA DIFERENÇAS)',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.textSecondary),
-                  ),
+                  const Text('CONFERIR PRODUTOS (REGISTRA DIFERENÇAS)', style: AppTextStyles.microHeader),
                   const SizedBox(height: 6),
                   ...sortProductsInStockFirst(
                     (productsAsync.valueOrNull ?? []).where((p) => p.isActive).toList(),
@@ -2103,36 +2019,29 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                         dense: true,
                         title: Text(
                           '${prod.scaleCode} | ${prod.name}',
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                          style: AppTextStyles.itemPrimary.copyWith(fontSize: 13),
                         ),
                         subtitle: Text(
                           '${prod.brand} • Sistema: $total pct (P:${prod.qtyPadariaFechados} B:${prod.qtyReservaBranco} V:${prod.qtyReservaVidro})',
-                          style: const TextStyle(fontSize: 11.5),
+                          style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5),
                         ),
-                        trailing: OutlinedButton(
+                        trailing: AppTonalButton(
+                          label: 'Contar',
+                          color: AppColors.info,
+                          backgroundColor: AppColors.infoSoft,
+                          compact: true,
                           onPressed: () => _showAuditProductSheet(prod),
-                          child: const Text('Contar'),
                         ),
                       ),
                     );
                   }),
                   const SizedBox(height: 14),
-                  Text(
-                    'HISTÓRICO DE DIVERGÊNCIAS (${audits.length})',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
+                  Text('HISTÓRICO DE DIVERGÊNCIAS (${audits.length})', style: AppTextStyles.microHeader),
                   const SizedBox(height: 6),
                   if (audits.isEmpty)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Text(
-                        'Nenhuma divergência registrada ainda.',
-                        style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                      ),
+                      child: Text('Nenhuma divergência registrada ainda.', style: AppTextStyles.bodySecondary),
                     )
                   else
                     ...audits.take(25).map((a) {
@@ -2148,12 +2057,12 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
                         margin: const EdgeInsets.only(bottom: 6),
                         child: ListTile(
                           dense: true,
-                          title: Text(a.itemName, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                          title: Text(a.itemName, style: AppTextStyles.itemPrimary.copyWith(fontSize: 13)),
                           subtitle: Text(
                             '${DateFormat('dd/MM/yyyy').format(parseIsoDate(a.auditDate))} • '
                             'Antes: ${_fmtQty(a.previousQty)} → Real: ${_fmtQty(a.countedQty)}'
                             '${a.notes != null ? "\nObs.: ${a.notes}" : ""}',
-                            style: const TextStyle(fontSize: 11.5),
+                            style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5),
                           ),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -2188,66 +2097,6 @@ class _AndroidInventoryScreenState extends ConsumerState<AndroidInventoryScreen>
           ),
         ),
       ],
-    );
-  }
-
-  Widget _freezerPillStepper({
-    required String label,
-    required int value,
-    required VoidCallback onMinus,
-    required VoidCallback onPlus,
-    required VoidCallback onTapNumber,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-      decoration: BoxDecoration(
-        color: AppColors.background,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        children: [
-          Text(
-            label,
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
-          ),
-          const SizedBox(height: 2),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              SizedBox(
-                width: 34,
-                height: 36,
-                child: IconButton(
-                  padding: EdgeInsets.zero,
-                  onPressed: value > 0 ? onMinus : null,
-                  icon: const Icon(Icons.remove, size: 18),
-                ),
-              ),
-              InkWell(
-                onTap: onTapNumber,
-                borderRadius: BorderRadius.circular(6),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                  child: Text(
-                    '$value',
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 34,
-                height: 36,
-                child: IconButton(
-                  padding: EdgeInsets.zero,
-                  onPressed: onPlus,
-                  icon: const Icon(Icons.add, size: 18),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }

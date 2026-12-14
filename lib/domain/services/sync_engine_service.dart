@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'package:drift/drift.dart' show Value;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -10,7 +11,6 @@ import 'package:path_provider/path_provider.dart';
 import '../../data/database/app_database.dart';
 import '../../data/database/database_provider.dart';
 import '../../data/files/item_file_manager.dart';
-import 'package:drift/drift.dart' show Value;
 
 typedef JsonMap = Map<String, dynamic>;
 
@@ -51,6 +51,12 @@ class SyncEngineService {
     }
   }
 
+  void _ensureNullableKey(JsonMap m, String key) {
+    if (!m.containsKey(key)) {
+      m[key] = null;
+    }
+  }
+
   String _productNaturalKey(String scaleCode, String name, String brand) =>
       '${scaleCode.trim()}|${name.trim().toLowerCase()}|${brand.trim().toUpperCase()}';
 
@@ -60,11 +66,11 @@ class SyncEngineService {
   String _cleaningNaturalKey(String equipment, String frequency) =>
       '${equipment.trim().toLowerCase()}|${frequency.trim().toLowerCase()}';
 
-  /// Serializa todas as 17 tabelas do SQLite (v8) em JSON pronto para sincronização
+  /// Serializa todas as 18 tabelas do SQLite (v9) em JSON pronto para sincronização
   Future<String> buildSyncJson() async {
     final payload = <String, dynamic>{
       'app': 'padaria_511',
-      'schemaVersion': 8,
+      'schemaVersion': 9,
       'exportedAt': DateTime.now().toUtc().toIso8601String(),
       'platform': Platform.operatingSystem,
       'tables': {
@@ -86,12 +92,14 @@ class SyncEngineService {
             (await db.select(db.industrialPerdaEntries).get()).map((e) => e.toJson()).toList(),
         'inventoryAudits': (await db.select(db.inventoryAudits).get()).map((e) => e.toJson()).toList(),
         'appSettings': (await db.select(db.appSettings).get()).map((e) => e.toJson()).toList(),
+        'freezerBagConsumptionLogs':
+            (await db.select(db.freezerBagConsumptionLogs).get()).map((e) => e.toJson()).toList(),
       },
     };
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
 
-  /// Mescla JSON recebido por UUID + chave natural + updatedAt (compatível com backups v3..v8)
+  /// Mescla JSON recebido por UUID + chave natural + updatedAt (compatível com backups v3..v9)
   Future<SyncMergeResult> mergeSyncJson(String rawJson) async {
     final decoded = jsonDecode(rawJson);
     if (decoded is! Map<String, dynamic> || decoded['tables'] is! Map<String, dynamic>) {
@@ -152,12 +160,12 @@ class SyncEngineService {
         }
       }
 
-      // 2. CdReceipts (v8: suporta expiryDate nullable)
+      // 2. CdReceipts
       final existingCd = {for (final r in await db.select(db.cdReceipts).get()) r.id: r.updatedAt};
       for (final m in _readRows(tables, 'cdReceipts')) {
         final pid = m['productId']?.toString();
         if (pid != null && productIdRemap.containsKey(pid)) m['productId'] = productIdRemap[pid];
-        if (!m.containsKey('expiryDate')) m['expiryDate'] = null;
+        _ensureNullableKey(m, 'expiryDate');
         final item = CdReceipt.fromJson(m);
         final prev = existingCd[item.id];
         if (prev == null || item.updatedAt.isAfter(prev)) {
@@ -183,7 +191,7 @@ class SyncEngineService {
         }
       }
 
-      // 4. Consumables (v8: suporta barcode nullable)
+      // 4. Consumables
       final localCons = await db.select(db.consumables).get();
       final existingConsById = {for (final r in localCons) r.id: r};
       final existingConsByKey = {
@@ -191,7 +199,7 @@ class SyncEngineService {
       };
 
       for (final m in _readRows(tables, 'consumables')) {
-        if (!m.containsKey('barcode')) m['barcode'] = null;
+        _ensureNullableKey(m, 'barcode');
         final incoming = Consumable.fromJson(m);
         final key = _consumableNaturalKey(incoming.name, incoming.category);
         final existing = existingConsById[incoming.id] ?? existingConsByKey[key];
@@ -206,7 +214,7 @@ class SyncEngineService {
           if (remapped) consumableIdRemap[incoming.id] = existing.id;
 
           if (incoming.updatedAt.isAfter(existing.updatedAt)) {
-           final toSave = incoming.copyWith(
+            final toSave = incoming.copyWith(
               id: existing.id,
               sealedQty: remapped ? math.max(existing.sealedQty, incoming.sealedQty) : incoming.sealedQty,
               barcode: Value(
@@ -303,12 +311,22 @@ class SyncEngineService {
         }
       }
 
-      // 10. IndustrialBreads
+      // 10. IndustrialBreads (v9: tolera backups v3..v8 e normaliza status legados)
       final existingInd = {for (final r in await db.select(db.industrialBreads).get()) r.id: r.updatedAt};
       for (final m in _readRows(tables, 'industrialBreads')) {
         _ensureDefault(m, 'barcode', '');
         _ensureDefault(m, 'brand', '');
         _ensureDefault(m, 'status', 'ativo');
+        if (m['status'] == 'no_carrinho') m['status'] = 'no_carrinho_pedido';
+        if (m['status'] == 'reduzido') m['status'] = 'etiquetado';
+        _ensureDefault(m, 'batchOrigin', 'prateleira_inicial');
+        _ensureNullableKey(m, 'receivedDate');
+        _ensureNullableKey(m, 'receivedQty');
+        _ensureNullableKey(m, 'lastCountedQty');
+        _ensureNullableKey(m, 'lastCountedAt');
+        _ensureNullableKey(m, 'discountEntryQty');
+        _ensureNullableKey(m, 'closedAt');
+        _ensureDefault(m, 'autoClosed', false);
         final item = IndustrialBread.fromJson(m);
         final prev = existingInd[item.id];
         if (prev == null || item.updatedAt.isAfter(prev)) {
@@ -389,11 +407,12 @@ class SyncEngineService {
         }
       }
 
-      // 14. DailyContexts
+      // 14. DailyContexts (v9: tolera backups v4..v8 sem isChurchEvent)
       final existingCtx = {for (final r in await db.select(db.dailyContexts).get()) r.id: r.updatedAt};
       for (final m in _readRows(tables, 'dailyContexts')) {
         _ensureDefault(m, 'weather', 'normal');
         _ensureDefault(m, 'eveningSupervisorDiscount', false);
+        _ensureDefault(m, 'isChurchEvent', false);
         _ensureDefault(m, 'isAnomaly', false);
         final item = DailyContext.fromJson(m);
         final prev = existingCtx[item.id];
@@ -452,6 +471,27 @@ class SyncEngineService {
         final prev = existingSettings[item.key];
         if (prev == null || item.updatedAt.isAfter(prev)) {
           await db.into(db.appSettings).insertOnConflictUpdate(item);
+          applied++;
+        } else {
+          skipped++;
+        }
+      }
+
+      // 18. FreezerBagConsumptionLogs (v9 — opcional em backups v8)
+      final existingBagLogs = {
+        for (final r in await db.select(db.freezerBagConsumptionLogs).get()) r.id: r.updatedAt,
+      };
+      for (final m in _readRows(tables, 'freezerBagConsumptionLogs')) {
+        final pid = m['productId']?.toString();
+        if (pid != null && productIdRemap.containsKey(pid)) m['productId'] = productIdRemap[pid];
+        _ensureDefault(m, 'sourceFreezer', 'padaria');
+        _ensureDefault(m, 'reason', 'abrir_pacote');
+        _ensureNullableKey(m, 'openPackageId');
+        _ensureNullableKey(m, 'cdReceiptId');
+        final item = FreezerBagConsumptionLog.fromJson(m);
+        final prev = existingBagLogs[item.id];
+        if (prev == null || item.updatedAt.isAfter(prev)) {
+          await db.into(db.freezerBagConsumptionLogs).insertOnConflictUpdate(item);
           applied++;
         } else {
           skipped++;

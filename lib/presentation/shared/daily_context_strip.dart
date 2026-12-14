@@ -32,7 +32,7 @@ class _DailyContextStripState extends ConsumerState<DailyContextStrip> {
     super.dispose();
   }
 
- DateTime _selectedDate() => DateTime.now().subtract(Duration(days: _dayOffset));
+  DateTime _selectedDate() => DateTime.now().subtract(Duration(days: _dayOffset));
 
   String _dayChipLabel(int offset, DateTime now) {
     if (offset == 0) return 'Hoje';
@@ -45,6 +45,7 @@ class _DailyContextStripState extends ConsumerState<DailyContextStrip> {
   bool _hasCustomContext(DailyContext? ctx) {
     if (ctx == null) return false;
     return ctx.weather != kWeatherNormal ||
+        ctx.isChurchEvent ||
         ctx.eveningSupervisorDiscount ||
         ctx.isAnomaly ||
         (ctx.labNote != null && ctx.labNote!.trim().isNotEmpty);
@@ -56,6 +57,11 @@ class _DailyContextStripState extends ConsumerState<DailyContextStrip> {
             AppColors.weatherTempestade,
             AppColors.weatherTempestadeSoft,
             Icons.thunderstorm_outlined,
+          ),
+        kWeatherCalorIntenso => (
+            AppColors.weatherCalorIntenso,
+            AppColors.weatherCalorIntensoSoft,
+            Icons.local_fire_department_outlined,
           ),
         kWeatherFerias => (
             AppColors.calendarFerias,
@@ -76,6 +82,7 @@ class _DailyContextStripState extends ConsumerState<DailyContextStrip> {
     final ctx = ctxMap[dateIso];
 
     final weather = ctx?.weather ?? kWeatherNormal;
+    final isChurchEvent = ctx?.isChurchEvent ?? false;
     final eveningDiscount = ctx?.eveningSupervisorDiscount ?? false;
     final isAnomaly = ctx?.isAnomaly ?? false;
     final anomalyReason = ctx?.anomalyReason;
@@ -98,7 +105,7 @@ class _DailyContextStripState extends ConsumerState<DailyContextStrip> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Cabeçalho com título, resumo atual e botão expandir
+            // Cabeçalho com título, selos ativos e botão expandir
             InkWell(
               onTap: () => setState(() => _expanded = !_expanded),
               borderRadius: BorderRadius.circular(8),
@@ -106,39 +113,55 @@ class _DailyContextStripState extends ConsumerState<DailyContextStrip> {
                 children: [
                   Icon(wIcon, size: 18, color: wColor),
                   const SizedBox(width: 8),
-                  const Text(
-                    'Diário da Padaria',
-                    style: AppTextStyles.itemPrimary,
+                  const Text('Diário da Padaria', style: AppTextStyles.itemPrimary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Wrap(
+                        spacing: 5,
+                        runSpacing: 4,
+                        alignment: WrapAlignment.end,
+                        children: [
+                          AppStatusBadge(
+                            label: weatherLabel,
+                            color: wColor,
+                            backgroundColor: wBg,
+                            fontSize: 10.5,
+                          ),
+                          if (isChurchEvent)
+                            const AppStatusBadge(
+                              icon: Icons.church_outlined,
+                              label: 'Igreja',
+                              color: AppColors.eventIgreja,
+                              backgroundColor: AppColors.eventIgrejaSoft,
+                              fontSize: 10.5,
+                            ),
+                          if (specialDay != null)
+                            const AppStatusBadge(
+                              label: 'Feriado SP',
+                              color: AppColors.calendarFeriado,
+                              backgroundColor: AppColors.calendarFeriadoSoft,
+                              fontSize: 10.5,
+                            ),
+                          if (eveningDiscount)
+                            const AppStatusBadge(
+                              label: 'Desc. Noite',
+                              color: AppColors.info,
+                              backgroundColor: AppColors.infoSoft,
+                              fontSize: 10.5,
+                            ),
+                          if (isAnomaly)
+                            const AppStatusBadge(
+                              label: 'Atípico',
+                              color: AppColors.danger,
+                              backgroundColor: AppColors.dangerSoft,
+                              fontSize: 10.5,
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
-                  const Spacer(),
-                  AppStatusBadge(label: weatherLabel, color: wColor, backgroundColor: wBg, fontSize: 11),
-                  if (specialDay != null) ...[
-                    const SizedBox(width: 6),
-                    const AppStatusBadge(
-                      label: 'Feriado SP',
-                      color: AppColors.calendarFeriado,
-                      backgroundColor: AppColors.calendarFeriadoSoft,
-                      fontSize: 10.5,
-                    ),
-                  ],
-                  if (eveningDiscount) ...[
-                    const SizedBox(width: 6),
-                    const AppStatusBadge(
-                      label: 'Desc. Noturno',
-                      color: AppColors.info,
-                      backgroundColor: AppColors.infoSoft,
-                      fontSize: 10.5,
-                    ),
-                  ],
-                  if (isAnomaly) ...[
-                    const SizedBox(width: 6),
-                    const AppStatusBadge(
-                      label: 'Atípico',
-                      color: AppColors.danger,
-                      backgroundColor: AppColors.dangerSoft,
-                      fontSize: 10.5,
-                    ),
-                  ],
                   const SizedBox(width: 4),
                   Icon(
                     _expanded ? Icons.expand_less : Icons.expand_more,
@@ -165,11 +188,13 @@ class _DailyContextStripState extends ConsumerState<DailyContextStrip> {
                   final hasData = _hasCustomContext(dayCtx) || SpHolidaysCalendar.isSpecialDay(dt);
                   final dotColor = selected
                       ? Colors.white
-                      : (dayCtx != null && dayCtx.weather != kWeatherNormal)
-                          ? _weatherStyle(dayCtx.weather).$1
-                          : SpHolidaysCalendar.isSpecialDay(dt)
-                              ? AppColors.calendarFeriado
-                              : AppColors.diaRed;
+                      : (dayCtx?.isChurchEvent == true)
+                          ? AppColors.eventIgreja
+                          : (dayCtx != null && dayCtx.weather != kWeatherNormal)
+                              ? _weatherStyle(dayCtx.weather).$1
+                              : SpHolidaysCalendar.isSpecialDay(dt)
+                                  ? AppColors.calendarFeriado
+                                  : AppColors.diaRed;
                   return ChoiceChip(
                     visualDensity: VisualDensity.compact,
                     label: Row(
@@ -216,7 +241,7 @@ class _DailyContextStripState extends ConsumerState<DailyContextStrip> {
                 runSpacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const Text('Clima / Contexto:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  const Text('Clima / Temperatura:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                   ...kWeatherLabels.entries.map((e) {
                     final (c, bg, ic) = _weatherStyle(e.key);
                     final isSel = weather == e.key;
@@ -246,10 +271,35 @@ class _DailyContextStripState extends ConsumerState<DailyContextStrip> {
               ),
               const SizedBox(height: 8),
               Wrap(
-                spacing: 12,
+                spacing: 10,
                 runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
+                  FilterChip(
+                    visualDensity: VisualDensity.compact,
+                    showCheckmark: false,
+                    selectedColor: AppColors.eventIgreja,
+                    backgroundColor: AppColors.eventIgrejaSoft,
+                    side: BorderSide(color: AppColors.eventIgreja.withValues(alpha: 0.4)),
+                    avatar: Icon(
+                      Icons.church_outlined,
+                      size: 15,
+                      color: isChurchEvent ? Colors.white : AppColors.eventIgreja,
+                    ),
+                    label: Text(
+                      'Evento na Igreja',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: isChurchEvent ? Colors.white : AppColors.eventIgreja,
+                      ),
+                    ),
+                    selected: isChurchEvent,
+                    onSelected: (v) => ref.read(dailyContextServiceProvider).saveContext(
+                          dateIso: dateIso,
+                          isChurchEvent: v,
+                        ),
+                  ),
                   FilterChip(
                     visualDensity: VisualDensity.compact,
                     label: const Text('Desconto Noturno (24h)', style: TextStyle(fontSize: 12)),
@@ -298,7 +348,7 @@ class _DailyContextStripState extends ConsumerState<DailyContextStrip> {
                     child: TextField(
                       controller: _noteCtrl,
                       decoration: const InputDecoration(
-                        hintText: 'Nota do dia (ex: forno atrasou, dia de pagamento)...',
+                        hintText: 'Nota do dia (ex: missa especial, forno atrasou, dia de pagamento)...',
                         border: OutlineInputBorder(),
                         isDense: true,
                         contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),

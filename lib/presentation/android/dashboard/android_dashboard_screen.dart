@@ -10,6 +10,7 @@ import '../../shared/expiring_soon_card.dart';
 import '../../shared/ui_kit.dart';
 
 class AndroidDashboardScreen extends ConsumerWidget {
+  final VoidCallback onOpenScanner;
   final ValueChanged<int> onOpenPadariaFpTab; // 0 = Fornada, 1 = Perda, 2 = Venda
   final VoidCallback onOpenIndustrial;
   final VoidCallback onOpenInventory;
@@ -19,6 +20,7 @@ class AndroidDashboardScreen extends ConsumerWidget {
 
   const AndroidDashboardScreen({
     super.key,
+    required this.onOpenScanner,
     required this.onOpenPadariaFpTab,
     required this.onOpenIndustrial,
     required this.onOpenInventory,
@@ -64,14 +66,173 @@ class AndroidDashboardScreen extends ConsumerWidget {
     final cleanProgress = dailyTasks.isEmpty ? 0.0 : dailyDone / dailyTasks.length;
 
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(
+        AppLayout.mobileHorizontalPadding,
+        12,
+        AppLayout.mobileHorizontalPadding,
+        28,
+      ),
       children: [
         WeeklyAuditReminderBanner(onOpenAudit: onOpenInventoryAudit),
 
+        // 1. Diário da Padaria (Clima, Calor Intenso, Evento na Igreja, Desconto Noturno)
         const DailyContextStrip(compact: true),
         const SizedBox(height: 10),
 
-        // 2x2 Grid de KPIs (Camada 2 & 4 + Números Tabulares)
+        // 2. Ações Rápidas no Topo (Zona do Polegar — OnePlus 12R, com Escanear direto)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('AÇÕES RÁPIDAS', style: AppTextStyles.microHeader),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+                        onPressed: onOpenScanner,
+                        icon: const Icon(Icons.qr_code_scanner, size: 18),
+                        label: const Text('Escanear'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: AppTonalButton(
+                        label: 'Fornada',
+                        icon: Icons.local_fire_department_outlined,
+                        color: AppColors.metricFornada,
+                        backgroundColor: AppColors.metricFornadaSoft,
+                        onPressed: () => onOpenPadariaFpTab(0),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: AppTonalButton(
+                        label: 'Perda',
+                        icon: Icons.delete_outline,
+                        color: AppColors.metricPerda,
+                        backgroundColor: AppColors.metricPerdaSoft,
+                        onPressed: () => onOpenPadariaFpTab(1),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                        onPressed: onOpenIndustrial,
+                        icon: const Icon(Icons.bakery_dining_outlined, size: 17),
+                        label: const Text('Industriais', style: TextStyle(fontSize: 12.5)),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                        onPressed: onOpenInventory,
+                        icon: const Icon(Icons.inventory_2_outlined, size: 17),
+                        label: const Text('Inventário', style: TextStyle(fontSize: 12.5)),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                        onPressed: onOpenCleaning,
+                        icon: const Icon(Icons.cleaning_services_outlined, size: 16),
+                        label: Text('POP ($dailyDone/${dailyTasks.length})', style: const TextStyle(fontSize: 12)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // 3. Urgências de Hoje (Perto de Vencimento <= 3d + Top 5 Alertas Prioritários)
+        ExpiringSoonCard(
+          onOpenIndustrial: onOpenIndustrial,
+          onOpenInventory: onOpenInventory,
+        ),
+        const SizedBox(height: 12),
+
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.priority_high, size: 18, color: AppColors.diaRed),
+                    const SizedBox(width: 6),
+                    const Expanded(
+                      child: Text('Alertas Prioritários', style: AppTextStyles.sectionTitle),
+                    ),
+                    if (liveAlerts.isNotEmpty)
+                      TextButton(
+                        onPressed: onOpenAlerts,
+                        style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                        child: const Text('Ver todos'),
+                      ),
+                  ],
+                ),
+                const Divider(height: 12),
+                if (liveAlerts.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Center(
+                      child: Text('Nenhum alerta pendente no momento.', style: AppTextStyles.bodySecondary),
+                    ),
+                  )
+                else
+                  ...liveAlerts.take(5).map((alert) {
+                    final color = switch (alert.severity) {
+                      AlertSeverity.critico => AppColors.danger,
+                      AlertSeverity.urgente => AppColors.urgentOrange,
+                      AlertSeverity.atencao => AppColors.warning,
+                      AlertSeverity.aviso => AppColors.info,
+                    };
+                    final domainTag = alert.isInventoryAlert
+                        ? 'Estoque'
+                        : alert.isExpirationAlert
+                            ? 'Validade'
+                            : 'Rotina';
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      onTap: onOpenAlerts,
+                      leading: Icon(Icons.circle, size: 10, color: color),
+                      title: Text(
+                        alert.title,
+                        style: AppTextStyles.itemPrimary.copyWith(fontSize: 13),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        '[$domainTag] ${alert.detail}',
+                        style: AppTextStyles.bodySecondary,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: const Icon(Icons.chevron_right, size: 18, color: AppColors.textMuted),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // 4. Grid 2x2 de KPIs do Turno
         Row(
           children: [
             Expanded(
@@ -138,20 +299,14 @@ class AndroidDashboardScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
 
-        // Meta Mensal ≤ 15% + Perda Ind. do Mês (desde 07/12)
+        // 5. Meta Mensal <= 15% + Perda Ind. do Mês
         MonthLossGoalCard(
           onOpenVenda: () => onOpenPadariaFpTab(2),
           onOpenIndustrial: onOpenIndustrial,
         ),
         const SizedBox(height: 12),
 
-        ExpiringSoonCard(
-          onOpenIndustrial: onOpenIndustrial,
-          onOpenInventory: onOpenInventory,
-        ),
-        const SizedBox(height: 12),
-
-        // Últimas 2 Vendas & Perdas
+        // 6. Últimas 2 Vendas & Perdas
         Card(
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -290,130 +445,6 @@ class AndroidDashboardScreen extends ConsumerWidget {
                           ],
                         ),
                       ),
-                    );
-                  }),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // Ações Rápidas de Piso (1 único CTA vermelho + botões tonais/contorno)
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Ações Rápidas', style: AppTextStyles.sectionTitle),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: () => onOpenPadariaFpTab(0),
-                        icon: const Icon(Icons.local_fire_department, size: 18),
-                        label: const Text('Fornada'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: AppTonalButton(
-                        label: 'Perda',
-                        icon: Icons.delete_outline,
-                        color: AppColors.metricPerda,
-                        backgroundColor: AppColors.metricPerdaSoft,
-                        onPressed: () => onOpenPadariaFpTab(1),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: onOpenIndustrial,
-                        icon: const Icon(Icons.bakery_dining_outlined, size: 18),
-                        label: const Text('Industriais'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: onOpenInventory,
-                        icon: const Icon(Icons.inventory_2_outlined, size: 18),
-                        label: const Text('Inventário'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // Top 5 Alertas Prioritários
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.priority_high, size: 18, color: AppColors.diaRed),
-                    const SizedBox(width: 6),
-                    const Expanded(
-                      child: Text('Alertas Prioritários', style: AppTextStyles.sectionTitle),
-                    ),
-                    if (liveAlerts.isNotEmpty)
-                      TextButton(
-                        onPressed: onOpenAlerts,
-                        child: const Text('Ver todos'),
-                      ),
-                  ],
-                ),
-                const Divider(height: 12),
-                if (liveAlerts.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Center(
-                      child: Text('Nenhum alerta pendente no momento.', style: AppTextStyles.bodySecondary),
-                    ),
-                  )
-                else
-                  ...liveAlerts.take(5).map((alert) {
-                    final color = switch (alert.severity) {
-                      AlertSeverity.critico => AppColors.danger,
-                      AlertSeverity.urgente => AppColors.urgentOrange,
-                      AlertSeverity.atencao => AppColors.warning,
-                      AlertSeverity.aviso => AppColors.info,
-                    };
-                    final domainTag = alert.isInventoryAlert
-                        ? 'Estoque'
-                        : alert.isExpirationAlert
-                            ? 'Validade'
-                            : 'Rotina';
-                    return ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      onTap: onOpenAlerts,
-                      leading: Icon(Icons.circle, size: 10, color: color),
-                      title: Text(
-                        alert.title,
-                        style: AppTextStyles.itemPrimary.copyWith(fontSize: 13),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        '[$domainTag] ${alert.detail}',
-                        style: AppTextStyles.bodySecondary,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: const Icon(Icons.chevron_right, size: 18, color: AppColors.textMuted),
                     );
                   }),
               ],

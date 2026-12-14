@@ -31,7 +31,7 @@ class AppColors {
   static const Color metricGoalLine = Color(0xFF94A3B8); // 15% Meta reference
 
   // ---------------------------------------------------------------------------
-  // LAYER 3: Weather & Calendar Context (Day-bands, pins, Diário, Planejador)
+  // LAYER 3: Weather, Temperature & Calendar Context (Day-bands, pins, Diário)
   // ---------------------------------------------------------------------------
   static const Color weatherNormal = Color(0xFF64748B); // Neutral Stone
   static const Color weatherNormalSoft = Color(0xFFF1F5F9);
@@ -39,10 +39,14 @@ class AppColors {
   static const Color weatherChuvaSoft = Color(0xFFE0F2FE);
   static const Color weatherTempestade = Color(0xFF6D28D9); // Storm Violet
   static const Color weatherTempestadeSoft = Color(0xFFEDE9FE);
+  static const Color weatherCalorIntenso = Color(0xFFEA580C); // Solar Flame
+  static const Color weatherCalorIntensoSoft = Color(0xFFFFEDD5);
   static const Color calendarFeriado = Color(0xFFD97706); // Golden Amber
   static const Color calendarFeriadoSoft = Color(0xFFFEF3C7);
   static const Color calendarFerias = Color(0xFF0F766E); // Warm Teal
   static const Color calendarFeriasSoft = Color(0xFFCCFBF1);
+  static const Color eventIgreja = Color(0xFFC026D3); // Deep Magenta (Local Church Surge)
+  static const Color eventIgrejaSoft = Color(0xFFFAE8FF);
 
   // ---------------------------------------------------------------------------
   // LAYER 4: Alerts & Workflow States (Urgency & Pipeline Progression)
@@ -57,6 +61,14 @@ class AppColors {
   static const Color dangerSoft = Color(0xFFFEE2E2);
   static const Color info = Color(0xFF1D4ED8);
   static const Color infoSoft = Color(0xFFDBEAFE);
+}
+
+/// Constantes ergonômicas (otimizadas para telas curvas 20:9 como OnePlus 12R)
+class AppLayout {
+  /// Margem horizontal segura para evitar toques perdidos nas bordas curvas
+  static const double mobileHorizontalPadding = 16.0;
+  static const double minTouchTarget = 48.0;
+  static const double desktopSplitBreakpoint = 980.0;
 }
 
 /// 7 Standardized Typography Roles (Windows & Android) with tabular numeric alignment
@@ -125,7 +137,7 @@ class AppTextStyles {
 }
 
 class AppTheme {
-  static const String appVersion = 'v2.4.0';
+  static const String appVersion = 'v3.0.0';
 
   static ThemeData get lightTheme {
     const colorScheme = ColorScheme.light(

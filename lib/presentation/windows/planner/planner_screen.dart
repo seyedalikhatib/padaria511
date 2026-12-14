@@ -20,6 +20,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
   late DateTime _targetDate;
   String _expectedWeather = kWeatherNormal;
   bool _expectEveningDiscount = false;
+  bool _expectChurchEvent = false;
   TimeOfDay _shiftStart = const TimeOfDay(hour: 6, minute: 0);
   bool _onlySuggested = false;
   bool _exportingPdf = false;
@@ -74,6 +75,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
             startMinute: _shiftStart.minute,
             plan: plan,
             weatherNote: snap.weatherNote,
+            churchEventNote: snap.churchEventNote,
             holidayName: snap.specialDay?.name,
           );
       if (mounted) {
@@ -92,12 +94,21 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
     }
   }
 
+  (Color, Color) _weatherColors(String w) => switch (w) {
+        kWeatherChuva => (AppColors.weatherChuva, AppColors.weatherChuvaSoft),
+        kWeatherTempestade => (AppColors.weatherTempestade, AppColors.weatherTempestadeSoft),
+        kWeatherCalorIntenso => (AppColors.weatherCalorIntenso, AppColors.weatherCalorIntensoSoft),
+        kWeatherFerias => (AppColors.calendarFerias, AppColors.calendarFeriasSoft),
+        _ => (AppColors.weatherNormal, AppColors.weatherNormalSoft),
+      };
+
   @override
   Widget build(BuildContext context) {
     final query = PlannerQuery(
       targetDateIso: formatIsoDate(_targetDate),
       expectedWeather: _expectedWeather,
       expectEveningDiscount: _expectEveningDiscount,
+      expectChurchEvent: _expectChurchEvent,
     );
     final snapAsync = ref.watch(plannerSnapshotProvider(query));
     final service = ref.read(plannerServiceProvider);
@@ -124,7 +135,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
 
         return Column(
           children: [
-            // Barra Superior: Próximos 7 dias + Clima Previsto + Desconto Noturno + PDF
+            // Barra Superior: Próximos 7 dias + Clima/Calor/Férias + Evento na Igreja + Desconto Noturno + PDF
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(14),
@@ -185,25 +196,75 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
                       ],
                     ),
                     const SizedBox(height: 10),
-                    // Contexto previsto para o turno (Clima + Desconto Noturno)
+
+                    // Clima / Calor Intenso / Férias + Evento na Igreja + Desconto Noturno
                     Wrap(
-                      spacing: 10,
+                      spacing: 8,
                       runSpacing: 6,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         const Text('Clima previsto:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                        for (final w in [kWeatherNormal, kWeatherChuva, kWeatherTempestade])
-                          ChoiceChip(
-                            visualDensity: VisualDensity.compact,
-                            label: Text(kWeatherLabels[w]!, style: const TextStyle(fontSize: 12)),
-                            selected: _expectedWeather == w,
-                            onSelected: (_) => setState(() {
-                              _expectedWeather = w;
-                              _packOverrides.clear();
-                              _bandejaOverrides.clear();
-                            }),
+                        for (final w in [
+                          kWeatherNormal,
+                          kWeatherChuva,
+                          kWeatherTempestade,
+                          kWeatherCalorIntenso,
+                          kWeatherFerias,
+                        ])
+                          Builder(
+                            builder: (_) {
+                              final (c, bg) = _weatherColors(w);
+                              final sel = _expectedWeather == w;
+                              return ChoiceChip(
+                                visualDensity: VisualDensity.compact,
+                                showCheckmark: false,
+                                selectedColor: c,
+                                backgroundColor: bg,
+                                side: BorderSide(color: c.withValues(alpha: 0.4)),
+                                label: Text(
+                                  kWeatherLabels[w]!,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: sel ? Colors.white : c,
+                                  ),
+                                ),
+                                selected: sel,
+                                onSelected: (_) => setState(() {
+                                  _expectedWeather = w;
+                                  _packOverrides.clear();
+                                  _bandejaOverrides.clear();
+                                }),
+                              );
+                            },
                           ),
                         const SizedBox(width: 4),
+                        FilterChip(
+                          visualDensity: VisualDensity.compact,
+                          showCheckmark: false,
+                          selectedColor: AppColors.eventIgreja,
+                          backgroundColor: AppColors.eventIgrejaSoft,
+                          side: BorderSide(color: AppColors.eventIgreja.withValues(alpha: 0.4)),
+                          avatar: Icon(
+                            Icons.church_outlined,
+                            size: 16,
+                            color: _expectChurchEvent ? Colors.white : AppColors.eventIgreja,
+                          ),
+                          label: Text(
+                            _expectChurchEvent ? 'Evento na Igreja: Sim' : 'Evento na Igreja',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: _expectChurchEvent ? Colors.white : AppColors.eventIgreja,
+                            ),
+                          ),
+                          selected: _expectChurchEvent,
+                          onSelected: (v) => setState(() {
+                            _expectChurchEvent = v;
+                            _packOverrides.clear();
+                            _bandejaOverrides.clear();
+                          }),
+                        ),
                         FilterChip(
                           visualDensity: VisualDensity.compact,
                           avatar: Icon(
@@ -228,6 +289,13 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
                           color: AppColors.info,
                           backgroundColor: AppColors.infoSoft,
                         ),
+                        if (snap.churchEventNote != null)
+                          AppStatusBadge(
+                            icon: Icons.church_outlined,
+                            label: snap.churchEventNote!,
+                            color: AppColors.eventIgreja,
+                            backgroundColor: AppColors.eventIgrejaSoft,
+                          ),
                         if (_packOverrides.isNotEmpty || _bandejaOverrides.isNotEmpty)
                           TextButton(
                             onPressed: () => setState(() {
@@ -244,24 +312,24 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
             ),
             const SizedBox(height: 10),
 
-            // Banner de Feriado/Evento SP ou Barra de Aprendizagem (Regra de 1 Semana)
             if (snap.specialDay != null)
               Container(
                 margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: AppColors.warningSoft,
+                  color: AppColors.calendarFeriadoSoft,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.warning),
+                  border: Border.all(color: AppColors.calendarFeriado),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.celebration_outlined, size: 19, color: AppColors.warning),
+                    const Icon(Icons.celebration_outlined, size: 19, color: AppColors.calendarFeriado),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         '${snap.specialDay!.typeLabel}: ${snap.specialDay!.name} — ${snap.specialDay!.trafficNote}',
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.warning),
+                        style: const TextStyle(
+                            fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.calendarFeriado),
                       ),
                     ),
                   ],
@@ -306,7 +374,6 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
                 ),
               ),
 
-            // Abas: Sugestão EWMA | Ordem de Fornada
             Container(
               decoration: BoxDecoration(
                 color: AppColors.surface,
@@ -356,13 +423,17 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
       children: [
         Row(
           children: [
-            Text(
-              'Padrão EWMA de ${kWeekdayFullNames[_targetDate.weekday - 1]} (${DateFormat('dd/MM').format(_targetDate)}) • Feriados, tempestades, anomalias e promos isolados',
-              style: Theme.of(context).textTheme.bodySmall,
+            Expanded(
+              child: Text(
+                'Padrão EWMA de ${kWeekdayFullNames[_targetDate.weekday - 1]} (${DateFormat('dd/MM').format(_targetDate)}) • '
+                'Feriados, tempestades, férias, evento na igreja, anomalias e promos isolados da base regular',
+                style: AppTextStyles.bodySecondary,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-            const Spacer(),
+            const SizedBox(width: 10),
             FilterChip(
-              label: const Text('Mostrar apenas selecionados (> 0)'),
+              label: const Text('Apenas selecionados (> 0)'),
               selected: _onlySuggested,
               onSelected: (v) => setState(() => _onlySuggested = v),
             ),
@@ -401,27 +472,12 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
                                 children: [
                                   Row(
                                     children: [
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.background,
-                                          borderRadius: BorderRadius.circular(4),
-                                          border: Border.all(color: AppColors.border),
-                                        ),
-                                        child: Text(
-                                          s.product.scaleCode,
-                                          style: const TextStyle(
-                                            fontFamily: 'Consolas',
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                      ),
+                                      AppCodeChip(code: s.product.scaleCode),
                                       const SizedBox(width: 8),
                                       Expanded(
                                         child: Text(
                                           '${s.product.name} (${s.product.brand})',
-                                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                                          style: AppTextStyles.itemPrimary,
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
@@ -436,7 +492,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
                                         s.sampleDays > 0
                                             ? 'Venda EWMA: ${s.avgVenda.toStringAsFixed(1).replaceAll('.', ',')} • ${s.avgLossPct.toStringAsFixed(0)}% perda • ${s.adjustmentNote}'
                                             : '${s.adjustmentNote} • ${s.profile.usesOven ? "${s.profile.tempC}°C" : "Sem forno"}',
-                                        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                        style: AppTextStyles.bodySecondary,
                                       ),
                                       if (plannedPacks > 0 && !hasStock)
                                         const Text(
@@ -465,7 +521,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Text('Band.:', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                                  const Text('Band.:', style: AppTextStyles.bodySecondary),
                                   IconButton(
                                     visualDensity: VisualDensity.compact,
                                     onPressed: plannedBandejas > 0
@@ -473,7 +529,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
                                         : null,
                                     icon: const Icon(Icons.remove_circle_outline, size: 18),
                                   ),
-                                  Text('$plannedBandejas', style: const TextStyle(fontWeight: FontWeight.w700)),
+                                  Text('$plannedBandejas', style: AppTextStyles.metricNumber()),
                                   IconButton(
                                     visualDensity: VisualDensity.compact,
                                     onPressed: () =>
@@ -498,15 +554,13 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
                                   padding: const EdgeInsets.symmetric(vertical: 4),
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
-                                    color: plannedPacks > 0 ? AppColors.diaRedSoft : AppColors.background,
+                                    color: plannedPacks > 0 ? AppColors.diaRedSoft : AppColors.surfaceSubtle,
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
                                     '$plannedPacks pct',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 13.5,
-                                      color: plannedPacks > 0 ? AppColors.diaRed : AppColors.textSecondary,
+                                    style: AppTextStyles.metricNumber(
+                                      color: plannedPacks > 0 ? AppColors.diaRed : AppColors.textMuted,
                                     ),
                                   ),
                                 ),
@@ -599,14 +653,14 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
                       Expanded(
                         child: Text(
                           batch.groupLabel,
-                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                          style: AppTextStyles.itemPrimary,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       AppStatusBadge(
                         label: '${batch.bandejasUsed}/4 bandejas',
                         color: AppColors.textPrimary,
-                        backgroundColor: AppColors.background,
+                        backgroundColor: AppColors.surfaceSubtle,
                       ),
                     ],
                   ),
@@ -629,15 +683,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
                         padding: const EdgeInsets.symmetric(vertical: 2),
                         child: Row(
                           children: [
-                            Text(
-                              item.product.scaleCode,
-                              style: const TextStyle(
-                                fontFamily: 'Consolas',
-                                fontWeight: FontWeight.w700,
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
+                            AppCodeChip(code: item.product.scaleCode, fontSize: 11),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
@@ -647,7 +693,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
                             ),
                             Text(
                               '${item.packs} pct${item.product.category == "Pães Franceses" ? " • ${item.bandejas} band." : ""}',
-                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                              style: AppTextStyles.metricNumber(fontSize: 13),
                             ),
                           ],
                         ),
@@ -672,7 +718,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
                       SizedBox(width: 8),
                       Text(
                         'Itens Sem Forno — Descongelamento & Embalagem (Paralelo ao Turno)',
-                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                        style: AppTextStyles.itemPrimary,
                       ),
                     ],
                   ),
@@ -682,16 +728,13 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> with SingleTicker
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Row(
                         children: [
-                          Text(
-                            item.product.scaleCode,
-                            style: const TextStyle(fontFamily: 'Consolas', fontSize: 12, fontWeight: FontWeight.w700),
-                          ),
+                          AppCodeChip(code: item.product.scaleCode, fontSize: 11),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text('${item.product.name} (${item.product.brand})',
                                 style: const TextStyle(fontSize: 13)),
                           ),
-                          Text('${item.packs} pct', style: const TextStyle(fontWeight: FontWeight.w700)),
+                          Text('${item.packs} pct', style: AppTextStyles.metricNumber(fontSize: 13)),
                         ],
                       ),
                     ),

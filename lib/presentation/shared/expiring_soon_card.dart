@@ -47,19 +47,18 @@ class WeeklyAuditReminderBanner extends ConsumerWidget {
                   ),
                   Text(
                     '$lastTxt Revise os freezers e anote diferenças.',
-                    style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                    style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5),
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.warning,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              ),
+            AppTonalButton(
+              label: 'Conferir',
+              color: AppColors.warning,
+              backgroundColor: Colors.white,
+              compact: true,
               onPressed: onOpenAudit,
-              child: const Text('Conferir', style: TextStyle(fontSize: 12.5)),
             ),
           ],
         ),
@@ -92,16 +91,16 @@ class MonthLossGoalCard extends ConsumerWidget {
       statusBg = AppColors.infoSoft;
       statusTxt = 'Sem dados no mês';
     } else if (pct <= 12.0) {
-      statusColor = AppColors.success;
-      statusBg = AppColors.successSoft;
+      statusColor = AppColors.metricVenda;
+      statusBg = AppColors.metricVendaSoft;
       statusTxt = 'Dentro da meta';
     } else if (pct <= goal.targetPercent) {
       statusColor = AppColors.warning;
       statusBg = AppColors.warningSoft;
       statusTxt = 'No limite (≤15%)';
     } else {
-      statusColor = AppColors.danger;
-      statusBg = AppColors.dangerSoft;
+      statusColor = AppColors.metricPerda;
+      statusBg = AppColors.metricPerdaSoft;
       statusTxt = 'Acima da meta';
     }
 
@@ -120,7 +119,7 @@ class MonthLossGoalCard extends ConsumerWidget {
                 Expanded(
                   child: Text(
                     'Meta Mensal (≤ 15% Perda) • ${goal.monthLabel}',
-                    style: Theme.of(context).textTheme.titleMedium,
+                    style: AppTextStyles.sectionTitle,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -146,7 +145,7 @@ class MonthLossGoalCard extends ConsumerWidget {
                             ),
                             Text(
                               '${pct.toStringAsFixed(1).replaceAll('.', ',')}% / 15%',
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: statusColor),
+                              style: AppTextStyles.metricNumber(fontSize: 13, color: statusColor),
                             ),
                           ],
                         ),
@@ -163,7 +162,7 @@ class MonthLossGoalCard extends ConsumerWidget {
                         const SizedBox(height: 4),
                         Text(
                           'Fornada: ${goal.fornadaPacks} • Venda: ${goal.vendaPacks} • Perda: ${goal.perdaPacks} pct',
-                          style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                          style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5),
                         ),
                       ],
                     ),
@@ -176,28 +175,25 @@ class MonthLossGoalCard extends ConsumerWidget {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
-                      color: AppColors.background,
+                      color: AppColors.surfaceSubtle,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: AppColors.border),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        const Text(
-                          'Perda Ind. (Mês)',
-                          style: TextStyle(fontSize: 10.5, color: AppColors.textSecondary),
-                        ),
+                        const Text('PERDA IND. (MÊS)', style: AppTextStyles.microHeader),
+                        const SizedBox(height: 2),
                         Text(
                           '${goal.industrialPerdaUnits} un.',
-                          style: TextStyle(
+                          style: AppTextStyles.metricNumber(
                             fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            color: goal.industrialPerdaUnits > 0 ? AppColors.danger : AppColors.success,
+                            color: goal.industrialPerdaUnits > 0 ? AppColors.metricPerda : AppColors.metricVenda,
                           ),
                         ),
                         Text(
                           '${goal.industrialPerdaCount} reg.',
-                          style: const TextStyle(fontSize: 10.5, color: AppColors.textSecondary),
+                          style: AppTextStyles.bodySecondary.copyWith(fontSize: 10.5),
                         ),
                       ],
                     ),
@@ -217,16 +213,18 @@ class _ExpiringItem {
   final String subtitle;
   final int daysLeft;
   final bool isIndustrial;
+  final IndustrialWarningStage? industrialStage;
 
   const _ExpiringItem({
     required this.title,
     required this.subtitle,
     required this.daysLeft,
     required this.isIndustrial,
+    this.industrialStage,
   });
 }
 
-/// Novo card "Próximos do Vencimento" (Industriais DV ≤ 3d + Pós-Aberto ≤ 3d)
+/// Card "Próximos do Vencimento" (v3.0: Industriais Urgentes/Críticos ≤ 3d + Pós-Aberto ≤ 3d + contador de avisos 4–10d)
 class ExpiringSoonCard extends ConsumerWidget {
   final VoidCallback onOpenIndustrial;
   final VoidCallback onOpenInventory;
@@ -239,7 +237,7 @@ class ExpiringSoonCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final breads = ref.watch(industrialBreadsStreamProvider).valueOrNull ?? [];
+    final nearIndustrial = ref.watch(nearExpiryIndustrialBatchesProvider);
     final openPkgs = ref.watch(activeOpenPackagesStreamProvider).valueOrNull ?? [];
     final products = ref.watch(productsStreamProvider).valueOrNull ?? [];
     final prodMap = {for (final p in products) p.id: p};
@@ -249,22 +247,28 @@ class ExpiringSoonCard extends ConsumerWidget {
     final brFmt = DateFormat('dd/MM');
 
     final items = <_ExpiringItem>[];
+    int earlyWarningsCount = 0; // 5d, 7d, 10d aguardando acompanhamento em Perto de Vencimento
 
-    for (final b in breads) {
-      if (b.status == kIndustrialStatusRetirado || b.quantity <= 0) continue;
-      final exp = parseIsoDate(b.expiryDate);
-      final days = exp.difference(today).inDays;
-      if (days <= 3) {
-        final statusNote = b.status == kIndustrialStatusReduzido ? ' • Preço Reduzido' : '';
-        items.add(
-          _ExpiringItem(
-            title: b.name,
-            subtitle: 'Industrial (${b.brand}) • ${b.quantity} un. • DV ${brFmt.format(exp)}$statusNote',
-            daysLeft: days,
-            isIndustrial: true,
-          ),
-        );
+    for (final m in nearIndustrial) {
+      if (!m.warningStage.incrementsGlobalAlertBadge) {
+        earlyWarningsCount++;
+        continue;
       }
+      final b = m.batch;
+      final stepLabel = kIndustrialPipelineLabels[b.status] ?? b.status;
+      final exp = parseIsoDate(b.expiryDate);
+      final graceTxt = (m.daysUntilExpiry < 0 && m.graceHoursLeft != null)
+          ? ' • Fecha em ${m.graceHoursLeft}h'
+          : '';
+      items.add(
+        _ExpiringItem(
+          title: b.name,
+          subtitle: 'Industrial (${b.brand}) • ${m.currentShelfQty} un. • DV ${brFmt.format(exp)} • $stepLabel$graceTxt',
+          daysLeft: m.daysUntilExpiry,
+          isIndustrial: true,
+          industrialStage: m.warningStage,
+        ),
+      );
     }
 
     for (final pkg in openPkgs) {
@@ -293,11 +297,21 @@ class ExpiringSoonCard extends ConsumerWidget {
           children: [
             Row(
               children: [
-                const Icon(Icons.event_busy_outlined, size: 18, color: AppColors.warning),
+                const Icon(Icons.event_busy_outlined, size: 18, color: AppColors.urgentOrange),
                 const SizedBox(width: 6),
-                Expanded(
-                  child: Text('Próximos do Vencimento (≤ 3d)', style: Theme.of(context).textTheme.titleMedium),
+                const Expanded(
+                  child: Text('Próximos do Vencimento (≤ 3d)', style: AppTextStyles.sectionTitle),
                 ),
+                if (earlyWarningsCount > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: AppStatusBadge(
+                      label: '+$earlyWarningsCount em 4–10d',
+                      color: AppColors.info,
+                      backgroundColor: AppColors.infoSoft,
+                      fontSize: 10,
+                    ),
+                  ),
                 TextButton(
                   onPressed: onOpenIndustrial,
                   style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
@@ -307,12 +321,14 @@ class ExpiringSoonCard extends ConsumerWidget {
             ),
             const Divider(height: 12),
             if (items.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Center(
                   child: Text(
-                    'Nenhum item industrial ou pós-aberto vencendo nos próximos 3 dias.',
-                    style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                    earlyWarningsCount > 0
+                        ? 'Nenhuma urgência ≤ 3d. Há $earlyWarningsCount lote(s) em acompanhamento (4–10d) em Industriais.'
+                        : 'Nenhum item industrial ou pós-aberto vencendo nos próximos 3 dias.',
+                    style: AppTextStyles.bodySecondary,
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -321,9 +337,9 @@ class ExpiringSoonCard extends ConsumerWidget {
               ...items.take(5).map((item) {
                 final (badgeTxt, color, bg) = item.daysLeft < 0
                     ? ('VENCIDO', AppColors.danger, AppColors.dangerSoft)
-                    : item.daysLeft == 0
-                        ? ('HOJE', AppColors.danger, AppColors.dangerSoft)
-                        : ('${item.daysLeft}d', AppColors.warning, AppColors.warningSoft);
+                    : item.daysLeft <= 1
+                        ? (item.daysLeft == 0 ? 'HOJE' : '1d', AppColors.danger, AppColors.dangerSoft)
+                        : ('${item.daysLeft}d', AppColors.urgentOrange, AppColors.urgentOrangeSoft);
 
                 return ListTile(
                   dense: true,
@@ -332,17 +348,17 @@ class ExpiringSoonCard extends ConsumerWidget {
                   leading: AppStatusBadge(label: badgeTxt, color: color, backgroundColor: bg, fontSize: 10.5),
                   title: Text(
                     item.title,
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    style: AppTextStyles.itemPrimary.copyWith(fontSize: 13),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   subtitle: Text(
                     item.subtitle,
-                    style: const TextStyle(fontSize: 11.5),
+                    style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  trailing: const Icon(Icons.chevron_right, size: 18, color: AppColors.textSecondary),
+                  trailing: const Icon(Icons.chevron_right, size: 18, color: AppColors.textMuted),
                 );
               }),
           ],

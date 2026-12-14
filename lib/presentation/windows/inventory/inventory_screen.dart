@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
@@ -28,11 +29,20 @@ class InventoryScreen extends ConsumerStatefulWidget {
 class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTickerProviderStateMixin {
   late final TabController _tabController;
   final _searchCtrl = TextEditingController();
+  final _searchFocus = FocusNode();
+
   String _categoryFilter = 'Todas';
   String _stockFilter = 'ativos'; // ativos, em_estoque, acabando, sem_estoque, esgotado, inativos
   String _sortBy = 'closed'; // 'closed', 'open', 'name'
   bool _sortAsc = false;
   String _consumableCatFilter = 'Todos';
+
+  // Estado do Inspetor Split-Pane (Windows)
+  String? _selectedProductId;
+  int _draftPad = 0;
+  int _draftBra = 0;
+  int _draftVid = 0;
+  bool _countReductionAsConsumption = true;
 
   @override
   void initState() {
@@ -56,6 +66,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
   void dispose() {
     _tabController.dispose();
     _searchCtrl.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -68,6 +79,16 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
         'vidro' => 'Reserva Vidro',
         _ => key,
       };
+
+  void _selectProductForInspector(Product prod) {
+    setState(() {
+      _selectedProductId = prod.id;
+      _draftPad = prod.qtyPadariaFechados;
+      _draftBra = prod.qtyReservaBranco;
+      _draftVid = prod.qtyReservaVidro;
+      _countReductionAsConsumption = true;
+    });
+  }
 
   void _toggleSort(String column) {
     setState(() {
@@ -95,20 +116,19 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
               child: Text(
                 label,
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 11,
                   fontWeight: FontWeight.w800,
-                  color: active ? AppColors.diaRed : AppColors.textPrimary,
+                  letterSpacing: 0.4,
+                  color: active ? AppColors.diaRed : AppColors.textMuted,
                 ),
                 overflow: TextOverflow.ellipsis,
               ),
             ),
             const SizedBox(width: 4),
             Icon(
-              active
-                  ? (_sortAsc ? Icons.arrow_upward : Icons.arrow_downward)
-                  : Icons.unfold_more,
-              size: 15,
-              color: active ? AppColors.diaRed : AppColors.textSecondary,
+              active ? (_sortAsc ? Icons.arrow_upward : Icons.arrow_downward) : Icons.unfold_more,
+              size: 14,
+              color: active ? AppColors.diaRed : AppColors.textMuted,
             ),
           ],
         ),
@@ -116,30 +136,44 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
     );
   }
 
-  /// Ação direta "Abrir Pacote" na linha do produto (com fallback inteligente para Reserva)
-  Future<void> _handleQuickOpenPackage(Product product, List<CdReceipt> productReceipts) async {
+  /// Fluxo estrito "Abrir Pacote" diretamente na linha:
+  /// - Padaria > 0: deduz 1 direto + Undo 30s.
+  /// - Padaria == 0: pergunta somente de qual Reserva (Branco/Vidro com estoque > 0),
+  ///   sem "abrir sem baixar" e sem transferir extras; grava/reordena só após Confirmar + Undo 30s.
+  Future<void> _handleStrictOpenPackage(Product product, List<CdReceipt> productReceipts) async {
+    final invService = ref.read(inventoryServiceProvider);
     final fefo = sortActiveReceiptsFefo(productReceipts);
     final nearestLot = fefo.isNotEmpty ? fefo.first : null;
     final brFmt = DateFormat('dd/MM');
 
     if (product.qtyPadariaFechados > 0) {
-      final ok = await ref.read(inventoryServiceProvider).openPackage(
-            product,
-            cdReceiptId: nearestLot?.id,
-            cdReceivedDateIso: nearestLot?.receivedDate,
-            sealedExpiryDateIso: nearestLot?.expiryDate,
-          );
-      if (ok && mounted) {
-        final exp = ref.read(inventoryServiceProvider).computePostOpenExpiry(
-              openedAt: DateTime.now(),
-              postOpenValidityDays: product.postOpenValidityDays,
-              sealedExpiryDateIso: nearestLot?.expiryDate,
-            );
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Pacote aberto: ${product.name} • Vence ${brFmt.format(exp)}.'),
-            backgroundColor: AppColors.success,
-          ),
+      final token = await invService.openPackageWithUndo(
+        product,
+        sourceFreezer: 'padaria',
+        cdReceiptId: nearestLot?.id,
+        cdReceivedDateIso: nearestLot?.receivedDate,
+        sealedExpiryDateIso: nearestLot?.expiryDate,
+      );
+      if (token != null && mounted) {
+        if (_selectedProductId == product.id) {
+          setState(() => _draftPad = (product.qtyPadariaFechados - 1).clamp(0, 9999));
+        }
+        final exp = invService.computePostOpenExpiry(
+          openedAt: DateTime.now(),
+          postOpenValidityDays: product.postOpenValidityDays,
+          sealedExpiryDateIso: nearestLot?.expiryDate,
+        );
+        showUndoSnackBar(
+          context,
+          message: 'Pacote aberto: ${product.name} (-1 Padaria • Vence ${brFmt.format(exp)}).',
+          undoConfirmedMessage: 'Abertura de ${product.name} desfeita.',
+          backgroundColor: AppColors.success,
+          onUndo: () async {
+            await invService.undoOpenPackage(token);
+            if (_selectedProductId == product.id && mounted) {
+              setState(() => _draftPad = product.qtyPadariaFechados);
+            }
+          },
         );
       }
       return;
@@ -147,49 +181,307 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
 
     final hasBranco = product.qtyReservaBranco > 0;
     final hasVidro = product.qtyReservaVidro > 0;
-    if (!hasBranco && !hasVidro) return;
+    if (!hasBranco && !hasVidro) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '${product.name} está zerado nos 3 freezers. Clique no item para atualizar o estoque primeiro.',
+            ),
+            backgroundColor: AppColors.warning,
+          ),
+        );
+      }
+      return;
+    }
 
-    final choice = await showDialog<String>(
+    String selectedFreezer = hasBranco ? 'branco' : 'vidro';
+    final confirmed = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Freezer da Padaria zerado'),
-        content: Text(
-          '${product.name} está com 0 no Freezer da Padaria.\n'
-          'Transferir 1 pacote da Reserva e abrir agora?\n\n'
-          'Reserva Branco: ${product.qtyReservaBranco} pct • Reserva Vidro: ${product.qtyReservaVidro} pct',
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('De qual freezer você pegou o pacote?'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Freezer da Padaria está zerado para ${product.name}. Escolha o freezer de reserva:',
+                  style: AppTextStyles.bodySecondary,
+                ),
+                const SizedBox(height: 12),
+                RadioGroup<String>(
+                  groupValue: selectedFreezer,
+                  onChanged: (v) {
+                    if (v != null) setD(() => selectedFreezer = v);
+                  },
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (hasBranco)
+                        RadioListTile<String>(
+                          contentPadding: EdgeInsets.zero,
+                          value: 'branco',
+                          title: Text('Reserva Branco (${product.qtyReservaBranco} fechados)'),
+                        ),
+                      if (hasVidro)
+                        RadioListTile<String>(
+                          contentPadding: EdgeInsets.zero,
+                          value: 'vidro',
+                          title: Text('Reserva Vidro (${product.qtyReservaVidro} fechados)'),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, selectedFreezer),
+              child: const Text('Confirmar'),
+            ),
+          ],
         ),
-        actions: [
-          OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-          if (hasBranco)
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, 'branco'),
-              child: const Text('1 Branco e Abrir'),
-            ),
-          if (hasVidro)
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, 'vidro'),
-              child: const Text('1 Vidro e Abrir'),
-            ),
-        ],
       ),
     );
 
-    if (choice == null || !mounted) return;
-    final ok = await ref.read(inventoryServiceProvider).transferFromReservaAndOpen(
-          product,
-          fromFreezer: choice,
+    if (confirmed == null || !mounted) return;
+
+    final token = await invService.openPackageWithUndo(product, sourceFreezer: confirmed);
+    if (token != null && mounted) {
+      if (_selectedProductId == product.id) {
+        setState(() {
+          if (confirmed == 'branco') _draftBra = (product.qtyReservaBranco - 1).clamp(0, 9999);
+          if (confirmed == 'vidro') _draftVid = (product.qtyReservaVidro - 1).clamp(0, 9999);
+        });
+      }
+      showUndoSnackBar(
+        context,
+        message: 'Pacote aberto: ${product.name} (-1 ${_freezerName(confirmed)}).',
+        undoConfirmedMessage: 'Abertura de ${product.name} desfeita.',
+        backgroundColor: AppColors.success,
+        onUndo: () async {
+          await invService.undoOpenPackage(token);
+          if (_selectedProductId == product.id && mounted) {
+            setState(() {
+              _draftBra = product.qtyReservaBranco;
+              _draftVid = product.qtyReservaVidro;
+            });
+          }
+        },
+      );
+    }
+  }
+
+  /// Salva as alterações de quantidade dos 3 freezers do Inspetor (com trava de erro de digitação)
+  Future<void> _saveInspectorCounts(Product product) async {
+    final totalReduction = (product.qtyPadariaFechados - _draftPad).clamp(0, 9999) +
+        (product.qtyReservaBranco - _draftBra).clamp(0, 9999) +
+        (product.qtyReservaVidro - _draftVid).clamp(0, 9999);
+    final changed = _draftPad != product.qtyPadariaFechados ||
+        _draftBra != product.qtyReservaBranco ||
+        _draftVid != product.qtyReservaVidro;
+    if (!changed) return;
+
+    await ref.read(inventoryServiceProvider).updateProductFreezerCounts(
+          product: product,
+          newPadaria: _draftPad,
+          newBranco: _draftBra,
+          newVidro: _draftVid,
+          countReductionAsConsumption: _countReductionAsConsumption,
         );
-    if (ok && mounted) {
+    if (mounted) {
+      setState(() => _countReductionAsConsumption = true);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('1 pacote transferido (${_freezerName(choice)}) e aberto para ${product.name}.'),
+          content: Text(
+            totalReduction > 0 && _countReductionAsConsumption
+                ? 'Estoque de ${product.name} atualizado (-$totalReduction pct registrado no Rendimento).'
+                : 'Estoque de ${product.name} atualizado.',
+          ),
           backgroundColor: AppColors.success,
         ),
       );
     }
   }
 
-  /// Diálogo rápido ao clicar na pílula de pacotes abertos -> Finalizar
+  /// Diálogo dedicado para editar estoque quando a tela estiver estreita (< 980px)
+  Future<void> _showCompactProductStockDialog(
+    Product product,
+    List<OpenPackage> opens,
+    List<CdReceipt> receipts,
+    ProductYieldInfo? yieldInfo,
+  ) async {
+    int pad = product.qtyPadariaFechados;
+    int bra = product.qtyReservaBranco;
+    int vid = product.qtyReservaVidro;
+    bool countAsConsumption = true;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) {
+          final red = (product.qtyPadariaFechados - pad).clamp(0, 9999) +
+              (product.qtyReservaBranco - bra).clamp(0, 9999) +
+              (product.qtyReservaVidro - vid).clamp(0, 9999);
+
+          return AlertDialog(
+            title: Text('Editar Estoque — ${product.name}'),
+            content: SizedBox(
+              width: 540,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${product.scaleCode} | ${product.brand}', style: AppTextStyles.bodySecondary),
+                    const SizedBox(height: 12),
+                    _buildYieldInfoCard(yieldInfo),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(child: _freezerAdjustBox('Padaria', pad, (v) => setD(() => pad = v))),
+                        const SizedBox(width: 8),
+                        Expanded(child: _freezerAdjustBox('Branco', bra, (v) => setD(() => bra = v))),
+                        const SizedBox(width: 8),
+                        Expanded(child: _freezerAdjustBox('Vidro', vid, (v) => setD(() => vid = v))),
+                      ],
+                    ),
+                    if (red > 0) ...[
+                      const SizedBox(height: 10),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        value: countAsConsumption,
+                        onChanged: (v) => setD(() => countAsConsumption = v),
+                        title: const Text(
+                          'Contar como consumo/saída (para Rendimento)',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          'Redução de -$red pct. Desmarque se estiver apenas corrigindo erro de digitação.',
+                          style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+              FilledButton.icon(
+                onPressed: () async {
+                  await ref.read(inventoryServiceProvider).updateProductFreezerCounts(
+                        product: product,
+                        newPadaria: pad,
+                        newBranco: bra,
+                        newVidro: vid,
+                        countReductionAsConsumption: countAsConsumption,
+                      );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                icon: const Icon(Icons.save_outlined, size: 17),
+                label: const Text('Salvar Estoque'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// Diálogo dedicado para alterar quantidade de um Consumível (lista é somente leitura)
+  Future<void> _showConsumableStockDialog(Consumable item) async {
+    final step = item.name.toLowerCase().contains('celofane') ? 0.5 : 1.0;
+    final qtyCtrl = TextEditingController(text: _fmtQty(item.sealedQty).replaceAll(',', '.'));
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) {
+          final parsed = double.tryParse(qtyCtrl.text.replaceAll(',', '.'));
+          final valid = parsed != null && parsed >= 0;
+
+          void bump(double delta) {
+            final cur = double.tryParse(qtyCtrl.text.replaceAll(',', '.')) ?? item.sealedQty;
+            final next = (cur + delta).clamp(0.0, 99999.0);
+            qtyCtrl.text = _fmtQty(next).replaceAll(',', '.');
+            setD(() {});
+          }
+
+          Future<void> submit() async {
+            if (!valid) return;
+            await ref.read(inventoryServiceProvider).setConsumableQty(item, parsed);
+            if (ctx.mounted) Navigator.pop(ctx);
+          }
+
+          return AlertDialog(
+            title: Text('Editar Estoque — ${item.name}'),
+            content: SizedBox(
+              width: 420,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('${item.category} • Unidade: ${item.unitLabel}', style: AppTextStyles.bodySecondary),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      IconButton.outlined(
+                        onPressed: () => bump(-step),
+                        icon: const Icon(Icons.remove),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: qtyCtrl,
+                          autofocus: true,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          onChanged: (_) => setD(() {}),
+                          onSubmitted: (_) => submit(),
+                          decoration: InputDecoration(
+                            labelText: 'Quantidade fechada (${item.unitLabel}) *',
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      IconButton.outlined(
+                        onPressed: () => bump(step),
+                        icon: const Icon(Icons.add),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton.icon(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _showConsumableDialog(existing: item);
+                },
+                icon: const Icon(Icons.edit_outlined, size: 16),
+                label: const Text('Editar Cadastro'),
+              ),
+              OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+              FilledButton.icon(
+                onPressed: valid ? submit : null,
+                icon: const Icon(Icons.save_outlined, size: 17),
+                label: const Text('Salvar'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _showOpenPackagesDialog(Product product, List<OpenPackage> opens) async {
     final fmt = DateFormat('dd/MM/yyyy');
     await showDialog(
@@ -204,7 +496,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
             children: [
               Text(
                 'Cód. Pós-Aberto: ${product.postOpenCode ?? "A definir"} (${product.postOpenValidityDays}d inclusivo)',
-                style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                style: AppTextStyles.bodySecondary,
               ),
               const Divider(height: 18),
               if (opens.isEmpty)
@@ -225,15 +517,23 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
                         color: expired ? AppColors.danger : AppColors.textSecondary,
                       ),
                     ),
-                    trailing: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: expired ? AppColors.danger : AppColors.success,
-                      ),
+                    trailing: AppTonalButton(
+                      label: 'Finalizar',
+                      color: expired ? AppColors.danger : AppColors.success,
+                      backgroundColor: expired ? AppColors.dangerSoft : AppColors.successSoft,
+                      compact: true,
                       onPressed: () async {
                         await ref.read(inventoryServiceProvider).finishOpenPackage(pkg.id);
                         if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          showUndoSnackBar(
+                            context,
+                            message: 'Pacote aberto de ${product.name} finalizado.',
+                            undoConfirmedMessage: 'Pacote aberto restaurado.',
+                            onUndo: () => ref.read(inventoryServiceProvider).reopenFinishedPackage(pkg.id),
+                          );
+                        }
                       },
-                      child: const Text('Finalizar'),
                     ),
                   );
                 }),
@@ -247,7 +547,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
     );
   }
 
-  /// Cadastrar ou Editar Lote Fechado (DV do fabricante) na Reserva
   Future<void> _showSealedLotDialog({
     required Product product,
     CdReceipt? existingLot,
@@ -255,7 +554,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
   }) async {
     String freezer = existingLot?.destinationFreezer ?? 'branco';
     final qtyCtrl = TextEditingController(
-      text: '${existingLot?.remainingSealedQty ?? (defaultAddToFreezer ? 1 : (product.qtyReservaBranco > 0 ? product.qtyReservaBranco : 1))}',
+      text:
+          '${existingLot?.remainingSealedQty ?? (defaultAddToFreezer ? 1 : (product.qtyReservaBranco > 0 ? product.qtyReservaBranco : 1))}',
     );
     DateTime receivedDate = existingLot != null ? parseIsoDate(existingLot.receivedDate) : DateTime.now();
     DateTime? expiryDate = (existingLot?.expiryDate != null && existingLot!.expiryDate!.isNotEmpty)
@@ -411,7 +711,16 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
                               addToFreezerCount: addToFreezerCount,
                             );
                         if (addToFreezerCount) {
-                          await ref.read(inventoryAuditServiceProvider).syncOutOfStockFlagAfterRestock(product.id);
+                          await ref
+                              .read(inventoryAuditServiceProvider)
+                              .syncOutOfStockFlagAfterRestock(product.id);
+                          if (_selectedProductId == product.id && mounted) {
+                            setState(() {
+                              if (freezer == 'padaria') _draftPad += qty;
+                              if (freezer == 'branco') _draftBra += qty;
+                              if (freezer == 'vidro') _draftVid += qty;
+                            });
+                          }
                         }
                         if (ctx.mounted) Navigator.pop(ctx);
                       }
@@ -455,7 +764,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
               brandCtrl.text.trim().isNotEmpty;
 
           return AlertDialog(
-            title: Text(existing == null ? 'Novo Produto da Padaria' : 'Editar Produto'),
+            title: Text(existing == null ? 'Novo Produto da Padaria' : 'Editar Cadastro do Produto'),
             content: SizedBox(
               width: 520,
               child: SingleChildScrollView(
@@ -693,122 +1002,283 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
     );
   }
 
-  Future<void> _showMoveFreezerDialog(
-    Product product,
-    List<OpenPackage> opens,
-    List<CdReceipt> receipts,
-  ) async {
-    int pad = product.qtyPadariaFechados;
-    int bra = product.qtyReservaBranco;
-    int vid = product.qtyReservaVidro;
+  Widget _buildYieldInfoCard(ProductYieldInfo? yInfo) {
+    final hasYield = yInfo != null && yInfo.bagsConsumed > 0 && yInfo.packsPerBag != null;
+    final startTxt = (yInfo?.trackingStartIso != null)
+        ? DateFormat('dd/MM').format(parseIsoDate(yInfo!.trackingStartIso!))
+        : null;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: hasYield ? AppColors.metricVendaSoft : AppColors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: hasYield ? AppColors.metricVenda.withValues(alpha: 0.35) : AppColors.border,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.auto_graph_outlined,
+            size: 18,
+            color: hasYield ? AppColors.metricVenda : AppColors.textMuted,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('RENDIMENTO POR PACOTE RESERVA', style: AppTextStyles.microHeader),
+                const SizedBox(height: 2),
+                if (hasYield)
+                  Text(
+                    '${yInfo.packsPerBag!.toStringAsFixed(1).replaceAll('.', ',')} emb. vitrine / pct freezer'
+                    '  (${yInfo.packsBaked} assadas ÷ ${yInfo.bagsConsumed} pct${startTxt != null ? " desde $startTxt" : ""})',
+                    style: AppTextStyles.metricNumber(fontSize: 12.5, color: AppColors.metricVenda),
+                  )
+                else
+                  Text(
+                    yInfo != null && yInfo.bagsConsumed > 0
+                        ? '${yInfo.bagsConsumed} pct consumido(s) — aguardando fornadas para calcular rendimento.'
+                        : 'Calculado automaticamente conforme pacotes fechados são abertos/reduzidos e assados.',
+                    style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _freezerAdjustBox(String label, int val, ValueChanged<int> onChanged) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        children: [
+          Text(label, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          AppThumbStepper(value: val, min: 0, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+
+  /// Painel direito fixo (Split-Pane Windows) para editar quantidades, ver Rendimento e gerir DVs/Abertos
+  Widget _buildProductInspectorPane({
+    required Product product,
+    required List<OpenPackage> opens,
+    required List<CdReceipt> receipts,
+    required ProductYieldInfo? yieldInfo,
+  }) {
     final fmt = DateFormat('dd/MM/yyyy');
     final activeLots = sortActiveReceiptsFefo(receipts);
+    final totalReduction = (product.qtyPadariaFechados - _draftPad).clamp(0, 9999) +
+        (product.qtyReservaBranco - _draftBra).clamp(0, 9999) +
+        (product.qtyReservaVidro - _draftVid).clamp(0, 9999);
+    final hasPendingChanges = _draftPad != product.qtyPadariaFechados ||
+        _draftBra != product.qtyReservaBranco ||
+        _draftVid != product.qtyReservaVidro;
 
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => AlertDialog(
-          title: Text('Movimentar & DVs — ${product.name}'),
-          content: SizedBox(
-            width: 580,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.enter): () {
+          if (hasPendingChanges) _saveInspectorCounts(product);
+        },
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          setState(() => _selectedProductId = null);
+        },
+      },
+      child: Card(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Cabeçalho do Inspetor
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '${product.scaleCode} | ${product.brand} • Pós Aberto: ${product.postOpenCode ?? "A definir"} (${product.postOpenValidityDays}d inclusivo)',
-                    style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            AppCodeChip(code: product.scaleCode),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                product.name,
+                                style: AppTextStyles.sectionTitle,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${product.brand} • ${product.category} • Pós-Aberto: ${product.postOpenCode ?? "-"} (${product.postOpenValidityDays}d)',
+                          style: AppTextStyles.bodySecondary,
+                        ),
+                      ],
+                    ),
                   ),
+                  IconButton(
+                    tooltip: 'Editar cadastro completo',
+                    onPressed: () => _showProductDialog(existing: product),
+                    icon: const Icon(Icons.edit_outlined, size: 19, color: AppColors.info),
+                  ),
+                  IconButton(
+                    tooltip: 'Fechar painel (Esc)',
+                    onPressed: () => setState(() => _selectedProductId = null),
+                    icon: const Icon(Icons.close, size: 19),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+
+            // Conteúdo rolável do Inspetor
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(14),
+                children: [
+                  _buildYieldInfoCard(yieldInfo),
                   const SizedBox(height: 14),
+
+                  const Text('EDITAR QUANTIDADES NOS 3 FREEZERS', style: AppTextStyles.microHeader),
+                  const SizedBox(height: 8),
+                  _freezerRowEditor('Freezer Padaria', _draftPad, (v) => setState(() => _draftPad = v)),
+                  const SizedBox(height: 8),
+                  _freezerRowEditor('Reserva Branco', _draftBra, (v) => setState(() => _draftBra = v)),
+                  const SizedBox(height: 8),
+                  _freezerRowEditor('Reserva Vidro', _draftVid, (v) => setState(() => _draftVid = v)),
+
+                  if (totalReduction > 0) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.warningSoft,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.warning.withValues(alpha: 0.35)),
+                      ),
+                      child: SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        value: _countReductionAsConsumption,
+                        onChanged: (v) => setState(() => _countReductionAsConsumption = v),
+                        title: const Text(
+                          'Contar como consumo/saída',
+                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          'Redução de -$totalReduction pct entra no Rendimento. Desmarque para corrigir erro de digitação.',
+                          style: AppTextStyles.bodySecondary.copyWith(fontSize: 11),
+                        ),
+                      ),
+                    ),
+                  ],
+
+                  const SizedBox(height: 12),
                   Row(
                     children: [
-                      Expanded(child: _freezerAdjustBox('Padaria', pad, (v) => setD(() => pad = v))),
-                      const SizedBox(width: 10),
-                      Expanded(child: _freezerAdjustBox('Reserva Branco', bra, (v) => setD(() => bra = v))),
-                      const SizedBox(width: 10),
-                      Expanded(child: _freezerAdjustBox('Reserva Vidro', vid, (v) => setD(() => vid = v))),
+                      if (hasPendingChanges)
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => _selectProductForInspector(product),
+                            child: const Text('Descartar'),
+                          ),
+                        ),
+                      if (hasPendingChanges) const SizedBox(width: 8),
+                      Expanded(
+                        flex: 2,
+                        child: FilledButton.icon(
+                          onPressed: hasPendingChanges ? () => _saveInspectorCounts(product) : null,
+                          icon: const Icon(Icons.save_outlined, size: 17),
+                          label: const Text('Salvar Estoque (Enter)'),
+                        ),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const Divider(height: 24),
+
+                  // Transferências rápidas & Recebimento CD
                   Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [
-                      FilledButton.icon(
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          _handleQuickOpenPackage(product, receipts);
-                        },
-                        icon: const Icon(Icons.open_in_new, size: 16),
-                        label: const Text('Abrir 1 Pacote'),
+                      AppTonalButton(
+                        label: 'Receber CD (+DV)',
+                        icon: Icons.local_shipping_outlined,
+                        color: AppColors.success,
+                        backgroundColor: AppColors.successSoft,
+                        compact: true,
+                        onPressed: () => _showSealedLotDialog(product: product, defaultAddToFreezer: true),
                       ),
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          _showSealedLotDialog(product: product, defaultAddToFreezer: true);
-                        },
-                        icon: const Icon(Icons.local_shipping_outlined, size: 16, color: AppColors.success),
-                        label: const Text('Receber CD (+DV)'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          _showSealedLotDialog(product: product, defaultAddToFreezer: false);
-                        },
-                        icon: const Icon(Icons.event_note_outlined, size: 16, color: AppColors.info),
-                        label: const Text('Anotar DV Reserva'),
+                      AppTonalButton(
+                        label: 'Anotar DV Reserva',
+                        icon: Icons.event_note_outlined,
+                        color: AppColors.info,
+                        backgroundColor: AppColors.infoSoft,
+                        compact: true,
+                        onPressed: () => _showSealedLotDialog(product: product, defaultAddToFreezer: false),
                       ),
                       if (product.qtyReservaBranco > 0)
-                        OutlinedButton.icon(
+                        AppTonalButton(
+                          label: '1 Branco → Padaria',
+                          icon: Icons.swap_horiz,
+                          color: AppColors.textPrimary,
+                          backgroundColor: AppColors.surfaceSubtle,
+                          compact: true,
                           onPressed: () async {
                             await ref
                                 .read(inventoryServiceProvider)
                                 .transferToPadaria(product, fromFreezer: 'branco', qty: 1);
-                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (mounted) {
+                              setState(() {
+                                _draftBra = (product.qtyReservaBranco - 1).clamp(0, 9999);
+                                _draftPad = product.qtyPadariaFechados + 1;
+                              });
+                            }
                           },
-                          icon: const Icon(Icons.swap_horiz, size: 16),
-                          label: const Text('1 Branco → Padaria'),
                         ),
                       if (product.qtyReservaVidro > 0)
-                        OutlinedButton.icon(
+                        AppTonalButton(
+                          label: '1 Vidro → Padaria',
+                          icon: Icons.swap_horiz,
+                          color: AppColors.textPrimary,
+                          backgroundColor: AppColors.surfaceSubtle,
+                          compact: true,
                           onPressed: () async {
                             await ref
                                 .read(inventoryServiceProvider)
                                 .transferToPadaria(product, fromFreezer: 'vidro', qty: 1);
-                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (mounted) {
+                              setState(() {
+                                _draftVid = (product.qtyReservaVidro - 1).clamp(0, 9999);
+                                _draftPad = product.qtyPadariaFechados + 1;
+                              });
+                            }
                           },
-                          icon: const Icon(Icons.swap_horiz, size: 16),
-                          label: const Text('1 Vidro → Padaria'),
                         ),
                     ],
                   ),
 
-                  // Lotes fechados na Reserva (PVPS / FEFO)
+                  // Lotes Fechados (PVPS / FEFO)
                   const Divider(height: 24),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Validades dos Pacotes Fechados / Reserva (${activeLots.length})',
-                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          _showSealedLotDialog(product: product, defaultAddToFreezer: false);
-                        },
-                        icon: const Icon(Icons.add, size: 16),
-                        label: const Text('Nova DV'),
-                      ),
-                    ],
-                  ),
+                  Text('VALIDADES FECHADOS / RESERVA (${activeLots.length})', style: AppTextStyles.microHeader),
+                  const SizedBox(height: 6),
                   if (activeLots.isEmpty)
-                    const Text(
-                      'Nenhuma DV cadastrada para pacotes fechados ainda.',
-                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                    )
+                    const Text('Nenhuma DV cadastrada.', style: AppTextStyles.bodySecondary)
                   else
                     ...activeLots.map((lot) {
                       final dvTxt = (lot.expiryDate != null && lot.expiryDate!.isNotEmpty)
@@ -819,31 +1289,25 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
                         contentPadding: EdgeInsets.zero,
                         title: Text(
                           '$dvTxt • ${lot.remainingSealedQty} pct (${_freezerName(lot.destinationFreezer)})',
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
                         ),
                         subtitle: Text(
                           'CD ${fmt.format(parseIsoDate(lot.receivedDate))}'
                           '${lot.batchNote != null ? " • ${lot.batchNote}" : ""}',
-                          style: const TextStyle(fontSize: 11.5),
+                          style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5),
                         ),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              tooltip: 'Editar DV',
-                              onPressed: () {
-                                Navigator.pop(ctx);
-                                _showSealedLotDialog(product: product, existingLot: lot);
-                              },
-                              icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.info),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => _showSealedLotDialog(product: product, existingLot: lot),
+                              icon: const Icon(Icons.edit_outlined, size: 17, color: AppColors.info),
                             ),
                             IconButton(
-                              tooltip: 'Remover lote DV',
-                              onPressed: () async {
-                                await ref.read(inventoryServiceProvider).deleteCdReceipt(lot.id);
-                                if (ctx.mounted) Navigator.pop(ctx);
-                              },
-                              icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => ref.read(inventoryServiceProvider).deleteCdReceipt(lot.id),
+                              icon: const Icon(Icons.delete_outline, size: 17, color: AppColors.danger),
                             ),
                           ],
                         ),
@@ -852,25 +1316,38 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
 
                   if (opens.isNotEmpty) ...[
                     const Divider(height: 24),
-                    Text('Pacotes Abertos no Freezer (${opens.length})',
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                    Text('PACOTES ABERTOS (${opens.length})', style: AppTextStyles.microHeader),
                     const SizedBox(height: 6),
                     ...opens.map((pkg) {
                       final expired = pkg.expiresAt.isBefore(DateTime.now());
                       return ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        title: Text('Aberto ${fmt.format(pkg.openedAt)} • Vence ${fmt.format(pkg.expiresAt)}'),
+                        title: Text('Aberto ${fmt.format(pkg.openedAt)} • Vence ${fmt.format(pkg.expiresAt)}',
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
                         subtitle: Text(
                           pkg.cdReceivedDate != null ? 'CD ${pkg.cdReceivedDate}' : 'Sem data CD',
-                          style: TextStyle(fontSize: 12, color: expired ? AppColors.danger : AppColors.textSecondary),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: expired ? AppColors.danger : AppColors.textSecondary,
+                          ),
                         ),
-                        trailing: OutlinedButton(
+                        trailing: AppTonalButton(
+                          label: 'Finalizar',
+                          color: expired ? AppColors.danger : AppColors.success,
+                          backgroundColor: expired ? AppColors.dangerSoft : AppColors.successSoft,
+                          compact: true,
                           onPressed: () async {
                             await ref.read(inventoryServiceProvider).finishOpenPackage(pkg.id);
-                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (mounted) {
+                              showUndoSnackBar(
+                                context,
+                                message: 'Pacote aberto de ${product.name} finalizado.',
+                                undoConfirmedMessage: 'Pacote aberto restaurado.',
+                                onUndo: () => ref.read(inventoryServiceProvider).reopenFinishedPackage(pkg.id),
+                              );
+                            }
                           },
-                          child: const Text('Finalizar'),
                         ),
                       );
                     }),
@@ -878,47 +1355,25 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
                 ],
               ),
             ),
-          ),
-          actions: [
-            OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fechar')),
-            FilledButton.icon(
-              onPressed: () async {
-                final dPad = pad - product.qtyPadariaFechados;
-                final dBra = bra - product.qtyReservaBranco;
-                final dVid = vid - product.qtyReservaVidro;
-                if (dPad != 0 || dBra != 0 || dVid != 0) {
-                  await ref.read(inventoryServiceProvider).adjustFreezerQty(
-                        product,
-                        deltaPadaria: dPad,
-                        deltaBranco: dBra,
-                        deltaVidro: dVid,
-                      );
-                  await ref.read(inventoryAuditServiceProvider).syncOutOfStockFlagAfterRestock(product.id);
-                }
-                if (ctx.mounted) Navigator.pop(ctx);
-              },
-              icon: const Icon(Icons.save_outlined, size: 17),
-              label: const Text('Salvar Freezers'),
-            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _freezerAdjustBox(String label, int val, ValueChanged<int> onChanged) {
+  Widget _freezerRowEditor(String label, int value, ValueChanged<int> onChanged) {
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: AppColors.background,
-        borderRadius: BorderRadius.circular(8),
+        color: AppColors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppColors.border),
       ),
-      child: Column(
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 6),
-          AppThumbStepper(value: val, min: 0, onChanged: onChanged),
+          Text(label, style: AppTextStyles.itemPrimary.copyWith(fontSize: 13.5)),
+          AppThumbStepper(value: value, min: 0, label: label, onChanged: onChanged),
         ],
       ),
     );
@@ -954,7 +1409,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
                 children: [
                   Text(
                     'Sistema: $prevTotal pct  →  Contado: $nextTotal pct  (Diferença: $diffTxt)',
-                    style: TextStyle(fontWeight: FontWeight.w700, color: diffColor),
+                    style: AppTextStyles.metricNumber(color: diffColor),
                   ),
                   const SizedBox(height: 14),
                   Row(
@@ -1000,7 +1455,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
     );
   }
 
-  /// Criar ou Editar Consumível (com Código de Barras EAN-13)
   Future<void> _showConsumableDialog({Consumable? existing}) async {
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final qtyCtrl = TextEditingController(
@@ -1333,6 +1787,18 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
     );
   }
 
+  Future<void> _completeWeeklyAudit() async {
+    await ref.read(inventoryAuditServiceProvider).completeWeeklyAuditSession();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Conferência Semanal concluída!'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final productsAsync = ref.watch(productsStreamProvider);
@@ -1341,6 +1807,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
     final consumablesAsync = ref.watch(consumablesStreamProvider);
     final consumableOpenLogs = ref.watch(consumableOpenLogsStreamProvider).valueOrNull ?? [];
     final audits = ref.watch(inventoryAuditsStreamProvider).valueOrNull ?? [];
+    final yieldMap = ref.watch(productYieldMapProvider);
     final lastAuditIso = ref.watch(lastInventoryAuditDateProvider);
     final auditSchedule = ref.watch(weeklyAuditScheduleProvider);
     final shortFmt = DateFormat('dd/MM');
@@ -1361,718 +1828,743 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
       }
     }
 
-    return Column(
-      children: [
-        Container(
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: TabBar(
-            controller: _tabController,
-            labelColor: AppColors.diaRed,
-            unselectedLabelColor: AppColors.textSecondary,
-            indicatorColor: AppColors.diaRed,
-            tabs: const [
-              Tab(text: 'Produtos da Padaria (3 Freezers & CD)'),
-              Tab(text: 'Consumíveis, Embalagens & Químicos'),
-              Tab(text: 'Conferência Semanal'),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        Expanded(
-          child: TabBarView(
-            controller: _tabController,
-            children: [
-              // ABA 1: Produtos (3 Freezers) — Abrir Pacote direto + Pílula Abertos + DV Reserva PVPS
-              productsAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Center(child: Text('Erro: $e')),
-                data: (products) {
-                  final q = _searchCtrl.text.trim().toLowerCase();
-                  final matched = products.where((p) {
-                    final closed = p.qtyPadariaFechados + p.qtyReservaBranco + p.qtyReservaVidro;
-                    final opensCount = (openByProd[p.id] ?? const []).length;
-                    if (_stockFilter == 'ativos' && !p.isActive) return false;
-                    if (_stockFilter == 'em_estoque' &&
-                        (!p.isActive || p.isOutOfStock || (closed == 0 && opensCount == 0))) {
-                      return false;
-                    }
-                    if (_stockFilter == 'acabando' && (!p.isActive || closed < 1 || closed > 2)) return false;
-                    if (_stockFilter == 'sem_estoque' && (!p.isActive || closed > 0 || opensCount > 0)) return false;
-                    if (_stockFilter == 'esgotado' && (!p.isActive || !p.isOutOfStock)) return false;
-                    if (_stockFilter == 'inativos' && p.isActive) return false;
-                    if (_categoryFilter != 'Todas' && p.category != _categoryFilter) return false;
-                    if (q.isNotEmpty && !'${p.scaleCode} ${p.name} ${p.brand}'.toLowerCase().contains(q)) {
-                      return false;
-                    }
-                    return true;
-                  }).toList();
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () {
+          _searchFocus.requestFocus();
+        },
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (_searchCtrl.text.isNotEmpty) {
+            _searchCtrl.clear();
+            setState(() {});
+          } else if (_selectedProductId != null) {
+            setState(() => _selectedProductId = null);
+          }
+        },
+      },
+      child: Focus(
+        autofocus: false,
+        child: Column(
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: TabBar(
+                controller: _tabController,
+                labelColor: AppColors.diaRed,
+                unselectedLabelColor: AppColors.textSecondary,
+                indicatorColor: AppColors.diaRed,
+                tabs: const [
+                  Tab(text: 'Produtos da Padaria (3 Freezers & Rendimento)'),
+                  Tab(text: 'Consumíveis, Embalagens & Químicos'),
+                  Tab(text: 'Conferência Semanal'),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Expanded(
+              child: TabBarView(
+                controller: _tabController,
+                children: [
+                  // ABA 1: Produtos (Lista somente leitura -> Split-Pane à direita para editar estoque + Abrir Pacote direto)
+                  productsAsync.when(
+                    loading: () => const Center(child: CircularProgressIndicator()),
+                    error: (e, _) => Center(child: Text('Erro: $e')),
+                    data: (products) {
+                      final q = _searchCtrl.text.trim().toLowerCase();
+                      final matched = products.where((p) {
+                        final closed = p.qtyPadariaFechados + p.qtyReservaBranco + p.qtyReservaVidro;
+                        final opensCount = (openByProd[p.id] ?? const []).length;
+                        if (_stockFilter == 'ativos' && !p.isActive) return false;
+                        if (_stockFilter == 'em_estoque' &&
+                            (!p.isActive || p.isOutOfStock || (closed == 0 && opensCount == 0))) {
+                          return false;
+                        }
+                        if (_stockFilter == 'acabando' && (!p.isActive || closed < 1 || closed > 2)) return false;
+                        if (_stockFilter == 'sem_estoque' && (!p.isActive || closed > 0 || opensCount > 0)) {
+                          return false;
+                        }
+                        if (_stockFilter == 'esgotado' && (!p.isActive || !p.isOutOfStock)) return false;
+                        if (_stockFilter == 'inativos' && p.isActive) return false;
+                        if (_categoryFilter != 'Todas' && p.category != _categoryFilter) return false;
+                        if (q.isNotEmpty && !'${p.scaleCode} ${p.name} ${p.brand}'.toLowerCase().contains(q)) {
+                          return false;
+                        }
+                        return true;
+                      }).toList();
 
-                  final filtered = sortProductsInStockFirst(
-                    matched,
-                    openByProd,
-                    sortBy: _sortBy,
-                    ascending: _sortAsc,
-                  );
+                      final filtered = sortProductsInStockFirst(
+                        matched,
+                        openByProd,
+                        sortBy: _sortBy,
+                        ascending: _sortAsc,
+                      );
 
-                  return Column(
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: AppSearchBar(
-                              controller: _searchCtrl,
-                              hintText: 'Buscar por Código Balança, Nome ou Marca...',
-                              onChanged: (_) => setState(() {}),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          SizedBox(
-                            width: 210,
-                            child: InputDecorator(
-                              decoration: const InputDecoration(
-                                border: OutlineInputBorder(),
-                                isDense: true,
-                                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                              ),
-                              child: DropdownButtonHideUnderline(
-                                child: DropdownButton<String>(
-                                  value: _categoryFilter,
-                                  isExpanded: true,
-                                  items: ['Todas', ...kProductCategories]
-                                      .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                                      .toList(),
-                                  onChanged: (v) {
-                                    if (v != null) setState(() => _categoryFilter = v);
-                                  },
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          FilledButton.icon(
-                            onPressed: () => _showProductDialog(),
-                            icon: const Icon(Icons.add, size: 18),
-                            label: const Text('Novo Produto'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                ChoiceChip(
-                                  label: const Text('Todos Ativos'),
-                                  selected: _stockFilter == 'ativos',
-                                  onSelected: (_) => setState(() => _stockFilter = 'ativos'),
-                                ),
-                                ChoiceChip(
-                                  label: const Text('Em estoque'),
-                                  selected: _stockFilter == 'em_estoque',
-                                  onSelected: (_) => setState(() => _stockFilter = 'em_estoque'),
-                                ),
-                                ChoiceChip(
-                                  label: const Text('Acabando (1–2)'),
-                                  selected: _stockFilter == 'acabando',
-                                  onSelected: (_) => setState(() => _stockFilter = 'acabando'),
-                                ),
-                                ChoiceChip(
-                                  label: const Text('Sem estoque'),
-                                  selected: _stockFilter == 'sem_estoque',
-                                  onSelected: (_) => setState(() => _stockFilter = 'sem_estoque'),
-                                ),
-                                ChoiceChip(
-                                  label: const Text('Esgotados'),
-                                  selected: _stockFilter == 'esgotado',
-                                  onSelected: (_) => setState(() => _stockFilter = 'esgotado'),
-                                ),
-                                ChoiceChip(
-                                  label: const Text('Inativos'),
-                                  selected: _stockFilter == 'inativos',
-                                  onSelected: (_) => setState(() => _stockFilter = 'inativos'),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Text(
-                            '${filtered.length} itens exibidos',
-                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
+                      Product? selectedProduct;
+                      if (_selectedProductId != null) {
+                        for (final p in products) {
+                          if (p.id == _selectedProductId) {
+                            selectedProduct = p;
+                            break;
+                          }
+                        }
+                      }
 
-                      // Cabeçalhos clicáveis de ordenação
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFECEFF4),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              flex: 4,
-                              child: _sortableHeader('CÓDIGO | PRODUTO | MARCA', 'name'),
-                            ),
-                            Expanded(
-                              flex: 3,
-                              child: _sortableHeader('ESTOQUE FECHADO (3F) & DV', 'closed'),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: _sortableHeader('ABERTOS', 'open', center: true),
-                            ),
-                            const SizedBox(
-                              width: 320,
-                              child: Align(
-                                alignment: Alignment.centerRight,
-                                child: Text(
-                                  'ABRIR PACOTE / ESGOTADO / AÇÕES',
-                                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 8),
+                      return LayoutBuilder(
+                        builder: (context, constraints) {
+                          final useSplitPane = constraints.maxWidth >= AppLayout.desktopSplitBreakpoint &&
+                              selectedProduct != null;
 
-                      Expanded(
-                        child: filtered.isEmpty
-                            ? const AppEmptyState(
-                                icon: Icons.inventory_2_outlined,
-                                title: 'Nenhum produto neste filtro',
-                              )
-                            : ListView.separated(
-                                itemCount: filtered.length,
-                                separatorBuilder: (_, _) => const SizedBox(height: 6),
-                                itemBuilder: (_, index) {
-                                  final prod = filtered[index];
-                                  final opens = openByProd[prod.id] ?? [];
-                                  final prodReceipts = receiptsByProd[prod.id] ?? [];
-                                  final fefoLots = sortActiveReceiptsFefo(prodReceipts);
-                                  final nearestDvLot = fefoLots.where(
-                                    (r) => r.expiryDate != null && r.expiryDate!.isNotEmpty,
-                                  );
-                                  final nearestDvIso =
-                                      nearestDvLot.isNotEmpty ? nearestDvLot.first.expiryDate : null;
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                flex: 6,
+                                child: Column(
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: AppSearchBar(
+                                            controller: _searchCtrl,
+                                            focusNode: _searchFocus,
+                                            hintText: 'Buscar por Código, Nome ou Marca (Ctrl+F)...',
+                                            onChanged: (_) => setState(() {}),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        SizedBox(
+                                          width: 195,
+                                          child: InputDecorator(
+                                            decoration: const InputDecoration(
+                                              border: OutlineInputBorder(),
+                                              isDense: true,
+                                              contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                            ),
+                                            child: DropdownButtonHideUnderline(
+                                              child: DropdownButton<String>(
+                                                value: _categoryFilter,
+                                                isExpanded: true,
+                                                items: ['Todas', ...kProductCategories]
+                                                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                                                    .toList(),
+                                                onChanged: (v) {
+                                                  if (v != null) setState(() => _categoryFilter = v);
+                                                },
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        FilledButton.icon(
+                                          onPressed: () => _showProductDialog(),
+                                          icon: const Icon(Icons.add, size: 18),
+                                          label: const Text('Novo Produto'),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Wrap(
+                                            spacing: 6,
+                                            runSpacing: 6,
+                                            children: [
+                                              ChoiceChip(
+                                                visualDensity: VisualDensity.compact,
+                                                label: const Text('Ativos'),
+                                                selected: _stockFilter == 'ativos',
+                                                onSelected: (_) => setState(() => _stockFilter = 'ativos'),
+                                              ),
+                                              ChoiceChip(
+                                                visualDensity: VisualDensity.compact,
+                                                label: const Text('Em estoque'),
+                                                selected: _stockFilter == 'em_estoque',
+                                                onSelected: (_) => setState(() => _stockFilter = 'em_estoque'),
+                                              ),
+                                              ChoiceChip(
+                                                visualDensity: VisualDensity.compact,
+                                                label: const Text('Acabando (1–2)'),
+                                                selected: _stockFilter == 'acabando',
+                                                onSelected: (_) => setState(() => _stockFilter = 'acabando'),
+                                              ),
+                                              ChoiceChip(
+                                                visualDensity: VisualDensity.compact,
+                                                label: const Text('Sem estoque'),
+                                                selected: _stockFilter == 'sem_estoque',
+                                                onSelected: (_) => setState(() => _stockFilter = 'sem_estoque'),
+                                              ),
+                                              ChoiceChip(
+                                                visualDensity: VisualDensity.compact,
+                                                label: const Text('Esgotados'),
+                                                selected: _stockFilter == 'esgotado',
+                                                onSelected: (_) => setState(() => _stockFilter = 'esgotado'),
+                                              ),
+                                              ChoiceChip(
+                                                visualDensity: VisualDensity.compact,
+                                                label: const Text('Inativos'),
+                                                selected: _stockFilter == 'inativos',
+                                                onSelected: (_) => setState(() => _stockFilter = 'inativos'),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        Text(
+                                          '${filtered.length} itens • Clique no item para editar estoque',
+                                          style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
 
-                                  final closed = prod.qtyPadariaFechados +
-                                      prod.qtyReservaBranco +
-                                      prod.qtyReservaVidro;
-                                  final inStock = !prod.isOutOfStock && (closed > 0 || opens.isNotEmpty);
-
-                                  final (badgeColor, badgeBg) = closed == 0
-                                      ? (AppColors.textSecondary, AppColors.background)
-                                      : closed <= 2
-                                          ? (AppColors.warning, AppColors.warningSoft)
-                                          : (AppColors.success, AppColors.successSoft);
-
-                                  return Card(
-                                    color: inStock ? AppColors.surface : const Color(0xFFFAFAFB),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.surfaceSubtle,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: AppColors.border),
+                                      ),
                                       child: Row(
                                         children: [
                                           Expanded(
                                             flex: 4,
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Row(
-                                                  children: [
-                                                    Container(
-                                                      padding: const EdgeInsets.symmetric(
-                                                          horizontal: 6, vertical: 2),
-                                                      decoration: BoxDecoration(
-                                                        color: AppColors.background,
-                                                        borderRadius: BorderRadius.circular(4),
-                                                        border: Border.all(color: AppColors.border),
-                                                      ),
-                                                      child: Text(
-                                                        prod.scaleCode,
-                                                        style: const TextStyle(
-                                                          fontFamily: 'Consolas',
-                                                          fontWeight: FontWeight.w700,
-                                                          fontSize: 11.5,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 8),
-                                                    Expanded(
-                                                      child: Text(
-                                                        prod.name,
-                                                        style: TextStyle(
-                                                          fontWeight: FontWeight.w700,
-                                                          fontSize: 13.5,
-                                                          color: prod.isOutOfStock
-                                                              ? AppColors.textSecondary
-                                                              : AppColors.textPrimary,
-                                                        ),
-                                                        overflow: TextOverflow.ellipsis,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                                const SizedBox(height: 3),
-                                                Wrap(
-                                                  spacing: 6,
-                                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                                  children: [
-                                                    Text(
-                                                      '${prod.brand} • ${prod.category} • Pós Aberto: ${prod.postOpenCode ?? "-"} (${prod.postOpenValidityDays}d)',
-                                                      style: const TextStyle(
-                                                        fontSize: 11.5,
-                                                        color: AppColors.textSecondary,
-                                                      ),
-                                                    ),
-                                                    if (prod.isOutOfStock)
-                                                      const AppStatusBadge(
-                                                        label: 'ESGOTADO',
-                                                        color: AppColors.danger,
-                                                        backgroundColor: AppColors.dangerSoft,
-                                                        fontSize: 10,
-                                                      ),
-                                                  ],
-                                                ),
-                                              ],
-                                            ),
+                                            child: _sortableHeader('CÓDIGO | PRODUTO | MARCA', 'name'),
                                           ),
                                           Expanded(
                                             flex: 3,
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Wrap(
-                                                  spacing: 6,
-                                                  runSpacing: 4,
-                                                  children: [
-                                                    AppStatusBadge(
-                                                      label: '$closed pct',
-                                                      color: badgeColor,
-                                                      backgroundColor: badgeBg,
-                                                    ),
-                                                    InkWell(
-                                                      onTap: () => _showSealedLotDialog(
-                                                        product: prod,
-                                                        defaultAddToFreezer: false,
-                                                      ),
-                                                      borderRadius: BorderRadius.circular(12),
-                                                      child: AppStatusBadge(
-                                                        label: nearestDvIso != null
-                                                            ? 'DV ${shortFmt.format(parseIsoDate(nearestDvIso))}'
-                                                            : '+ DV Reserva',
-                                                        color: nearestDvIso != null
-                                                            ? AppColors.success
-                                                            : AppColors.textSecondary,
-                                                        backgroundColor: nearestDvIso != null
-                                                            ? AppColors.successSoft
-                                                            : AppColors.background,
-                                                        fontSize: 10.5,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                                const SizedBox(height: 4),
-                                                Text(
-                                                  'Padaria: ${prod.qtyPadariaFechados} • Branco: ${prod.qtyReservaBranco} • Vidro: ${prod.qtyReservaVidro}',
-                                                  style: const TextStyle(
-                                                    fontSize: 11.5,
-                                                    color: AppColors.textSecondary,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
+                                            child: _sortableHeader('FECHADOS (3F) & REND.', 'closed'),
                                           ),
                                           Expanded(
                                             flex: 2,
-                                            child: Center(
-                                              child: opens.isEmpty
-                                                  ? const AppStatusBadge(
-                                                      label: '0 ab.',
-                                                      color: AppColors.textSecondary,
-                                                      backgroundColor: AppColors.background,
-                                                    )
-                                                  : InkWell(
-                                                      onTap: () => _showOpenPackagesDialog(prod, opens),
-                                                      borderRadius: BorderRadius.circular(14),
-                                                      child: AppStatusBadge(
-                                                        label:
-                                                            '${opens.length} ab. • ${shortFmt.format(opens.first.expiresAt)}',
-                                                        color: opens.first.expiresAt.isBefore(DateTime.now())
-                                                            ? AppColors.danger
-                                                            : AppColors.info,
-                                                        backgroundColor:
-                                                            opens.first.expiresAt.isBefore(DateTime.now())
-                                                                ? AppColors.dangerSoft
-                                                                : AppColors.infoSoft,
-                                                        fontSize: 11,
-                                                      ),
-                                                    ),
-                                            ),
+                                            child: _sortableHeader('ABERTOS', 'open', center: true),
                                           ),
-                                          SizedBox(
-                                            width: 320,
-                                            child: Row(
-                                              mainAxisAlignment: MainAxisAlignment.end,
-                                              children: [
-                                                FilledButton.icon(
-                                                  onPressed: closed > 0
-                                                      ? () => _handleQuickOpenPackage(prod, prodReceipts)
-                                                      : null,
-                                                  style: FilledButton.styleFrom(
-                                                    padding: const EdgeInsets.symmetric(
-                                                        horizontal: 10, vertical: 8),
-                                                  ),
-                                                  icon: const Icon(Icons.open_in_new, size: 15),
-                                                  label: const Text('Abrir Pacote', style: TextStyle(fontSize: 12)),
-                                                ),
-                                                const SizedBox(width: 6),
-                                                Tooltip(
-                                                  message: prod.isOutOfStock
-                                                      ? 'Desmarcar Esgotado'
-                                                      : 'Marcar como Esgotado (oculta na Fornada)',
-                                                  child: Checkbox(
-                                                    value: prod.isOutOfStock,
-                                                    activeColor: AppColors.danger,
-                                                    onChanged: (v) => ref
-                                                        .read(inventoryAuditServiceProvider)
-                                                        .markProductOutOfStock(
-                                                          prod,
-                                                          outOfStock: v ?? false,
-                                                        ),
-                                                  ),
-                                                ),
-                                                OutlinedButton(
-                                                  onPressed: () =>
-                                                      _showMoveFreezerDialog(prod, opens, prodReceipts),
-                                                  style: OutlinedButton.styleFrom(
-                                                    padding: const EdgeInsets.symmetric(
-                                                        horizontal: 10, vertical: 8),
-                                                  ),
-                                                  child: const Text('DVs / Mov.', style: TextStyle(fontSize: 12)),
-                                                ),
-                                                IconButton(
-                                                  tooltip: 'Editar produto',
-                                                  visualDensity: VisualDensity.compact,
-                                                  onPressed: () => _showProductDialog(existing: prod),
-                                                  icon: const Icon(Icons.edit_outlined, size: 18),
-                                                ),
-                                              ],
+                                          const SizedBox(
+                                            width: 190,
+                                            child: Align(
+                                              alignment: Alignment.centerRight,
+                                              child: Text('ABRIR / ESGOTADO', style: AppTextStyles.microHeader),
                                             ),
                                           ),
                                         ],
                                       ),
                                     ),
-                                  );
-                                },
-                              ),
-                      ),
-                    ],
-                  );
-                },
-              ),
+                                    const SizedBox(height: 8),
 
-              // ABA 2: Consumíveis (Em Estoque primeiro + Barcode + 1-clique Abrir + Editar)
-              consumablesAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Center(child: Text('Erro: $e')),
-                data: (items) {
-                  final filtered = (_consumableCatFilter == 'Todos'
-                          ? [...items]
-                          : items.where((c) => c.category == _consumableCatFilter).toList())
-                    ..sort((a, b) {
-                      final aHas = a.sealedQty > 0;
-                      final bHas = b.sealedQty > 0;
-                      if (aHas != bHas) return aHas ? -1 : 1;
-                      return a.name.compareTo(b.name);
-                    });
+                                    Expanded(
+                                      child: filtered.isEmpty
+                                          ? const AppEmptyState(
+                                              icon: Icons.inventory_2_outlined,
+                                              title: 'Nenhum produto neste filtro',
+                                            )
+                                          : ListView.separated(
+                                              itemCount: filtered.length,
+                                              separatorBuilder: (_, _) => const SizedBox(height: 6),
+                                              itemBuilder: (_, index) {
+                                                final prod = filtered[index];
+                                                final opens = openByProd[prod.id] ?? [];
+                                                final prodReceipts = receiptsByProd[prod.id] ?? [];
+                                                final yInfo = yieldMap[prod.id];
+                                                final closed = prod.qtyPadariaFechados +
+                                                    prod.qtyReservaBranco +
+                                                    prod.qtyReservaVidro;
+                                                final inStock =
+                                                    !prod.isOutOfStock && (closed > 0 || opens.isNotEmpty);
+                                                final isSelected = _selectedProductId == prod.id;
 
-                  return Column(
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Wrap(
-                              spacing: 6,
-                              children: ['Todos', ...kConsumableCategories].map((c) {
-                                return ChoiceChip(
-                                  label: Text(c),
-                                  selected: _consumableCatFilter == c,
-                                  onSelected: (_) => setState(() => _consumableCatFilter = c),
-                                );
-                              }).toList(),
-                            ),
-                          ),
-                          FilledButton.icon(
-                            onPressed: () => _showConsumableDialog(),
-                            icon: const Icon(Icons.add, size: 17),
-                            label: const Text('Novo Consumível'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Expanded(
-                        child: ListView.separated(
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 6),
-                          itemBuilder: (_, i) {
-                            final c = filtered[i];
-                            final step = c.name.toLowerCase().contains('celofane') ? 0.5 : 1.0;
-                            final lastOpen = latestOpenByConsumable[c.id];
-                            final eanSuffix = (c.barcode != null && c.barcode!.isNotEmpty)
-                                ? ' • EAN ${c.barcode}'
-                                : '';
-                            final openSuffix =
-                                lastOpen != null ? ' • Últ. aberto: ${shortFmt.format(lastOpen.openedAt)}' : '';
+                                                final (badgeColor, badgeBg) = closed == 0
+                                                    ? (AppColors.textSecondary, AppColors.surfaceSubtle)
+                                                    : closed <= 2
+                                                        ? (AppColors.warning, AppColors.warningSoft)
+                                                        : (AppColors.metricVenda, AppColors.metricVendaSoft);
 
-                            return Card(
-                              child: ListTile(
-                                title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                                subtitle: Text('${c.category} • Prioridade ${c.priorityTier}$eanSuffix$openSuffix'),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    OutlinedButton.icon(
-                                      onPressed: () => _showLogConsumableOpenDialog(c),
-                                      icon: const Icon(Icons.lock_open_outlined,
-                                          size: 16, color: AppColors.diaRed),
-                                      label: const Text('Abrir'),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    IconButton(
-                                      onPressed: c.sealedQty > 0
-                                          ? () => ref.read(inventoryServiceProvider).adjustConsumableQty(c, -step)
-                                          : null,
-                                      icon: const Icon(Icons.remove_circle_outline),
-                                    ),
-                                    SizedBox(
-                                      width: 82,
-                                      child: Text(
-                                        '${_fmtQty(c.sealedQty)} ${c.unitLabel}',
-                                        textAlign: TextAlign.center,
-                                        style: const TextStyle(fontWeight: FontWeight.w800),
-                                      ),
-                                    ),
-                                    IconButton(
-                                      onPressed: () =>
-                                          ref.read(inventoryServiceProvider).adjustConsumableQty(c, step),
-                                      icon: const Icon(Icons.add_circle_outline),
-                                    ),
-                                    IconButton(
-                                      tooltip: 'Editar consumível / EAN',
-                                      onPressed: () => _showConsumableDialog(existing: c),
-                                      icon: const Icon(Icons.edit_outlined, size: 19, color: AppColors.info),
+                                                return Card(
+                                                  color: isSelected
+                                                      ? AppColors.diaRedSoft.withValues(alpha: 0.45)
+                                                      : (inStock ? AppColors.surface : AppColors.surfaceSubtle),
+                                                  shape: RoundedRectangleBorder(
+                                                    borderRadius: BorderRadius.circular(12),
+                                                    side: BorderSide(
+                                                      color: isSelected ? AppColors.diaRed : AppColors.border,
+                                                      width: isSelected ? 1.5 : 1,
+                                                    ),
+                                                  ),
+                                                  child: InkWell(
+                                                    borderRadius: BorderRadius.circular(12),
+                                                    onTap: () {
+                                                      if (constraints.maxWidth >= AppLayout.desktopSplitBreakpoint) {
+                                                        _selectProductForInspector(prod);
+                                                      } else {
+                                                        _showCompactProductStockDialog(
+                                                          prod,
+                                                          opens,
+                                                          prodReceipts,
+                                                          yInfo,
+                                                        );
+                                                      }
+                                                    },
+                                                    child: Padding(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                                      child: Row(
+                                                        children: [
+                                                          Expanded(
+                                                            flex: 4,
+                                                            child: Column(
+                                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                                              children: [
+                                                                Row(
+                                                                  children: [
+                                                                    AppCodeChip(code: prod.scaleCode),
+                                                                    const SizedBox(width: 8),
+                                                                    Expanded(
+                                                                      child: Text(
+                                                                        prod.name,
+                                                                        style: AppTextStyles.itemPrimary.copyWith(
+                                                                          color: prod.isOutOfStock
+                                                                              ? AppColors.textMuted
+                                                                              : AppColors.textPrimary,
+                                                                        ),
+                                                                        overflow: TextOverflow.ellipsis,
+                                                                      ),
+                                                                    ),
+                                                                  ],
+                                                                ),
+                                                                const SizedBox(height: 3),
+                                                                Wrap(
+                                                                  spacing: 6,
+                                                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                                                  children: [
+                                                                    Text(
+                                                                      '${prod.brand} • ${prod.category}',
+                                                                      style: AppTextStyles.bodySecondary
+                                                                          .copyWith(fontSize: 11.5),
+                                                                    ),
+                                                                    if (prod.isOutOfStock)
+                                                                      const AppStatusBadge(
+                                                                        label: 'ESGOTADO',
+                                                                        color: AppColors.danger,
+                                                                        backgroundColor: AppColors.dangerSoft,
+                                                                        fontSize: 10,
+                                                                      ),
+                                                                  ],
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                          Expanded(
+                                                            flex: 3,
+                                                            child: Column(
+                                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                                              children: [
+                                                                Wrap(
+                                                                  spacing: 6,
+                                                                  runSpacing: 4,
+                                                                  children: [
+                                                                    AppStatusBadge(
+                                                                      label: '$closed pct',
+                                                                      color: badgeColor,
+                                                                      backgroundColor: badgeBg,
+                                                                    ),
+                                                                    if (yInfo != null &&
+                                                                        yInfo.bagsConsumed > 0 &&
+                                                                        yInfo.packsPerBag != null)
+                                                                      AppStatusBadge(
+                                                                        label:
+                                                                            '${yInfo.packsPerBag!.toStringAsFixed(1).replaceAll('.', ',')} emb/pct',
+                                                                        color: AppColors.info,
+                                                                        backgroundColor: AppColors.infoSoft,
+                                                                        fontSize: 10,
+                                                                      ),
+                                                                  ],
+                                                                ),
+                                                                const SizedBox(height: 4),
+                                                                Text(
+                                                                  'P: ${prod.qtyPadariaFechados} • B: ${prod.qtyReservaBranco} • V: ${prod.qtyReservaVidro}',
+                                                                  style: AppTextStyles.bodySecondary
+                                                                      .copyWith(fontSize: 11.5),
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                          Expanded(
+                                                            flex: 2,
+                                                            child: Center(
+                                                              child: opens.isEmpty
+                                                                  ? const AppStatusBadge(
+                                                                      label: '0 ab.',
+                                                                      color: AppColors.textMuted,
+                                                                      backgroundColor: AppColors.surfaceSubtle,
+                                                                    )
+                                                                  : InkWell(
+                                                                      onTap: () =>
+                                                                          _showOpenPackagesDialog(prod, opens),
+                                                                      borderRadius: BorderRadius.circular(14),
+                                                                      child: AppStatusBadge(
+                                                                        label:
+                                                                            '${opens.length} ab. • ${shortFmt.format(opens.first.expiresAt)}',
+                                                                        color: opens.first.expiresAt
+                                                                                .isBefore(DateTime.now())
+                                                                            ? AppColors.danger
+                                                                            : AppColors.info,
+                                                                        backgroundColor: opens.first.expiresAt
+                                                                                .isBefore(DateTime.now())
+                                                                            ? AppColors.dangerSoft
+                                                                            : AppColors.infoSoft,
+                                                                        fontSize: 10.5,
+                                                                      ),
+                                                                    ),
+                                                            ),
+                                                          ),
+                                                          SizedBox(
+                                                            width: 190,
+                                                            child: Row(
+                                                              mainAxisAlignment: MainAxisAlignment.end,
+                                                              children: [
+                                                                AppTonalButton(
+                                                                  label: 'Abrir Pacote',
+                                                                  icon: Icons.open_in_new,
+                                                                  color: AppColors.diaRed,
+                                                                  backgroundColor: AppColors.diaRedSoft,
+                                                                  compact: true,
+                                                                  onPressed: closed > 0
+                                                                      ? () => _handleStrictOpenPackage(
+                                                                          prod, prodReceipts)
+                                                                      : null,
+                                                                ),
+                                                                const SizedBox(width: 4),
+                                                                Tooltip(
+                                                                  message: prod.isOutOfStock
+                                                                      ? 'Desmarcar Esgotado'
+                                                                      : 'Marcar como Esgotado',
+                                                                  child: Checkbox(
+                                                                    value: prod.isOutOfStock,
+                                                                    activeColor: AppColors.danger,
+                                                                    onChanged: (v) => ref
+                                                                        .read(inventoryAuditServiceProvider)
+                                                                        .markProductOutOfStock(
+                                                                          prod,
+                                                                          outOfStock: v ?? false,
+                                                                        ),
+                                                                  ),
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                            ),
                                     ),
                                   ],
                                 ),
                               ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
 
-              // ABA 3: Conferência Semanal (Lembrete + Contagem com Diferenças)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(Icons.fact_check_outlined, size: 20, color: AppColors.diaRed),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'Conferência Semanal de Inventário',
-                                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                                      ),
-                                      Text(
-                                        lastAuditIso == null
-                                            ? 'Nenhuma conferência concluída ainda'
-                                            : 'Última concluída: ${DateFormat('dd/MM/yyyy').format(parseIsoDate(lastAuditIso))}',
-                                        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                                      ),
-                                    ],
+                              // Painel Direito Fixo (Split-Pane Inspector)
+                              if (useSplitPane) ...[
+                                const SizedBox(width: 14),
+                                SizedBox(
+                                  width: 390,
+                                  child: _buildProductInspectorPane(
+                                    product: selectedProduct,
+                                    opens: openByProd[selectedProduct.id] ?? [],
+                                    receipts: receiptsByProd[selectedProduct.id] ?? [],
+                                    yieldInfo: yieldMap[selectedProduct.id],
                                   ),
                                 ),
-                                OutlinedButton.icon(
-                                  onPressed: _showScheduleAuditDialog,
-                                  icon: const Icon(Icons.notifications_outlined, size: 17),
-                                  label: Text(
-                                    'Lembrete: ${kWeekdayNames[auditSchedule.weekday]} ${auditSchedule.hour.toString().padLeft(2, '0')}h',
-                                  ),
+                              ],
+                            ],
+                          );
+                        },
+                      );
+                    },
+                  ),
+
+                  // ABA 2: Consumíveis (Somente leitura na lista -> clique no item abre editor dedicado; Abrir fica na linha)
+                  consumablesAsync.when(
+                    loading: () => const Center(child: CircularProgressIndicator()),
+                    error: (e, _) => Center(child: Text('Erro: $e')),
+                    data: (items) {
+                      final filtered = (_consumableCatFilter == 'Todos'
+                              ? [...items]
+                              : items.where((c) => c.category == _consumableCatFilter).toList())
+                        ..sort((a, b) {
+                          final aHas = a.sealedQty > 0;
+                          final bHas = b.sealedQty > 0;
+                          if (aHas != bHas) return aHas ? -1 : 1;
+                          return a.name.compareTo(b.name);
+                        });
+
+                      return Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Wrap(
+                                  spacing: 6,
+                                  children: ['Todos', ...kConsumableCategories].map((c) {
+                                    return ChoiceChip(
+                                      label: Text(c),
+                                      selected: _consumableCatFilter == c,
+                                      onSelected: (_) => setState(() => _consumableCatFilter = c),
+                                    );
+                                  }).toList(),
                                 ),
-                                const SizedBox(width: 8),
-                                FilledButton.icon(
-                                  onPressed: () async {
-                                    await ref.read(inventoryAuditServiceProvider).completeWeeklyAuditSession();
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(
-                                          content: Text('Conferência Semanal concluída!'),
-                                          backgroundColor: AppColors.success,
+                              ),
+                              const Text(
+                                'Clique em um item para alterar a quantidade',
+                                style: AppTextStyles.bodySecondary,
+                              ),
+                              const SizedBox(width: 12),
+                              FilledButton.icon(
+                                onPressed: () => _showConsumableDialog(),
+                                icon: const Icon(Icons.add, size: 17),
+                                label: const Text('Novo Consumível'),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Expanded(
+                            child: ListView.separated(
+                              itemCount: filtered.length,
+                              separatorBuilder: (_, _) => const SizedBox(height: 6),
+                              itemBuilder: (_, i) {
+                                final c = filtered[i];
+                                final lastOpen = latestOpenByConsumable[c.id];
+                                final eanSuffix = (c.barcode != null && c.barcode!.isNotEmpty)
+                                    ? ' • EAN ${c.barcode}'
+                                    : '';
+                                final openSuffix = lastOpen != null
+                                    ? ' • Últ. aberto: ${shortFmt.format(lastOpen.openedAt)}'
+                                    : '';
+
+                                return Card(
+                                  child: ListTile(
+                                    onTap: () => _showConsumableStockDialog(c),
+                                    title: Text(c.name, style: AppTextStyles.itemPrimary),
+                                    subtitle: Text(
+                                      '${c.category} • Prioridade ${c.priorityTier}$eanSuffix$openSuffix',
+                                      style: AppTextStyles.bodySecondary,
+                                    ),
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        AppStatusBadge(
+                                          label: '${_fmtQty(c.sealedQty)} ${c.unitLabel}',
+                                          color: c.sealedQty > 0 ? AppColors.metricVenda : AppColors.textMuted,
+                                          backgroundColor: c.sealedQty > 0
+                                              ? AppColors.metricVendaSoft
+                                              : AppColors.surfaceSubtle,
                                         ),
+                                        const SizedBox(width: 10),
+                                        AppTonalButton(
+                                          label: 'Abrir',
+                                          icon: Icons.lock_open_outlined,
+                                          color: AppColors.diaRed,
+                                          backgroundColor: AppColors.diaRedSoft,
+                                          compact: true,
+                                          onPressed: () => _showLogConsumableOpenDialog(c),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        const Icon(Icons.chevron_right, color: AppColors.textMuted),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+
+                  // ABA 3: Conferência Semanal (mantém contagem rápida com steppers)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    const Icon(Icons.fact_check_outlined, size: 20, color: AppColors.diaRed),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          const Text('Conferência Semanal de Inventário',
+                                              style: AppTextStyles.sectionTitle),
+                                          Text(
+                                            lastAuditIso == null
+                                                ? 'Nenhuma conferência concluída ainda'
+                                                : 'Última concluída: ${DateFormat('dd/MM/yyyy').format(parseIsoDate(lastAuditIso))}',
+                                            style: AppTextStyles.bodySecondary,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    OutlinedButton.icon(
+                                      onPressed: _showScheduleAuditDialog,
+                                      icon: const Icon(Icons.notifications_outlined, size: 17),
+                                      label: Text(
+                                        'Lembrete: ${kWeekdayNames[auditSchedule.weekday]} ${auditSchedule.hour.toString().padLeft(2, '0')}h',
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    FilledButton.icon(
+                                      onPressed: _completeWeeklyAudit,
+                                      icon: const Icon(Icons.check, size: 17),
+                                      label: const Text('Concluir Semana'),
+                                    ),
+                                  ],
+                                ),
+                                const Divider(height: 18),
+                                Expanded(
+                                  child: Builder(
+                                    builder: (_) {
+                                      final sorted = sortProductsInStockFirst(
+                                        (productsAsync.valueOrNull ?? []).where((p) => p.isActive).toList(),
+                                        openByProd,
+                                        sortBy: 'closed',
+                                        ascending: false,
                                       );
-                                    }
-                                  },
-                                  icon: const Icon(Icons.check, size: 17),
-                                  label: const Text('Concluir Semana'),
+                                      return ListView.separated(
+                                        itemCount: sorted.length,
+                                        separatorBuilder: (_, _) => const Divider(height: 1),
+                                        itemBuilder: (_, idx) {
+                                          final prod = sorted[idx];
+                                          final total = prod.qtyPadariaFechados +
+                                              prod.qtyReservaBranco +
+                                              prod.qtyReservaVidro;
+                                          return ListTile(
+                                            dense: true,
+                                            leading: AppCodeChip(code: prod.scaleCode),
+                                            title: Text('${prod.name} (${prod.brand})',
+                                                style: AppTextStyles.itemPrimary.copyWith(fontSize: 13)),
+                                            subtitle: Text(
+                                              'Sistema: $total pct (P: ${prod.qtyPadariaFechados} • B: ${prod.qtyReservaBranco} • V: ${prod.qtyReservaVidro})',
+                                              style: AppTextStyles.bodySecondary,
+                                            ),
+                                            trailing: AppTonalButton(
+                                              label: 'Conferir',
+                                              color: AppColors.info,
+                                              backgroundColor: AppColors.infoSoft,
+                                              compact: true,
+                                              onPressed: () => _showAuditProductDialog(prod),
+                                            ),
+                                          );
+                                        },
+                                      );
+                                    },
+                                  ),
                                 ),
                               ],
                             ),
-                            const Divider(height: 18),
-                            Expanded(
-                              child: ListView.separated(
-                                itemCount: (productsAsync.valueOrNull ?? [])
-                                    .where((p) => p.isActive)
-                                    .length,
-                                separatorBuilder: (_, _) => const Divider(height: 1),
-                                itemBuilder: (_, idx) {
-                                  final sorted = sortProductsInStockFirst(
-                                    (productsAsync.valueOrNull ?? []).where((p) => p.isActive).toList(),
-                                    openByProd,
-                                    sortBy: 'closed',
-                                    ascending: false,
-                                  );
-                                  final prod = sorted[idx];
-                                  final total = prod.qtyPadariaFechados +
-                                      prod.qtyReservaBranco +
-                                      prod.qtyReservaVidro;
-                                  return ListTile(
-                                    dense: true,
-                                    title: Text(
-                                      '${prod.scaleCode} | ${prod.name} (${prod.brand})',
-                                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                                    ),
-                                    subtitle: Text(
-                                      'Sistema: $total pct (Padaria: ${prod.qtyPadariaFechados} • Branco: ${prod.qtyReservaBranco} • Vidro: ${prod.qtyReservaVidro})',
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                    trailing: OutlinedButton(
-                                      onPressed: () => _showAuditProductDialog(prod),
-                                      child: const Text('Conferir / Contar'),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    flex: 2,
-                    child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Divergências Registradas (${audits.length})',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const Divider(height: 18),
-                            Expanded(
-                              child: audits.isEmpty
-                                  ? const AppEmptyState(
-                                      icon: Icons.check_circle_outline,
-                                      title: 'Nenhuma divergência registrada',
-                                      subtitle: 'Ao contar um item com diferença, ela aparecerá aqui.',
-                                    )
-                                  : ListView.separated(
-                                      itemCount: audits.length,
-                                      separatorBuilder: (_, _) => const Divider(height: 1),
-                                      itemBuilder: (_, idx) {
-                                        final a = audits[idx];
-                                        final diffTxt = a.differenceQty > 0
-                                            ? '+${_fmtQty(a.differenceQty)}'
-                                            : _fmtQty(a.differenceQty);
-                                        final diffColor = a.differenceQty < 0
-                                            ? AppColors.danger
-                                            : a.differenceQty > 0
-                                                ? AppColors.info
-                                                : AppColors.success;
-                                        return ListTile(
-                                          dense: true,
-                                          contentPadding: EdgeInsets.zero,
-                                          title: Text(
-                                            a.itemName,
-                                            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
-                                          ),
-                                          subtitle: Text(
-                                            '${DateFormat('dd/MM/yyyy').format(parseIsoDate(a.auditDate))} • '
-                                            'Antes: ${_fmtQty(a.previousQty)} → Real: ${_fmtQty(a.countedQty)}'
-                                            '${a.notes != null ? "\nObs.: ${a.notes}" : ""}',
-                                            style: const TextStyle(fontSize: 11.5),
-                                          ),
-                                          trailing: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              AppStatusBadge(
-                                                label: diffTxt,
-                                                color: diffColor,
-                                                backgroundColor: diffColor.withValues(alpha: 0.12),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        flex: 2,
+                        child: Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Divergências Registradas (${audits.length})',
+                                    style: AppTextStyles.sectionTitle),
+                                const Divider(height: 18),
+                                Expanded(
+                                  child: audits.isEmpty
+                                      ? const AppEmptyState(
+                                          icon: Icons.check_circle_outline,
+                                          title: 'Nenhuma divergência registrada',
+                                          subtitle: 'Ao contar um item com diferença, ela aparecerá aqui.',
+                                        )
+                                      : ListView.separated(
+                                          itemCount: audits.length,
+                                          separatorBuilder: (_, _) => const Divider(height: 1),
+                                          itemBuilder: (_, idx) {
+                                            final a = audits[idx];
+                                            final diffTxt = a.differenceQty > 0
+                                                ? '+${_fmtQty(a.differenceQty)}'
+                                                : _fmtQty(a.differenceQty);
+                                            final diffColor = a.differenceQty < 0
+                                                ? AppColors.danger
+                                                : a.differenceQty > 0
+                                                    ? AppColors.info
+                                                    : AppColors.success;
+                                            return ListTile(
+                                              dense: true,
+                                              contentPadding: EdgeInsets.zero,
+                                              title: Text(
+                                                a.itemName,
+                                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
                                               ),
-                                              IconButton(
-                                                visualDensity: VisualDensity.compact,
-                                                onPressed: () async {
-                                                  final ok = await confirmDeleteDialog(
-                                                    context,
-                                                    title: 'Remover registro?',
-                                                    message: 'Apagar divergência de ${a.itemName}?',
-                                                  );
-                                                  if (ok) {
-                                                    await ref
-                                                        .read(inventoryAuditServiceProvider)
-                                                        .deleteAuditLog(a.id);
-                                                  }
-                                                },
-                                                icon: const Icon(Icons.delete_outline,
-                                                    size: 17, color: AppColors.danger),
+                                              subtitle: Text(
+                                                '${DateFormat('dd/MM/yyyy').format(parseIsoDate(a.auditDate))} • '
+                                                'Antes: ${_fmtQty(a.previousQty)} → Real: ${_fmtQty(a.countedQty)}'
+                                                '${a.notes != null ? "\nObs.: ${a.notes}" : ""}',
+                                                style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5),
                                               ),
-                                            ],
-                                          ),
-                                        );
-                                      },
-                                    ),
+                                              trailing: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  AppStatusBadge(
+                                                    label: diffTxt,
+                                                    color: diffColor,
+                                                    backgroundColor: diffColor.withValues(alpha: 0.12),
+                                                  ),
+                                                  IconButton(
+                                                    visualDensity: VisualDensity.compact,
+                                                    onPressed: () async {
+                                                      final ok = await confirmDeleteDialog(
+                                                        context,
+                                                        title: 'Remover registro?',
+                                                        message: 'Apagar divergência de ${a.itemName}?',
+                                                      );
+                                                      if (ok) {
+                                                        await ref
+                                                            .read(inventoryAuditServiceProvider)
+                                                            .deleteAuditLog(a.id);
+                                                      }
+                                                    },
+                                                    icon: const Icon(Icons.delete_outline,
+                                                        size: 17, color: AppColors.danger),
+                                                  ),
+                                                ],
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
                 ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

@@ -6,12 +6,14 @@ import '../../data/database/database_provider.dart';
 const String kWeatherNormal = 'normal';
 const String kWeatherChuva = 'chuva';
 const String kWeatherTempestade = 'tempestade';
+const String kWeatherCalorIntenso = 'calor_intenso';
 const String kWeatherFerias = 'ferias';
 
 const Map<String, String> kWeatherLabels = {
   kWeatherNormal: 'Normal',
   kWeatherChuva: 'Chuva',
   kWeatherTempestade: 'Tempestade',
+  kWeatherCalorIntenso: 'Calor Intenso',
   kWeatherFerias: 'Férias',
 };
 
@@ -47,13 +49,15 @@ class DailyContextService {
   DailyContextService(this.db);
 
   Future<DailyContext> _loadOrDefault(String dateIso) async {
-    final existing = await (db.select(db.dailyContexts)..where((t) => t.id.equals(dateIso))).getSingleOrNull();
+    final existing =
+        await (db.select(db.dailyContexts)..where((t) => t.id.equals(dateIso))).getSingleOrNull();
     if (existing != null) return existing;
     return DailyContext(
       id: dateIso,
       dateIso: dateIso,
       weather: kWeatherNormal,
       eveningSupervisorDiscount: false,
+      isChurchEvent: false,
       isAnomaly: false,
       anomalyReason: null,
       labNote: null,
@@ -65,6 +69,7 @@ class DailyContextService {
     required String dateIso,
     String? weather,
     bool? eveningDiscount,
+    bool? isChurchEvent,
     bool? isAnomaly,
     String? anomalyReason,
     bool clearAnomalyReason = false,
@@ -86,6 +91,7 @@ class DailyContextService {
             dateIso: dateIso,
             weather: Value(weather ?? prev.weather),
             eveningSupervisorDiscount: Value(eveningDiscount ?? prev.eveningSupervisorDiscount),
+            isChurchEvent: Value(isChurchEvent ?? prev.isChurchEvent),
             isAnomaly: Value(nextAnomaly),
             anomalyReason: Value(nextReason),
             labNote: Value(nextNote),

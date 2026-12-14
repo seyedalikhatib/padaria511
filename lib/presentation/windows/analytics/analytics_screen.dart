@@ -59,10 +59,20 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
     return AppColors.metricPerdaSoft;
   }
 
-  /// Camada 3: Cor exata de Clima / Calendário (mesma cor na legenda, faixa de fundo e pino)
-  (Color fg, Color soft) _contextPalette(String weatherKey, {bool isHoliday = false}) {
+  /// Camada 3: Cor exata de Clima, Temperatura, Feriado SP, Férias e Evento na Igreja
+  (Color fg, Color soft) _contextPalette(
+    String weatherKey, {
+    bool isHoliday = false,
+    bool isChurchEvent = false,
+  }) {
+    if (isChurchEvent) {
+      return (AppColors.eventIgreja, AppColors.eventIgrejaSoft);
+    }
     if (weatherKey == kWeatherTempestade) {
       return (AppColors.weatherTempestade, AppColors.weatherTempestadeSoft);
+    }
+    if (weatherKey == kWeatherCalorIntenso) {
+      return (AppColors.weatherCalorIntenso, AppColors.weatherCalorIntensoSoft);
     }
     if (weatherKey == kWeatherChuva) {
       return (AppColors.weatherChuva, AppColors.weatherChuvaSoft);
@@ -86,7 +96,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
       error: (e, _) => Center(child: Text('Erro ao calcular análises: $e')),
       data: (snap) => Column(
         children: [
-          // Barra de Período + Selo Dia Zero + KPIs Gerais (Camada 2 + Tabular)
           Card(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -110,7 +119,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                   const SizedBox(width: 10),
                   AppStatusBadge(
                     icon: Icons.flag_outlined,
-                    label: 'Base desde ${dayZeroFmt.format(snap.effectiveStartDate)}',
+                    label: 'Assados desde ${dayZeroFmt.format(snap.effectiveStartDate)}',
                     color: AppColors.textSecondary,
                     backgroundColor: AppColors.surfaceSubtle,
                     fontSize: 11,
@@ -136,8 +145,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
             ),
           ),
           const SizedBox(height: 12),
-
-          // Abas da Central de Análises
           Container(
             decoration: BoxDecoration(
               color: AppColors.surface,
@@ -152,7 +159,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
               unselectedLabelColor: AppColors.textSecondary,
               indicatorColor: AppColors.diaRed,
               tabs: const [
-                Tab(icon: Icon(Icons.show_chart, size: 18), text: 'Tendência & Clima'),
+                Tab(icon: Icon(Icons.show_chart, size: 18), text: 'Tendência, Clima & Igreja'),
                 Tab(icon: Icon(Icons.grid_on_outlined, size: 18), text: 'Mapa de Calor & Semana'),
                 Tab(icon: Icon(Icons.pie_chart_outline, size: 18), text: 'Perdas (3 Vias)'),
                 Tab(icon: Icon(Icons.bakery_dining_outlined, size: 18), text: 'Industriais (DV)'),
@@ -162,7 +169,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
             ),
           ),
           const SizedBox(height: 14),
-
           Expanded(
             child: TabBarView(
               controller: _tabController,
@@ -181,10 +187,11 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
     );
   }
 
-  /// ABA 1: Tendência Diária (4 camadas sem colisão, eixo % à direita, faixas de Clima/Feriado/Férias) + Clima
+  /// ABA 1: Tendência Diária + Impacto de Evento na Igreja + Clima (incluindo Calor Intenso)
   Widget _buildTrendAndWeatherTab(AnalyticsSnapshot snap) {
     final trend = snap.dailyTrend;
     final hasTrendData = trend.any((t) => t.fornada > 0 || t.perda > 0);
+    final church = snap.churchEventImpact;
 
     double rawMaxFornada = 10.0;
     double rawMaxLossPct = 0.0;
@@ -192,11 +199,9 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
       if (t.fornada > rawMaxFornada) rawMaxFornada = t.fornada.toDouble();
       if (t.lossPercent > rawMaxLossPct) rawMaxLossPct = t.lossPercent;
     }
-    // Arredonda o teto de Fornada em múltiplos de 20 (ou 10) para grade limpa
     final step = rawMaxFornada > 40 ? 20.0 : 10.0;
     final maxFornada = (((rawMaxFornada * 1.18) / step).ceil() * step).clamp(20.0, 9999.0);
 
-    // Escala dedicada para o eixo direito de % Perda (40%, 60% ou 100%)
     final double lossAxisMax = rawMaxLossPct <= 35.0
         ? 40.0
         : rawMaxLossPct <= 55.0
@@ -204,12 +209,15 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
             : 100.0;
     final meta15Y = (15.0 / lossAxisMax) * maxFornada;
 
-    // Faixas verticais translúcidas por dia (Chuva / Tempestade / Férias / Feriado SP)
     final verticalBands = <VerticalRangeAnnotation>[];
     for (int i = 0; i < trend.length; i++) {
       final pt = trend[i];
-      if (pt.weather != kWeatherNormal || pt.isHoliday) {
-        final (_, softBg) = _contextPalette(pt.weather, isHoliday: pt.isHoliday);
+      if (pt.weather != kWeatherNormal || pt.isHoliday || pt.isChurchEvent) {
+        final (_, softBg) = _contextPalette(
+          pt.weather,
+          isHoliday: pt.isHoliday,
+          isChurchEvent: pt.isChurchEvent,
+        );
         verticalBands.add(
           VerticalRangeAnnotation(
             x1: i - 0.42,
@@ -230,7 +238,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
 
     return ListView(
       children: [
-        // 1. Gráfico de Tendência Diária — Métricas (Camada 2) separadas de Clima & Calendário (Camada 3)
         Card(
           child: Padding(
             padding: const EdgeInsets.all(18),
@@ -238,12 +245,12 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 AppSectionHeader(
-                  title: 'Tendência Diária — Fornada vs. % Perda (${trend.length} dia[s] desde ${DateFormat('dd/MM').format(snap.effectiveStartDate)})',
-                  subtitle: 'Linhas mostram produção e % de perda (eixo direito). Faixas verticais e pinos destacam Clima, Feriado SP e Férias.',
+                  title:
+                      'Tendência Diária — Fornada vs. % Perda (${trend.length} dia[s] desde ${DateFormat('dd/MM').format(snap.effectiveStartDate)})',
+                  subtitle:
+                      'Linhas mostram produção e % de perda (eixo direito). Faixas e pinos destacam Clima, Calor Intenso, Evento na Igreja, Feriado SP e Férias.',
                 ),
                 const SizedBox(height: 12),
-
-                // Legenda em 2 blocos claros: Métricas (esq) | Clima & Calendário (dir)
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -253,7 +260,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                     border: Border.all(color: AppColors.border),
                   ),
                   child: Wrap(
-                    spacing: 14,
+                    spacing: 12,
                     runSpacing: 8,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
@@ -270,7 +277,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                           ),
                           SizedBox(width: 6),
                           AppLegendPill(
-                            label: '% Perda (eixo dir.)',
+                            label: '% Perda',
                             color: AppColors.metricPerda,
                             backgroundColor: AppColors.metricPerdaSoft,
                             style: AppLegendStyle.dashedLine,
@@ -285,35 +292,37 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                         ],
                       ),
                       Container(width: 1, height: 18, color: AppColors.border),
-                      const Row(
-                        mainAxisSize: MainAxisSize.min,
+                      const Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text('CLIMA & CALENDÁRIO', style: AppTextStyles.microHeader),
-                          SizedBox(width: 8),
-                          AppLegendPill(
-                            label: 'Normal',
-                            color: AppColors.weatherNormal,
-                            backgroundColor: AppColors.weatherNormalSoft,
-                          ),
-                          SizedBox(width: 6),
+                          Text('CONTEXTO', style: AppTextStyles.microHeader),
                           AppLegendPill(
                             label: 'Chuva',
                             color: AppColors.weatherChuva,
                             backgroundColor: AppColors.weatherChuvaSoft,
                           ),
-                          SizedBox(width: 6),
                           AppLegendPill(
                             label: 'Tempestade',
                             color: AppColors.weatherTempestade,
                             backgroundColor: AppColors.weatherTempestadeSoft,
                           ),
-                          SizedBox(width: 6),
+                          AppLegendPill(
+                            label: 'Calor Intenso',
+                            color: AppColors.weatherCalorIntenso,
+                            backgroundColor: AppColors.weatherCalorIntensoSoft,
+                          ),
+                          AppLegendPill(
+                            label: 'Evento Igreja',
+                            color: AppColors.eventIgreja,
+                            backgroundColor: AppColors.eventIgrejaSoft,
+                          ),
                           AppLegendPill(
                             label: 'Feriado SP',
                             color: AppColors.calendarFeriado,
                             backgroundColor: AppColors.calendarFeriadoSoft,
                           ),
-                          SizedBox(width: 6),
                           AppLegendPill(
                             label: 'Férias',
                             color: AppColors.calendarFerias,
@@ -325,7 +334,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                   ),
                 ),
                 const SizedBox(height: 18),
-
                 SizedBox(
                   height: 245,
                   child: !hasTrendData
@@ -392,6 +400,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                                     if (s.barIndex == 0) {
                                       final tags = <String>[
                                         kWeatherLabels[pt.weather] ?? 'Normal',
+                                        if (pt.isChurchEvent) 'Evento na Igreja',
                                         if (pt.isHoliday) pt.holidayName ?? 'Feriado SP',
                                         if (pt.hasPromo) 'Promo/Desc.',
                                         if (pt.eveningDiscount) 'Desc. Noturno',
@@ -486,8 +495,13 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                                       return const SizedBox.shrink();
                                     }
                                     final pt = trend[idx];
-                                    final isContext = pt.weather != kWeatherNormal || pt.isHoliday;
-                                    final (ctxColor, _) = _contextPalette(pt.weather, isHoliday: pt.isHoliday);
+                                    final isContext =
+                                        pt.weather != kWeatherNormal || pt.isHoliday || pt.isChurchEvent;
+                                    final (ctxColor, _) = _contextPalette(
+                                      pt.weather,
+                                      isHoliday: pt.isHoliday,
+                                      isChurchEvent: pt.isChurchEvent,
+                                    );
                                     return Padding(
                                       padding: const EdgeInsets.only(top: 6),
                                       child: Text(
@@ -505,7 +519,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                               ),
                             ),
                             lineBarsData: [
-                              // Linha 1: Fornada (pct) — Deep Slate com pontos pintados na cor exata do Clima/Calendário
                               LineChartBarData(
                                 isCurved: true,
                                 preventCurveOverShooting: true,
@@ -519,8 +532,13 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                                   show: true,
                                   getDotPainter: (spot, _, _, idx) {
                                     final pt = trend[idx];
-                                    final isContext = pt.weather != kWeatherNormal || pt.isHoliday;
-                                    final (ctxColor, _) = _contextPalette(pt.weather, isHoliday: pt.isHoliday);
+                                    final isContext =
+                                        pt.weather != kWeatherNormal || pt.isHoliday || pt.isChurchEvent;
+                                    final (ctxColor, _) = _contextPalette(
+                                      pt.weather,
+                                      isHoliday: pt.isHoliday,
+                                      isChurchEvent: pt.isChurchEvent,
+                                    );
                                     final dotColor = pt.isAnomaly
                                         ? AppColors.danger
                                         : isContext
@@ -539,8 +557,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                                   (i) => FlSpot(i.toDouble(), trend[i].fornada.toDouble()),
                                 ),
                               ),
-
-                              // Linha 2: % Perda — Coral-Rose tracejado no eixo direito (0..lossAxisMax%)
                               LineChartBarData(
                                 isCurved: true,
                                 preventCurveOverShooting: true,
@@ -569,8 +585,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                         ),
                 ),
 
-                // Notas recentes do Diário da Padaria
-                if (trend.any((t) => (t.labNote ?? '').isNotEmpty || t.isAnomaly)) ...[
+                if (trend.any((t) => (t.labNote ?? '').isNotEmpty || t.isAnomaly || t.isChurchEvent)) ...[
                   const Divider(height: 22),
                   const Text('NOTAS & EVENTOS NO DIÁRIO DA PADARIA', style: AppTextStyles.microHeader),
                   const SizedBox(height: 8),
@@ -578,20 +593,31 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                     spacing: 8,
                     runSpacing: 6,
                     children: trend
-                        .where((t) => (t.labNote ?? '').isNotEmpty || t.isAnomaly)
+                        .where((t) => (t.labNote ?? '').isNotEmpty || t.isAnomaly || t.isChurchEvent)
                         .toList()
                         .reversed
                         .take(8)
                         .map((t) {
                       final dt = DateFormat('dd/MM').format(t.date);
                       final detail = [
+                        if (t.isChurchEvent) 'Evento na Igreja',
                         if (t.isAnomaly) t.anomalyReason ?? 'Anomalia',
                         if ((t.labNote ?? '').isNotEmpty) t.labNote!,
                       ].join(' — ');
+                      final color = t.isAnomaly
+                          ? AppColors.danger
+                          : t.isChurchEvent
+                              ? AppColors.eventIgreja
+                              : AppColors.textPrimary;
+                      final bg = t.isAnomaly
+                          ? AppColors.dangerSoft
+                          : t.isChurchEvent
+                              ? AppColors.eventIgrejaSoft
+                              : AppColors.surfaceSubtle;
                       return AppStatusBadge(
                         label: '$dt: $detail',
-                        color: t.isAnomaly ? AppColors.danger : AppColors.textPrimary,
-                        backgroundColor: t.isAnomaly ? AppColors.dangerSoft : AppColors.surfaceSubtle,
+                        color: color,
+                        backgroundColor: bg,
                       );
                     }).toList(),
                   ),
@@ -602,7 +628,55 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
         ),
         const SizedBox(height: 16),
 
-        // 2. Impacto do Clima & Contexto (Normal vs Chuva vs Tempestade vs Férias)
+        // 1b. Card dedicado: Impacto de Evento na Igreja (isolado das médias regulares)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: AppColors.eventIgrejaSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.church_outlined, color: AppColors.eventIgreja, size: 22),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Impacto — Evento na Igreja (Anomalia de Pico Local)',
+                          style: AppTextStyles.sectionTitle),
+                      const SizedBox(height: 2),
+                      Text(
+                        church.churchDaysCount == 0
+                            ? 'Nenhum dia marcado como Evento na Igreja neste período. Marque no Diário para medir o aumento de clientes.'
+                            : '${church.churchDaysCount} dia(s) com evento • Média Venda: ${church.churchAvgVenda.toStringAsFixed(1).replaceAll('.', ',')} pct '
+                                '(vs. ${church.normalAvgVenda.toStringAsFixed(1).replaceAll('.', ',')} pct em dias regulares) • '
+                                'Perda: ${church.churchLossPercent.toStringAsFixed(1).replaceAll('.', ',')}%',
+                        style: AppTextStyles.bodySecondary,
+                      ),
+                    ],
+                  ),
+                ),
+                if (church.liftPercent != null)
+                  AppStatusBadge(
+                    label:
+                        '${church.liftPercent! >= 0 ? "+" : ""}${church.liftPercent!.toStringAsFixed(0)}% demanda',
+                    color: AppColors.eventIgreja,
+                    backgroundColor: AppColors.eventIgrejaSoft,
+                    fontSize: 12,
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 2. Impacto do Clima & Temperatura (Normal, Chuva, Tempestade, Calor Intenso, Férias)
         Card(
           child: Padding(
             padding: const EdgeInsets.all(18),
@@ -610,7 +684,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 AppSectionHeader(
-                  title: 'Impacto do Clima & Calendário — Normal × Chuva × Tempestade × Férias',
+                  title: 'Impacto do Clima & Temperatura — Normal × Chuva × Tempestade × Calor Intenso × Férias',
                   subtitle: 'Média diária de Venda (Esmeralda) e Perda (Coral) por contexto registrado no Diário.',
                   trailing: const Wrap(
                     spacing: 6,
@@ -654,7 +728,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                     Expanded(
                       flex: 3,
                       child: SizedBox(
-                        height: 210,
+                        height: 225,
                         child: BarChart(
                           BarChartData(
                             maxY: maxWeatherY,
@@ -693,7 +767,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                                         pt.label,
                                         style: TextStyle(
                                           fontWeight: FontWeight.w700,
-                                          fontSize: 12,
+                                          fontSize: 11.5,
                                           color: ctxColor,
                                         ),
                                       ),
@@ -706,18 +780,18 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                               final pt = weatherPoints[i];
                               return BarChartGroupData(
                                 x: i,
-                                barsSpace: 8,
+                                barsSpace: 6,
                                 barRods: [
                                   BarChartRodData(
                                     toY: pt.avgVenda,
                                     color: AppColors.metricVenda,
-                                    width: 22,
+                                    width: 18,
                                     borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
                                   ),
                                   BarChartRodData(
                                     toY: pt.avgPerda,
                                     color: AppColors.metricPerda,
-                                    width: 22,
+                                    width: 18,
                                     borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
                                   ),
                                 ],
@@ -734,8 +808,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                         children: weatherPoints.map((pt) {
                           final (ctxColor, ctxSoft) = _contextPalette(pt.weatherKey);
                           return Container(
-                            margin: const EdgeInsets.only(bottom: 8),
-                            padding: const EdgeInsets.all(10),
+                            margin: const EdgeInsets.only(bottom: 7),
+                            padding: const EdgeInsets.all(9),
                             decoration: BoxDecoration(
                               color: ctxSoft.withValues(alpha: 0.45),
                               borderRadius: BorderRadius.circular(8),
@@ -745,7 +819,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                               children: [
                                 Container(
                                   width: 4,
-                                  height: 32,
+                                  height: 30,
                                   decoration: BoxDecoration(
                                     color: ctxColor,
                                     borderRadius: BorderRadius.circular(2),
@@ -760,7 +834,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                                         '${pt.label} (${pt.daysCount} dia[s])',
                                         style: TextStyle(
                                           fontWeight: FontWeight.w700,
-                                          fontSize: 13,
+                                          fontSize: 12.5,
                                           color: ctxColor,
                                         ),
                                       ),
@@ -768,7 +842,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                                         pt.daysCount > 0
                                             ? 'Média: ${pt.avgVenda.toStringAsFixed(1).replaceAll('.', ',')} venda • ${pt.avgPerda.toStringAsFixed(1).replaceAll('.', ',')} perda'
                                             : 'Sem dias registrados',
-                                        style: AppTextStyles.bodySecondary,
+                                        style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5),
                                       ),
                                     ],
                                   ),
@@ -808,7 +882,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
 
     return ListView(
       children: [
-        // 1. Mapa de Calor de Perda (Produto x Dia da Semana)
         Card(
           child: Padding(
             padding: const EdgeInsets.all(18),
@@ -817,7 +890,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
               children: [
                 AppSectionHeader(
                   title: 'Mapa de Calor de Perda — Produto × Dia da Semana (Top 15)',
-                  subtitle: 'Identifica vazamentos específicos de cada dia da semana por produto (desde ${DateFormat('dd/MM').format(snap.effectiveStartDate)}).',
+                  subtitle:
+                      'Identifica vazamentos específicos de cada dia da semana por produto (desde ${DateFormat('dd/MM').format(snap.effectiveStartDate)}).',
                   trailing: const Wrap(
                     spacing: 6,
                     children: [
@@ -846,10 +920,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                         padding: const EdgeInsets.only(bottom: 6),
                         child: Row(
                           children: [
-                            const Expanded(
-                              flex: 4,
-                              child: Text('PRODUTO', style: AppTextStyles.microHeader),
-                            ),
+                            const Expanded(flex: 4, child: Text('PRODUTO', style: AppTextStyles.microHeader)),
                             for (final lbl in kWeekdayShortLabels)
                               Expanded(
                                 child: Text(
@@ -860,11 +931,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                               ),
                             const SizedBox(
                               width: 58,
-                              child: Text(
-                                'TOTAL',
-                                textAlign: TextAlign.right,
-                                style: AppTextStyles.microHeader,
-                              ),
+                              child: Text('TOTAL', textAlign: TextAlign.right, style: AppTextStyles.microHeader),
                             ),
                           ],
                         ),
@@ -943,8 +1010,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
           ),
         ),
         const SizedBox(height: 16),
-
-        // 2. Gráfico Padrão Semanal (Venda vs Perda)
         Card(
           child: Padding(
             padding: const EdgeInsets.all(18),
@@ -1108,7 +1173,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
           ],
         ),
         const SizedBox(height: 16),
-
         if (brands.isNotEmpty) ...[
           Card(
             child: Padding(
@@ -1194,7 +1258,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
           ),
           const SizedBox(height: 16),
         ],
-
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1212,10 +1275,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 40),
                           child: Center(
-                            child: Text(
-                              'Nenhuma perda registrada neste período.',
-                              style: AppTextStyles.bodySecondary,
-                            ),
+                            child: Text('Nenhuma perda registrada neste período.', style: AppTextStyles.bodySecondary),
                           ),
                         )
                       else ...[
@@ -1290,10 +1350,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 40),
                           child: Center(
-                            child: Text(
-                              'Nenhum dado de produção/perda neste período.',
-                              style: AppTextStyles.bodySecondary,
-                            ),
+                            child: Text('Nenhum dado de produção/perda neste período.', style: AppTextStyles.bodySecondary),
                           ),
                         )
                       else
@@ -1335,7 +1392,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
     );
   }
 
-  /// ABA 4: Horizonte DV & Taxa de Resgate — Pães Industriais
+  /// ABA 4: Horizonte DV & Divisão 3-Métricas — Pães Industriais (sem Dia Zero global; cada produto inicia no 1º caminhão CD)
   Widget _buildIndustrialHorizonTab(AnalyticsSnapshot snap) {
     final ind = snap.industrialHorizon;
     double maxY = 5.0;
@@ -1346,9 +1403,9 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
 
     Color bucketColor(String key) => switch (key) {
           'vencido' => AppColors.danger,
-          'd0_2' => AppColors.urgentOrange,
-          'd3_5' => AppColors.weatherChuva,
-          'd6_10' => AppColors.info,
+          'd0_2' => AppColors.danger,
+          'd3_5' => AppColors.urgentOrange,
+          'd6_10' => AppColors.weatherChuva,
           _ => AppColors.success,
         };
 
@@ -1365,7 +1422,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                 children: [
                   AppSectionHeader(
                     title: 'Horizonte de Validade (DV) — Prateleira Atual',
-                    subtitle: 'Total na prateleira: ${ind.totalActiveBatches} lote(s) • ${ind.totalActiveUnits} unidade(s)',
+                    subtitle:
+                        'Ativos: ${ind.totalActiveBatches} lote(s) • ${ind.totalActiveUnits} un. (Dia Zero individual por produto = 1º recebimento CD)',
                   ),
                   const SizedBox(height: 20),
                   Expanded(
@@ -1373,7 +1431,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
                         ? const AppEmptyState(
                             icon: Icons.bakery_dining_outlined,
                             title: 'Nenhum pão industrial ativo na prateleira',
-                            subtitle: 'Registre lotes em Pães Industriais ou pelo Scanner Android.',
+                            subtitle: 'Registre entregas em Pães Industriais → Receber Mercadoria.',
                           )
                         : BarChart(
                             BarChartData(
@@ -1444,59 +1502,73 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
           child: Card(
             child: Padding(
               padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: ListView(
                 children: [
                   Text(
-                    'Taxa de Resgate — Fluxo de Desconto (desde ${DateFormat('dd/MM').format(snap.effectiveStartDate)})',
+                    'Desempenho Real dos Lotes (Caminhão CD • ${_periodDays}d)',
                     style: AppTextStyles.sectionTitle,
                   ),
+                  const SizedBox(height: 2),
+                  const Text(
+                    'Somente lotes recebidos do CD entram em % Perda e Venda Normal (estoque Pré-App separado abaixo).',
+                    style: AppTextStyles.bodySecondary,
+                  ),
                   const Divider(height: 18),
-                  if (ind.discountedBatchesPeriod == 0)
-                    const Expanded(
-                      child: Center(
-                        child: Text(
-                          'Nenhum lote entrou em Preço Reduzido / Vendido neste período.',
-                          textAlign: TextAlign.center,
-                          style: AppTextStyles.bodySecondary,
-                        ),
+                  if (ind.receivedBatchesPeriod == 0)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 20),
+                      child: Text(
+                        'Nenhum lote recebido via "Receber Mercadoria (Caminhão)" nos últimos dias.',
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.bodySecondary,
                       ),
                     )
                   else ...[
-                    Center(
-                      child: Column(
-                        children: [
-                          Text(
-                            '${ind.rescueRatePercent.toStringAsFixed(0)}%',
-                            style: TextStyle(
-                              fontSize: 40,
-                              fontWeight: FontWeight.w800,
-                              fontFeatures: AppTextStyles.tabular,
-                              color: ind.rescueRatePercent >= 70 ? AppColors.success : AppColors.warning,
-                            ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _industrialMiniBox(
+                            'PREÇO CHEIO',
+                            '${ind.fullPriceSellThroughPercent.toStringAsFixed(0)}%',
+                            '${ind.fullPriceSoldUnits}/${ind.totalReceivedUnits} un.',
+                            AppColors.metricVenda,
+                            AppColors.metricVendaSoft,
                           ),
-                          const Text('das unidades reduzidas foram vendidas sem perda',
-                              style: AppTextStyles.bodySecondary),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _industrialMiniBox(
+                            'PERDA REAL',
+                            '${ind.trueBatchLossPercent.toStringAsFixed(1).replaceAll('.', ',')}%',
+                            '${ind.receivedLossUnits} un.',
+                            ind.trueBatchLossPercent <= 10 ? AppColors.warning : AppColors.metricPerda,
+                            ind.trueBatchLossPercent <= 10 ? AppColors.warningSoft : AppColors.metricPerdaSoft,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 18),
-                    _statRow('Lotes no Fluxo de Desconto', '${ind.discountedBatchesPeriod}'),
-                    _statRow('Unidades Iniciais', '${ind.discountedInitialUnits} un'),
-                    _statRow('Vendidas / Resgatadas', '${ind.discountedRescuedUnits} un', color: AppColors.success),
-                    _statRow('Retiradas / Perda', '${ind.discountedRetiredUnits} un', color: AppColors.danger),
-                    const SizedBox(height: 14),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: LinearProgressIndicator(
-                        value: (ind.rescueRatePercent / 100.0).clamp(0.0, 1.0),
-                        minHeight: 10,
-                        backgroundColor: AppColors.dangerSoft,
-                        color: AppColors.success,
+                    const SizedBox(height: 12),
+                    _statRow('Lotes Recebidos (Caminhão CD)', '${ind.receivedBatchesPeriod}'),
+                    _statRow('Total Recebido', '${ind.totalReceivedUnits} un.'),
+                    _statRow('Venda a Preço Cheio', '${ind.fullPriceSoldUnits} un.', color: AppColors.metricVenda),
+                    if (ind.discountedBatchesPeriod > 0) ...[
+                      _statRow(
+                        'Resgate no Carrinho Desconto',
+                        '${ind.discountedRescuedUnits}/${ind.discountedInitialUnits} un. (${ind.rescueRatePercent.toStringAsFixed(0)}%)',
+                        color: AppColors.info,
                       ),
+                    ],
+                    _statRow('Perda Real dos Lotes CD', '${ind.receivedLossUnits} un.', color: AppColors.metricPerda),
+                  ],
+                  if (ind.preAppLossUnits > 0) ...[
+                    const Divider(height: 18),
+                    _statRow(
+                      'Perda Pré-App (fora do %)',
+                      '${ind.preAppLossUnits} un.',
+                      color: AppColors.textMuted,
                     ),
                   ],
-                  const Divider(height: 24),
+                  const Divider(height: 22),
                   const Text('RESUMO POR FAIXA DE DV', style: AppTextStyles.microHeader),
                   const SizedBox(height: 8),
                   ...ind.liveBuckets.map(
@@ -1525,6 +1597,26 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
           ),
         ),
       ],
+    );
+  }
+
+  Widget _industrialMiniBox(String title, String bigVal, String sub, Color fg, Color bg) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: fg.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: AppTextStyles.microHeader.copyWith(color: fg)),
+          const SizedBox(height: 3),
+          Text(bigVal, style: AppTextStyles.heroKpi(color: fg, compact: true)),
+          Text(sub, style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5)),
+        ],
+      ),
     );
   }
 
@@ -1703,7 +1795,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
           ],
         ),
         const SizedBox(height: 16),
-
         Card(
           child: Padding(
             padding: const EdgeInsets.all(18),
@@ -1711,8 +1802,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTi
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const AppSectionHeader(
-                  title: 'Linha do Tempo de Ruptura & Burn-Rate',
-                  subtitle: 'Itens em janela de reposição (14d Consumíveis • 10d Produtos), ordenados pelos que acabam primeiro.',
+                  title: 'Linha do Tempo de Ruptura & Rendimento Dinâmico',
+                  subtitle: 'Itens em janela de reposição (14d Consumíveis • 10d Produtos usando Rendimento real).',
                 ),
                 const Divider(height: 16),
                 if (snap.stockoutTimeline.isEmpty)

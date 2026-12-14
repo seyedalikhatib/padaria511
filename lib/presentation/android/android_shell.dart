@@ -7,6 +7,7 @@ import '../../domain/services/alerts_service.dart';
 import '../../domain/services/app_settings_service.dart';
 import '../../domain/services/google_drive_sync_service.dart';
 import '../../domain/services/notification_service.dart';
+import '../shared/ui_kit.dart';
 import 'alerts/android_alerts_screen.dart';
 import 'cleaning/android_cleaning_screen.dart';
 import 'dashboard/android_dashboard_screen.dart';
@@ -29,12 +30,16 @@ class _AndroidShellState extends ConsumerState<AndroidShell> {
   int _fpSwitchTick = 0;
   int _invSubTab = 0;
   int _invSwitchTick = 0;
-  bool _isSyncing = false;
 
-  static const _titles = ['Padaria 511', 'Padaria Fp', 'Pães Industriais', 'Inventário', 'Mais Módulos'];
+  static const _titles = ['Padaria 511', 'Padaria Fp', 'Industriais', 'Inventário', 'Mais'];
 
   void _pushScreen(Widget screen) {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+  }
+
+  void _openScanner() {
+    HapticFeedback.lightImpact();
+    _pushScreen(const AndroidSmartScannerScreen());
   }
 
   void _openPadariaFpTab(int subTab) {
@@ -54,9 +59,8 @@ class _AndroidShellState extends ConsumerState<AndroidShell> {
   }
 
   Future<void> _quickSyncDrive() async {
-    if (_isSyncing) return;
+    if (ref.read(syncStatusProvider).isSyncing) return;
     HapticFeedback.lightImpact();
-    setState(() => _isSyncing = true);
     try {
       final res = await ref.read(googleDriveSyncServiceProvider).syncNow(pruneOldDriveBackups: false);
       await NotificationService.instance.rescheduleAll(ref.read(appDatabaseProvider));
@@ -77,8 +81,6 @@ class _AndroidShellState extends ConsumerState<AndroidShell> {
           ),
         );
       }
-    } finally {
-      if (mounted) setState(() => _isSyncing = false);
     }
   }
 
@@ -86,74 +88,86 @@ class _AndroidShellState extends ConsumerState<AndroidShell> {
   Widget build(BuildContext context) {
     final bootstrapAsync = ref.watch(appBootstrapProvider);
     final liveAlertsCount = ref.watch(liveAlertsProvider).valueOrNull?.length ?? 0;
+    final syncStatus = ref.watch(syncStatusProvider);
 
     return Scaffold(
       appBar: AppBar(
         backgroundColor: AppColors.diaRed,
         foregroundColor: Colors.white,
-        title: Text(_titles[_tabIndex], style: const TextStyle(fontWeight: FontWeight.w700)),
+        titleSpacing: AppLayout.mobileHorizontalPadding,
+        title: Text(
+          _titles[_tabIndex],
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
-          IconButton(
-            tooltip: 'Scanner Inteligente (Câmera)',
-            onPressed: () {
-              HapticFeedback.lightImpact();
-              _pushScreen(const AndroidSmartScannerScreen());
-            },
-            icon: const Icon(Icons.qr_code_scanner),
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: AppSyncStatusPill(
+                label: syncStatus.shortLabel,
+                isSyncing: syncStatus.isSyncing,
+                needsAttention: syncStatus.needsAttention,
+                darkSurface: true,
+                onTap: _quickSyncDrive,
+              ),
+            ),
           ),
           IconButton(
-            tooltip: 'Sincronizar Google Drive',
-            onPressed: _isSyncing ? null : _quickSyncDrive,
-            icon: _isSyncing
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                  )
-                : const Icon(Icons.cloud_sync_outlined),
+            tooltip: 'Scanner Inteligente (Câmera)',
+            visualDensity: VisualDensity.compact,
+            onPressed: _openScanner,
+            icon: const Icon(Icons.qr_code_scanner, size: 22),
           ),
           IconButton(
             tooltip: 'Alertas',
+            visualDensity: VisualDensity.compact,
             onPressed: () => _pushScreen(const AndroidAlertsScreen()),
             icon: Badge(
               isLabelVisible: liveAlertsCount > 0,
               label: Text('$liveAlertsCount'),
               backgroundColor: Colors.white,
               textColor: AppColors.diaRed,
-              child: const Icon(Icons.notifications_active_outlined),
+              child: const Icon(Icons.notifications_active_outlined, size: 22),
             ),
           ),
+          const SizedBox(width: 4),
         ],
       ),
-      body: bootstrapAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator(color: AppColors.diaRed)),
-        error: (err, _) => Center(child: Text('Erro: $err', style: const TextStyle(color: AppColors.danger))),
-        data: (_) => switch (_tabIndex) {
-          0 => AndroidDashboardScreen(
-              onOpenPadariaFpTab: _openPadariaFpTab,
-              onOpenIndustrial: () => setState(() => _tabIndex = 2),
-              onOpenInventory: () => _openInventoryTab(0),
-              onOpenInventoryAudit: () => _openInventoryTab(2),
-              onOpenCleaning: () => _pushScreen(const AndroidCleaningScreen()),
-              onOpenAlerts: () => _pushScreen(const AndroidAlertsScreen()),
-            ),
-          1 => AndroidPadariaFpScreen(
-              initialSubTab: _fpSubTab,
-              switchTick: _fpSwitchTick,
-            ),
-          2 => const AndroidIndustrialScreen(embedded: true),
-          3 => AndroidInventoryScreen(
-              initialTab: _invSubTab,
-              switchTick: _invSwitchTick,
-            ),
-          _ => _AndroidMoreMenu(
-              liveAlertsCount: liveAlertsCount,
-              onOpenScanner: () => _pushScreen(const AndroidSmartScannerScreen()),
-              onOpenCleaning: () => _pushScreen(const AndroidCleaningScreen()),
-              onOpenAlerts: () => _pushScreen(const AndroidAlertsScreen()),
-              onOpenSync: () => _pushScreen(const AndroidSyncScreen()),
-            ),
-        },
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: bootstrapAsync.when(
+          loading: () => const Center(child: CircularProgressIndicator(color: AppColors.diaRed)),
+          error: (err, _) => Center(child: Text('Erro: $err', style: const TextStyle(color: AppColors.danger))),
+          data: (_) => switch (_tabIndex) {
+            0 => AndroidDashboardScreen(
+                onOpenScanner: _openScanner,
+                onOpenPadariaFpTab: _openPadariaFpTab,
+                onOpenIndustrial: () => setState(() => _tabIndex = 2),
+                onOpenInventory: () => _openInventoryTab(0),
+                onOpenInventoryAudit: () => _openInventoryTab(2),
+                onOpenCleaning: () => _pushScreen(const AndroidCleaningScreen()),
+                onOpenAlerts: () => _pushScreen(const AndroidAlertsScreen()),
+              ),
+            1 => AndroidPadariaFpScreen(
+                initialSubTab: _fpSubTab,
+                switchTick: _fpSwitchTick,
+              ),
+            2 => const AndroidIndustrialScreen(embedded: true),
+            3 => AndroidInventoryScreen(
+                initialTab: _invSubTab,
+                switchTick: _invSwitchTick,
+              ),
+            _ => _AndroidMoreMenu(
+                liveAlertsCount: liveAlertsCount,
+                onOpenScanner: _openScanner,
+                onOpenCleaning: () => _pushScreen(const AndroidCleaningScreen()),
+                onOpenAlerts: () => _pushScreen(const AndroidAlertsScreen()),
+                onOpenSync: () => _pushScreen(const AndroidSyncScreen()),
+              ),
+          },
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
@@ -212,14 +226,19 @@ class _AndroidMoreMenu extends ConsumerWidget {
     final guardrailOn = ref.watch(weekdayGuardrailEnabledProvider);
 
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(
+        AppLayout.mobileHorizontalPadding,
+        14,
+        AppLayout.mobileHorizontalPadding,
+        24,
+      ),
       children: [
         _menuTile(
           icon: Icons.qr_code_scanner,
           color: AppColors.diaRed,
           bg: AppColors.diaRedSoft,
           title: 'Scanner Inteligente (Câmera)',
-          subtitle: 'Ler EAN-13 ou balança • Vincular ou criar novos produtos',
+          subtitle: 'Ler EAN-13 ou balança • Caminhão, Check-in, Pós-Aberto',
           onTap: onOpenScanner,
         ),
         const SizedBox(height: 8),
@@ -245,7 +264,7 @@ class _AndroidMoreMenu extends ConsumerWidget {
         _menuTile(
           icon: Icons.cloud_sync_outlined,
           color: AppColors.textPrimary,
-          bg: AppColors.background,
+          bg: AppColors.surfaceSubtle,
           title: 'Sincronização & Backup',
           subtitle: 'Google Drive (1-clique) e exportação .json para Downloads',
           onTap: onOpenSync,
@@ -269,7 +288,7 @@ class _AndroidMoreMenu extends ConsumerWidget {
         Center(
           child: Text(
             'Padaria 511 • Android ${AppTheme.appVersion}',
-            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            style: AppTextStyles.bodySecondary,
           ),
         ),
       ],
@@ -296,8 +315,8 @@ class _AndroidMoreMenu extends ConsumerWidget {
           decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
           child: Icon(icon, color: color, size: 22),
         ),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
-        subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
+        title: Text(title, style: AppTextStyles.itemPrimary.copyWith(fontSize: 14.5)),
+        subtitle: Text(subtitle, style: AppTextStyles.bodySecondary.copyWith(fontSize: 12)),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -314,7 +333,7 @@ class _AndroidMoreMenu extends ConsumerWidget {
                   style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800),
                 ),
               ),
-            const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+            const Icon(Icons.chevron_right, color: AppColors.textMuted),
           ],
         ),
       ),

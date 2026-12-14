@@ -5978,6 +5978,100 @@ class $IndustrialBreadsTable extends IndustrialBreads
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _batchOriginMeta = const VerificationMeta(
+    'batchOrigin',
+  );
+  @override
+  late final GeneratedColumn<String> batchOrigin = GeneratedColumn<String>(
+    'batch_origin',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('prateleira_inicial'),
+  );
+  static const VerificationMeta _receivedDateMeta = const VerificationMeta(
+    'receivedDate',
+  );
+  @override
+  late final GeneratedColumn<String> receivedDate = GeneratedColumn<String>(
+    'received_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _receivedQtyMeta = const VerificationMeta(
+    'receivedQty',
+  );
+  @override
+  late final GeneratedColumn<int> receivedQty = GeneratedColumn<int>(
+    'received_qty',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastCountedQtyMeta = const VerificationMeta(
+    'lastCountedQty',
+  );
+  @override
+  late final GeneratedColumn<int> lastCountedQty = GeneratedColumn<int>(
+    'last_counted_qty',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastCountedAtMeta = const VerificationMeta(
+    'lastCountedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastCountedAt =
+      GeneratedColumn<DateTime>(
+        'last_counted_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _discountEntryQtyMeta = const VerificationMeta(
+    'discountEntryQty',
+  );
+  @override
+  late final GeneratedColumn<int> discountEntryQty = GeneratedColumn<int>(
+    'discount_entry_qty',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _closedAtMeta = const VerificationMeta(
+    'closedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> closedAt = GeneratedColumn<DateTime>(
+    'closed_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _autoClosedMeta = const VerificationMeta(
+    'autoClosed',
+  );
+  @override
+  late final GeneratedColumn<bool> autoClosed = GeneratedColumn<bool>(
+    'auto_closed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("auto_closed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -6002,6 +6096,14 @@ class $IndustrialBreadsTable extends IndustrialBreads
     expiryDate,
     status,
     reducedAt,
+    batchOrigin,
+    receivedDate,
+    receivedQty,
+    lastCountedQty,
+    lastCountedAt,
+    discountEntryQty,
+    closedAt,
+    autoClosed,
     updatedAt,
   ];
   @override
@@ -6083,6 +6185,72 @@ class $IndustrialBreadsTable extends IndustrialBreads
         reducedAt.isAcceptableOrUnknown(data['reduced_at']!, _reducedAtMeta),
       );
     }
+    if (data.containsKey('batch_origin')) {
+      context.handle(
+        _batchOriginMeta,
+        batchOrigin.isAcceptableOrUnknown(
+          data['batch_origin']!,
+          _batchOriginMeta,
+        ),
+      );
+    }
+    if (data.containsKey('received_date')) {
+      context.handle(
+        _receivedDateMeta,
+        receivedDate.isAcceptableOrUnknown(
+          data['received_date']!,
+          _receivedDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('received_qty')) {
+      context.handle(
+        _receivedQtyMeta,
+        receivedQty.isAcceptableOrUnknown(
+          data['received_qty']!,
+          _receivedQtyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_counted_qty')) {
+      context.handle(
+        _lastCountedQtyMeta,
+        lastCountedQty.isAcceptableOrUnknown(
+          data['last_counted_qty']!,
+          _lastCountedQtyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_counted_at')) {
+      context.handle(
+        _lastCountedAtMeta,
+        lastCountedAt.isAcceptableOrUnknown(
+          data['last_counted_at']!,
+          _lastCountedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('discount_entry_qty')) {
+      context.handle(
+        _discountEntryQtyMeta,
+        discountEntryQty.isAcceptableOrUnknown(
+          data['discount_entry_qty']!,
+          _discountEntryQtyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('closed_at')) {
+      context.handle(
+        _closedAtMeta,
+        closedAt.isAcceptableOrUnknown(data['closed_at']!, _closedAtMeta),
+      );
+    }
+    if (data.containsKey('auto_closed')) {
+      context.handle(
+        _autoClosedMeta,
+        autoClosed.isAcceptableOrUnknown(data['auto_closed']!, _autoClosedMeta),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -6138,6 +6306,38 @@ class $IndustrialBreadsTable extends IndustrialBreads
         DriftSqlType.string,
         data['${effectivePrefix}reduced_at'],
       ),
+      batchOrigin: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}batch_origin'],
+      )!,
+      receivedDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}received_date'],
+      ),
+      receivedQty: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}received_qty'],
+      ),
+      lastCountedQty: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_counted_qty'],
+      ),
+      lastCountedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_counted_at'],
+      ),
+      discountEntryQty: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}discount_entry_qty'],
+      ),
+      closedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}closed_at'],
+      ),
+      autoClosed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}auto_closed'],
+      )!,
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -6162,6 +6362,14 @@ class IndustrialBread extends DataClass implements Insertable<IndustrialBread> {
   final String expiryDate;
   final String status;
   final String? reducedAt;
+  final String batchOrigin;
+  final String? receivedDate;
+  final int? receivedQty;
+  final int? lastCountedQty;
+  final DateTime? lastCountedAt;
+  final int? discountEntryQty;
+  final DateTime? closedAt;
+  final bool autoClosed;
   final DateTime updatedAt;
   const IndustrialBread({
     required this.id,
@@ -6174,6 +6382,14 @@ class IndustrialBread extends DataClass implements Insertable<IndustrialBread> {
     required this.expiryDate,
     required this.status,
     this.reducedAt,
+    required this.batchOrigin,
+    this.receivedDate,
+    this.receivedQty,
+    this.lastCountedQty,
+    this.lastCountedAt,
+    this.discountEntryQty,
+    this.closedAt,
+    required this.autoClosed,
     required this.updatedAt,
   });
   @override
@@ -6195,6 +6411,26 @@ class IndustrialBread extends DataClass implements Insertable<IndustrialBread> {
     if (!nullToAbsent || reducedAt != null) {
       map['reduced_at'] = Variable<String>(reducedAt);
     }
+    map['batch_origin'] = Variable<String>(batchOrigin);
+    if (!nullToAbsent || receivedDate != null) {
+      map['received_date'] = Variable<String>(receivedDate);
+    }
+    if (!nullToAbsent || receivedQty != null) {
+      map['received_qty'] = Variable<int>(receivedQty);
+    }
+    if (!nullToAbsent || lastCountedQty != null) {
+      map['last_counted_qty'] = Variable<int>(lastCountedQty);
+    }
+    if (!nullToAbsent || lastCountedAt != null) {
+      map['last_counted_at'] = Variable<DateTime>(lastCountedAt);
+    }
+    if (!nullToAbsent || discountEntryQty != null) {
+      map['discount_entry_qty'] = Variable<int>(discountEntryQty);
+    }
+    if (!nullToAbsent || closedAt != null) {
+      map['closed_at'] = Variable<DateTime>(closedAt);
+    }
+    map['auto_closed'] = Variable<bool>(autoClosed);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
   }
@@ -6217,6 +6453,26 @@ class IndustrialBread extends DataClass implements Insertable<IndustrialBread> {
       reducedAt: reducedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(reducedAt),
+      batchOrigin: Value(batchOrigin),
+      receivedDate: receivedDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(receivedDate),
+      receivedQty: receivedQty == null && nullToAbsent
+          ? const Value.absent()
+          : Value(receivedQty),
+      lastCountedQty: lastCountedQty == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastCountedQty),
+      lastCountedAt: lastCountedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastCountedAt),
+      discountEntryQty: discountEntryQty == null && nullToAbsent
+          ? const Value.absent()
+          : Value(discountEntryQty),
+      closedAt: closedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(closedAt),
+      autoClosed: Value(autoClosed),
       updatedAt: Value(updatedAt),
     );
   }
@@ -6237,6 +6493,14 @@ class IndustrialBread extends DataClass implements Insertable<IndustrialBread> {
       expiryDate: serializer.fromJson<String>(json['expiryDate']),
       status: serializer.fromJson<String>(json['status']),
       reducedAt: serializer.fromJson<String?>(json['reducedAt']),
+      batchOrigin: serializer.fromJson<String>(json['batchOrigin']),
+      receivedDate: serializer.fromJson<String?>(json['receivedDate']),
+      receivedQty: serializer.fromJson<int?>(json['receivedQty']),
+      lastCountedQty: serializer.fromJson<int?>(json['lastCountedQty']),
+      lastCountedAt: serializer.fromJson<DateTime?>(json['lastCountedAt']),
+      discountEntryQty: serializer.fromJson<int?>(json['discountEntryQty']),
+      closedAt: serializer.fromJson<DateTime?>(json['closedAt']),
+      autoClosed: serializer.fromJson<bool>(json['autoClosed']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
   }
@@ -6254,6 +6518,14 @@ class IndustrialBread extends DataClass implements Insertable<IndustrialBread> {
       'expiryDate': serializer.toJson<String>(expiryDate),
       'status': serializer.toJson<String>(status),
       'reducedAt': serializer.toJson<String?>(reducedAt),
+      'batchOrigin': serializer.toJson<String>(batchOrigin),
+      'receivedDate': serializer.toJson<String?>(receivedDate),
+      'receivedQty': serializer.toJson<int?>(receivedQty),
+      'lastCountedQty': serializer.toJson<int?>(lastCountedQty),
+      'lastCountedAt': serializer.toJson<DateTime?>(lastCountedAt),
+      'discountEntryQty': serializer.toJson<int?>(discountEntryQty),
+      'closedAt': serializer.toJson<DateTime?>(closedAt),
+      'autoClosed': serializer.toJson<bool>(autoClosed),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
@@ -6269,6 +6541,14 @@ class IndustrialBread extends DataClass implements Insertable<IndustrialBread> {
     String? expiryDate,
     String? status,
     Value<String?> reducedAt = const Value.absent(),
+    String? batchOrigin,
+    Value<String?> receivedDate = const Value.absent(),
+    Value<int?> receivedQty = const Value.absent(),
+    Value<int?> lastCountedQty = const Value.absent(),
+    Value<DateTime?> lastCountedAt = const Value.absent(),
+    Value<int?> discountEntryQty = const Value.absent(),
+    Value<DateTime?> closedAt = const Value.absent(),
+    bool? autoClosed,
     DateTime? updatedAt,
   }) => IndustrialBread(
     id: id ?? this.id,
@@ -6281,6 +6561,20 @@ class IndustrialBread extends DataClass implements Insertable<IndustrialBread> {
     expiryDate: expiryDate ?? this.expiryDate,
     status: status ?? this.status,
     reducedAt: reducedAt.present ? reducedAt.value : this.reducedAt,
+    batchOrigin: batchOrigin ?? this.batchOrigin,
+    receivedDate: receivedDate.present ? receivedDate.value : this.receivedDate,
+    receivedQty: receivedQty.present ? receivedQty.value : this.receivedQty,
+    lastCountedQty: lastCountedQty.present
+        ? lastCountedQty.value
+        : this.lastCountedQty,
+    lastCountedAt: lastCountedAt.present
+        ? lastCountedAt.value
+        : this.lastCountedAt,
+    discountEntryQty: discountEntryQty.present
+        ? discountEntryQty.value
+        : this.discountEntryQty,
+    closedAt: closedAt.present ? closedAt.value : this.closedAt,
+    autoClosed: autoClosed ?? this.autoClosed,
     updatedAt: updatedAt ?? this.updatedAt,
   );
   IndustrialBread copyWithCompanion(IndustrialBreadsCompanion data) {
@@ -6299,6 +6593,28 @@ class IndustrialBread extends DataClass implements Insertable<IndustrialBread> {
           : this.expiryDate,
       status: data.status.present ? data.status.value : this.status,
       reducedAt: data.reducedAt.present ? data.reducedAt.value : this.reducedAt,
+      batchOrigin: data.batchOrigin.present
+          ? data.batchOrigin.value
+          : this.batchOrigin,
+      receivedDate: data.receivedDate.present
+          ? data.receivedDate.value
+          : this.receivedDate,
+      receivedQty: data.receivedQty.present
+          ? data.receivedQty.value
+          : this.receivedQty,
+      lastCountedQty: data.lastCountedQty.present
+          ? data.lastCountedQty.value
+          : this.lastCountedQty,
+      lastCountedAt: data.lastCountedAt.present
+          ? data.lastCountedAt.value
+          : this.lastCountedAt,
+      discountEntryQty: data.discountEntryQty.present
+          ? data.discountEntryQty.value
+          : this.discountEntryQty,
+      closedAt: data.closedAt.present ? data.closedAt.value : this.closedAt,
+      autoClosed: data.autoClosed.present
+          ? data.autoClosed.value
+          : this.autoClosed,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
@@ -6316,6 +6632,14 @@ class IndustrialBread extends DataClass implements Insertable<IndustrialBread> {
           ..write('expiryDate: $expiryDate, ')
           ..write('status: $status, ')
           ..write('reducedAt: $reducedAt, ')
+          ..write('batchOrigin: $batchOrigin, ')
+          ..write('receivedDate: $receivedDate, ')
+          ..write('receivedQty: $receivedQty, ')
+          ..write('lastCountedQty: $lastCountedQty, ')
+          ..write('lastCountedAt: $lastCountedAt, ')
+          ..write('discountEntryQty: $discountEntryQty, ')
+          ..write('closedAt: $closedAt, ')
+          ..write('autoClosed: $autoClosed, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
@@ -6333,6 +6657,14 @@ class IndustrialBread extends DataClass implements Insertable<IndustrialBread> {
     expiryDate,
     status,
     reducedAt,
+    batchOrigin,
+    receivedDate,
+    receivedQty,
+    lastCountedQty,
+    lastCountedAt,
+    discountEntryQty,
+    closedAt,
+    autoClosed,
     updatedAt,
   );
   @override
@@ -6349,6 +6681,14 @@ class IndustrialBread extends DataClass implements Insertable<IndustrialBread> {
           other.expiryDate == this.expiryDate &&
           other.status == this.status &&
           other.reducedAt == this.reducedAt &&
+          other.batchOrigin == this.batchOrigin &&
+          other.receivedDate == this.receivedDate &&
+          other.receivedQty == this.receivedQty &&
+          other.lastCountedQty == this.lastCountedQty &&
+          other.lastCountedAt == this.lastCountedAt &&
+          other.discountEntryQty == this.discountEntryQty &&
+          other.closedAt == this.closedAt &&
+          other.autoClosed == this.autoClosed &&
           other.updatedAt == this.updatedAt);
 }
 
@@ -6363,6 +6703,14 @@ class IndustrialBreadsCompanion extends UpdateCompanion<IndustrialBread> {
   final Value<String> expiryDate;
   final Value<String> status;
   final Value<String?> reducedAt;
+  final Value<String> batchOrigin;
+  final Value<String?> receivedDate;
+  final Value<int?> receivedQty;
+  final Value<int?> lastCountedQty;
+  final Value<DateTime?> lastCountedAt;
+  final Value<int?> discountEntryQty;
+  final Value<DateTime?> closedAt;
+  final Value<bool> autoClosed;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
   const IndustrialBreadsCompanion({
@@ -6376,6 +6724,14 @@ class IndustrialBreadsCompanion extends UpdateCompanion<IndustrialBread> {
     this.expiryDate = const Value.absent(),
     this.status = const Value.absent(),
     this.reducedAt = const Value.absent(),
+    this.batchOrigin = const Value.absent(),
+    this.receivedDate = const Value.absent(),
+    this.receivedQty = const Value.absent(),
+    this.lastCountedQty = const Value.absent(),
+    this.lastCountedAt = const Value.absent(),
+    this.discountEntryQty = const Value.absent(),
+    this.closedAt = const Value.absent(),
+    this.autoClosed = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -6390,6 +6746,14 @@ class IndustrialBreadsCompanion extends UpdateCompanion<IndustrialBread> {
     required String expiryDate,
     this.status = const Value.absent(),
     this.reducedAt = const Value.absent(),
+    this.batchOrigin = const Value.absent(),
+    this.receivedDate = const Value.absent(),
+    this.receivedQty = const Value.absent(),
+    this.lastCountedQty = const Value.absent(),
+    this.lastCountedAt = const Value.absent(),
+    this.discountEntryQty = const Value.absent(),
+    this.closedAt = const Value.absent(),
+    this.autoClosed = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -6408,6 +6772,14 @@ class IndustrialBreadsCompanion extends UpdateCompanion<IndustrialBread> {
     Expression<String>? expiryDate,
     Expression<String>? status,
     Expression<String>? reducedAt,
+    Expression<String>? batchOrigin,
+    Expression<String>? receivedDate,
+    Expression<int>? receivedQty,
+    Expression<int>? lastCountedQty,
+    Expression<DateTime>? lastCountedAt,
+    Expression<int>? discountEntryQty,
+    Expression<DateTime>? closedAt,
+    Expression<bool>? autoClosed,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
   }) {
@@ -6422,6 +6794,14 @@ class IndustrialBreadsCompanion extends UpdateCompanion<IndustrialBread> {
       if (expiryDate != null) 'expiry_date': expiryDate,
       if (status != null) 'status': status,
       if (reducedAt != null) 'reduced_at': reducedAt,
+      if (batchOrigin != null) 'batch_origin': batchOrigin,
+      if (receivedDate != null) 'received_date': receivedDate,
+      if (receivedQty != null) 'received_qty': receivedQty,
+      if (lastCountedQty != null) 'last_counted_qty': lastCountedQty,
+      if (lastCountedAt != null) 'last_counted_at': lastCountedAt,
+      if (discountEntryQty != null) 'discount_entry_qty': discountEntryQty,
+      if (closedAt != null) 'closed_at': closedAt,
+      if (autoClosed != null) 'auto_closed': autoClosed,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -6438,6 +6818,14 @@ class IndustrialBreadsCompanion extends UpdateCompanion<IndustrialBread> {
     Value<String>? expiryDate,
     Value<String>? status,
     Value<String?>? reducedAt,
+    Value<String>? batchOrigin,
+    Value<String?>? receivedDate,
+    Value<int?>? receivedQty,
+    Value<int?>? lastCountedQty,
+    Value<DateTime?>? lastCountedAt,
+    Value<int?>? discountEntryQty,
+    Value<DateTime?>? closedAt,
+    Value<bool>? autoClosed,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
   }) {
@@ -6452,6 +6840,14 @@ class IndustrialBreadsCompanion extends UpdateCompanion<IndustrialBread> {
       expiryDate: expiryDate ?? this.expiryDate,
       status: status ?? this.status,
       reducedAt: reducedAt ?? this.reducedAt,
+      batchOrigin: batchOrigin ?? this.batchOrigin,
+      receivedDate: receivedDate ?? this.receivedDate,
+      receivedQty: receivedQty ?? this.receivedQty,
+      lastCountedQty: lastCountedQty ?? this.lastCountedQty,
+      lastCountedAt: lastCountedAt ?? this.lastCountedAt,
+      discountEntryQty: discountEntryQty ?? this.discountEntryQty,
+      closedAt: closedAt ?? this.closedAt,
+      autoClosed: autoClosed ?? this.autoClosed,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
     );
@@ -6490,6 +6886,30 @@ class IndustrialBreadsCompanion extends UpdateCompanion<IndustrialBread> {
     if (reducedAt.present) {
       map['reduced_at'] = Variable<String>(reducedAt.value);
     }
+    if (batchOrigin.present) {
+      map['batch_origin'] = Variable<String>(batchOrigin.value);
+    }
+    if (receivedDate.present) {
+      map['received_date'] = Variable<String>(receivedDate.value);
+    }
+    if (receivedQty.present) {
+      map['received_qty'] = Variable<int>(receivedQty.value);
+    }
+    if (lastCountedQty.present) {
+      map['last_counted_qty'] = Variable<int>(lastCountedQty.value);
+    }
+    if (lastCountedAt.present) {
+      map['last_counted_at'] = Variable<DateTime>(lastCountedAt.value);
+    }
+    if (discountEntryQty.present) {
+      map['discount_entry_qty'] = Variable<int>(discountEntryQty.value);
+    }
+    if (closedAt.present) {
+      map['closed_at'] = Variable<DateTime>(closedAt.value);
+    }
+    if (autoClosed.present) {
+      map['auto_closed'] = Variable<bool>(autoClosed.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -6512,6 +6932,14 @@ class IndustrialBreadsCompanion extends UpdateCompanion<IndustrialBread> {
           ..write('expiryDate: $expiryDate, ')
           ..write('status: $status, ')
           ..write('reducedAt: $reducedAt, ')
+          ..write('batchOrigin: $batchOrigin, ')
+          ..write('receivedDate: $receivedDate, ')
+          ..write('receivedQty: $receivedQty, ')
+          ..write('lastCountedQty: $lastCountedQty, ')
+          ..write('lastCountedAt: $lastCountedAt, ')
+          ..write('discountEntryQty: $discountEntryQty, ')
+          ..write('closedAt: $closedAt, ')
+          ..write('autoClosed: $autoClosed, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -8135,6 +8563,21 @@ class $DailyContextsTable extends DailyContexts
         ),
         defaultValue: const Constant(false),
       );
+  static const VerificationMeta _isChurchEventMeta = const VerificationMeta(
+    'isChurchEvent',
+  );
+  @override
+  late final GeneratedColumn<bool> isChurchEvent = GeneratedColumn<bool>(
+    'is_church_event',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_church_event" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _isAnomalyMeta = const VerificationMeta(
     'isAnomaly',
   );
@@ -8190,6 +8633,7 @@ class $DailyContextsTable extends DailyContexts
     dateIso,
     weather,
     eveningSupervisorDiscount,
+    isChurchEvent,
     isAnomaly,
     anomalyReason,
     labNote,
@@ -8232,6 +8676,15 @@ class $DailyContextsTable extends DailyContexts
         eveningSupervisorDiscount.isAcceptableOrUnknown(
           data['evening_supervisor_discount']!,
           _eveningSupervisorDiscountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_church_event')) {
+      context.handle(
+        _isChurchEventMeta,
+        isChurchEvent.isAcceptableOrUnknown(
+          data['is_church_event']!,
+          _isChurchEventMeta,
         ),
       );
     }
@@ -8287,6 +8740,10 @@ class $DailyContextsTable extends DailyContexts
         DriftSqlType.bool,
         data['${effectivePrefix}evening_supervisor_discount'],
       )!,
+      isChurchEvent: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_church_event'],
+      )!,
       isAnomaly: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_anomaly'],
@@ -8317,6 +8774,7 @@ class DailyContext extends DataClass implements Insertable<DailyContext> {
   final String dateIso;
   final String weather;
   final bool eveningSupervisorDiscount;
+  final bool isChurchEvent;
   final bool isAnomaly;
   final String? anomalyReason;
   final String? labNote;
@@ -8326,6 +8784,7 @@ class DailyContext extends DataClass implements Insertable<DailyContext> {
     required this.dateIso,
     required this.weather,
     required this.eveningSupervisorDiscount,
+    required this.isChurchEvent,
     required this.isAnomaly,
     this.anomalyReason,
     this.labNote,
@@ -8340,6 +8799,7 @@ class DailyContext extends DataClass implements Insertable<DailyContext> {
     map['evening_supervisor_discount'] = Variable<bool>(
       eveningSupervisorDiscount,
     );
+    map['is_church_event'] = Variable<bool>(isChurchEvent);
     map['is_anomaly'] = Variable<bool>(isAnomaly);
     if (!nullToAbsent || anomalyReason != null) {
       map['anomaly_reason'] = Variable<String>(anomalyReason);
@@ -8357,6 +8817,7 @@ class DailyContext extends DataClass implements Insertable<DailyContext> {
       dateIso: Value(dateIso),
       weather: Value(weather),
       eveningSupervisorDiscount: Value(eveningSupervisorDiscount),
+      isChurchEvent: Value(isChurchEvent),
       isAnomaly: Value(isAnomaly),
       anomalyReason: anomalyReason == null && nullToAbsent
           ? const Value.absent()
@@ -8380,6 +8841,7 @@ class DailyContext extends DataClass implements Insertable<DailyContext> {
       eveningSupervisorDiscount: serializer.fromJson<bool>(
         json['eveningSupervisorDiscount'],
       ),
+      isChurchEvent: serializer.fromJson<bool>(json['isChurchEvent']),
       isAnomaly: serializer.fromJson<bool>(json['isAnomaly']),
       anomalyReason: serializer.fromJson<String?>(json['anomalyReason']),
       labNote: serializer.fromJson<String?>(json['labNote']),
@@ -8396,6 +8858,7 @@ class DailyContext extends DataClass implements Insertable<DailyContext> {
       'eveningSupervisorDiscount': serializer.toJson<bool>(
         eveningSupervisorDiscount,
       ),
+      'isChurchEvent': serializer.toJson<bool>(isChurchEvent),
       'isAnomaly': serializer.toJson<bool>(isAnomaly),
       'anomalyReason': serializer.toJson<String?>(anomalyReason),
       'labNote': serializer.toJson<String?>(labNote),
@@ -8408,6 +8871,7 @@ class DailyContext extends DataClass implements Insertable<DailyContext> {
     String? dateIso,
     String? weather,
     bool? eveningSupervisorDiscount,
+    bool? isChurchEvent,
     bool? isAnomaly,
     Value<String?> anomalyReason = const Value.absent(),
     Value<String?> labNote = const Value.absent(),
@@ -8418,6 +8882,7 @@ class DailyContext extends DataClass implements Insertable<DailyContext> {
     weather: weather ?? this.weather,
     eveningSupervisorDiscount:
         eveningSupervisorDiscount ?? this.eveningSupervisorDiscount,
+    isChurchEvent: isChurchEvent ?? this.isChurchEvent,
     isAnomaly: isAnomaly ?? this.isAnomaly,
     anomalyReason: anomalyReason.present
         ? anomalyReason.value
@@ -8433,6 +8898,9 @@ class DailyContext extends DataClass implements Insertable<DailyContext> {
       eveningSupervisorDiscount: data.eveningSupervisorDiscount.present
           ? data.eveningSupervisorDiscount.value
           : this.eveningSupervisorDiscount,
+      isChurchEvent: data.isChurchEvent.present
+          ? data.isChurchEvent.value
+          : this.isChurchEvent,
       isAnomaly: data.isAnomaly.present ? data.isAnomaly.value : this.isAnomaly,
       anomalyReason: data.anomalyReason.present
           ? data.anomalyReason.value
@@ -8449,6 +8917,7 @@ class DailyContext extends DataClass implements Insertable<DailyContext> {
           ..write('dateIso: $dateIso, ')
           ..write('weather: $weather, ')
           ..write('eveningSupervisorDiscount: $eveningSupervisorDiscount, ')
+          ..write('isChurchEvent: $isChurchEvent, ')
           ..write('isAnomaly: $isAnomaly, ')
           ..write('anomalyReason: $anomalyReason, ')
           ..write('labNote: $labNote, ')
@@ -8463,6 +8932,7 @@ class DailyContext extends DataClass implements Insertable<DailyContext> {
     dateIso,
     weather,
     eveningSupervisorDiscount,
+    isChurchEvent,
     isAnomaly,
     anomalyReason,
     labNote,
@@ -8476,6 +8946,7 @@ class DailyContext extends DataClass implements Insertable<DailyContext> {
           other.dateIso == this.dateIso &&
           other.weather == this.weather &&
           other.eveningSupervisorDiscount == this.eveningSupervisorDiscount &&
+          other.isChurchEvent == this.isChurchEvent &&
           other.isAnomaly == this.isAnomaly &&
           other.anomalyReason == this.anomalyReason &&
           other.labNote == this.labNote &&
@@ -8487,6 +8958,7 @@ class DailyContextsCompanion extends UpdateCompanion<DailyContext> {
   final Value<String> dateIso;
   final Value<String> weather;
   final Value<bool> eveningSupervisorDiscount;
+  final Value<bool> isChurchEvent;
   final Value<bool> isAnomaly;
   final Value<String?> anomalyReason;
   final Value<String?> labNote;
@@ -8497,6 +8969,7 @@ class DailyContextsCompanion extends UpdateCompanion<DailyContext> {
     this.dateIso = const Value.absent(),
     this.weather = const Value.absent(),
     this.eveningSupervisorDiscount = const Value.absent(),
+    this.isChurchEvent = const Value.absent(),
     this.isAnomaly = const Value.absent(),
     this.anomalyReason = const Value.absent(),
     this.labNote = const Value.absent(),
@@ -8508,6 +8981,7 @@ class DailyContextsCompanion extends UpdateCompanion<DailyContext> {
     required String dateIso,
     this.weather = const Value.absent(),
     this.eveningSupervisorDiscount = const Value.absent(),
+    this.isChurchEvent = const Value.absent(),
     this.isAnomaly = const Value.absent(),
     this.anomalyReason = const Value.absent(),
     this.labNote = const Value.absent(),
@@ -8520,6 +8994,7 @@ class DailyContextsCompanion extends UpdateCompanion<DailyContext> {
     Expression<String>? dateIso,
     Expression<String>? weather,
     Expression<bool>? eveningSupervisorDiscount,
+    Expression<bool>? isChurchEvent,
     Expression<bool>? isAnomaly,
     Expression<String>? anomalyReason,
     Expression<String>? labNote,
@@ -8532,6 +9007,7 @@ class DailyContextsCompanion extends UpdateCompanion<DailyContext> {
       if (weather != null) 'weather': weather,
       if (eveningSupervisorDiscount != null)
         'evening_supervisor_discount': eveningSupervisorDiscount,
+      if (isChurchEvent != null) 'is_church_event': isChurchEvent,
       if (isAnomaly != null) 'is_anomaly': isAnomaly,
       if (anomalyReason != null) 'anomaly_reason': anomalyReason,
       if (labNote != null) 'lab_note': labNote,
@@ -8545,6 +9021,7 @@ class DailyContextsCompanion extends UpdateCompanion<DailyContext> {
     Value<String>? dateIso,
     Value<String>? weather,
     Value<bool>? eveningSupervisorDiscount,
+    Value<bool>? isChurchEvent,
     Value<bool>? isAnomaly,
     Value<String?>? anomalyReason,
     Value<String?>? labNote,
@@ -8557,6 +9034,7 @@ class DailyContextsCompanion extends UpdateCompanion<DailyContext> {
       weather: weather ?? this.weather,
       eveningSupervisorDiscount:
           eveningSupervisorDiscount ?? this.eveningSupervisorDiscount,
+      isChurchEvent: isChurchEvent ?? this.isChurchEvent,
       isAnomaly: isAnomaly ?? this.isAnomaly,
       anomalyReason: anomalyReason ?? this.anomalyReason,
       labNote: labNote ?? this.labNote,
@@ -8581,6 +9059,9 @@ class DailyContextsCompanion extends UpdateCompanion<DailyContext> {
       map['evening_supervisor_discount'] = Variable<bool>(
         eveningSupervisorDiscount.value,
       );
+    }
+    if (isChurchEvent.present) {
+      map['is_church_event'] = Variable<bool>(isChurchEvent.value);
     }
     if (isAnomaly.present) {
       map['is_anomaly'] = Variable<bool>(isAnomaly.value);
@@ -8607,6 +9088,7 @@ class DailyContextsCompanion extends UpdateCompanion<DailyContext> {
           ..write('dateIso: $dateIso, ')
           ..write('weather: $weather, ')
           ..write('eveningSupervisorDiscount: $eveningSupervisorDiscount, ')
+          ..write('isChurchEvent: $isChurchEvent, ')
           ..write('isAnomaly: $isAnomaly, ')
           ..write('anomalyReason: $anomalyReason, ')
           ..write('labNote: $labNote, ')
@@ -10241,6 +10723,643 @@ class AppSettingsCompanion extends UpdateCompanion<AppSetting> {
   }
 }
 
+class $FreezerBagConsumptionLogsTable extends FreezerBagConsumptionLogs
+    with TableInfo<$FreezerBagConsumptionLogsTable, FreezerBagConsumptionLog> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $FreezerBagConsumptionLogsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _productIdMeta = const VerificationMeta(
+    'productId',
+  );
+  @override
+  late final GeneratedColumn<String> productId = GeneratedColumn<String>(
+    'product_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES products (id)',
+    ),
+  );
+  static const VerificationMeta _sourceFreezerMeta = const VerificationMeta(
+    'sourceFreezer',
+  );
+  @override
+  late final GeneratedColumn<String> sourceFreezer = GeneratedColumn<String>(
+    'source_freezer',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('padaria'),
+  );
+  static const VerificationMeta _bagsConsumedMeta = const VerificationMeta(
+    'bagsConsumed',
+  );
+  @override
+  late final GeneratedColumn<int> bagsConsumed = GeneratedColumn<int>(
+    'bags_consumed',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _reasonMeta = const VerificationMeta('reason');
+  @override
+  late final GeneratedColumn<String> reason = GeneratedColumn<String>(
+    'reason',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('abrir_pacote'),
+  );
+  static const VerificationMeta _consumedDateMeta = const VerificationMeta(
+    'consumedDate',
+  );
+  @override
+  late final GeneratedColumn<String> consumedDate = GeneratedColumn<String>(
+    'consumed_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _openPackageIdMeta = const VerificationMeta(
+    'openPackageId',
+  );
+  @override
+  late final GeneratedColumn<String> openPackageId = GeneratedColumn<String>(
+    'open_package_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cdReceiptIdMeta = const VerificationMeta(
+    'cdReceiptId',
+  );
+  @override
+  late final GeneratedColumn<String> cdReceiptId = GeneratedColumn<String>(
+    'cd_receipt_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    productId,
+    sourceFreezer,
+    bagsConsumed,
+    reason,
+    consumedDate,
+    openPackageId,
+    cdReceiptId,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'freezer_bag_consumption_logs';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<FreezerBagConsumptionLog> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('product_id')) {
+      context.handle(
+        _productIdMeta,
+        productId.isAcceptableOrUnknown(data['product_id']!, _productIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_productIdMeta);
+    }
+    if (data.containsKey('source_freezer')) {
+      context.handle(
+        _sourceFreezerMeta,
+        sourceFreezer.isAcceptableOrUnknown(
+          data['source_freezer']!,
+          _sourceFreezerMeta,
+        ),
+      );
+    }
+    if (data.containsKey('bags_consumed')) {
+      context.handle(
+        _bagsConsumedMeta,
+        bagsConsumed.isAcceptableOrUnknown(
+          data['bags_consumed']!,
+          _bagsConsumedMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_bagsConsumedMeta);
+    }
+    if (data.containsKey('reason')) {
+      context.handle(
+        _reasonMeta,
+        reason.isAcceptableOrUnknown(data['reason']!, _reasonMeta),
+      );
+    }
+    if (data.containsKey('consumed_date')) {
+      context.handle(
+        _consumedDateMeta,
+        consumedDate.isAcceptableOrUnknown(
+          data['consumed_date']!,
+          _consumedDateMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_consumedDateMeta);
+    }
+    if (data.containsKey('open_package_id')) {
+      context.handle(
+        _openPackageIdMeta,
+        openPackageId.isAcceptableOrUnknown(
+          data['open_package_id']!,
+          _openPackageIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cd_receipt_id')) {
+      context.handle(
+        _cdReceiptIdMeta,
+        cdReceiptId.isAcceptableOrUnknown(
+          data['cd_receipt_id']!,
+          _cdReceiptIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  FreezerBagConsumptionLog map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return FreezerBagConsumptionLog(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      productId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}product_id'],
+      )!,
+      sourceFreezer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_freezer'],
+      )!,
+      bagsConsumed: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}bags_consumed'],
+      )!,
+      reason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reason'],
+      )!,
+      consumedDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}consumed_date'],
+      )!,
+      openPackageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}open_package_id'],
+      ),
+      cdReceiptId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cd_receipt_id'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $FreezerBagConsumptionLogsTable createAlias(String alias) {
+    return $FreezerBagConsumptionLogsTable(attachedDatabase, alias);
+  }
+}
+
+class FreezerBagConsumptionLog extends DataClass
+    implements Insertable<FreezerBagConsumptionLog> {
+  final String id;
+  final String productId;
+  final String sourceFreezer;
+  final int bagsConsumed;
+  final String reason;
+  final String consumedDate;
+  final String? openPackageId;
+  final String? cdReceiptId;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const FreezerBagConsumptionLog({
+    required this.id,
+    required this.productId,
+    required this.sourceFreezer,
+    required this.bagsConsumed,
+    required this.reason,
+    required this.consumedDate,
+    this.openPackageId,
+    this.cdReceiptId,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['product_id'] = Variable<String>(productId);
+    map['source_freezer'] = Variable<String>(sourceFreezer);
+    map['bags_consumed'] = Variable<int>(bagsConsumed);
+    map['reason'] = Variable<String>(reason);
+    map['consumed_date'] = Variable<String>(consumedDate);
+    if (!nullToAbsent || openPackageId != null) {
+      map['open_package_id'] = Variable<String>(openPackageId);
+    }
+    if (!nullToAbsent || cdReceiptId != null) {
+      map['cd_receipt_id'] = Variable<String>(cdReceiptId);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  FreezerBagConsumptionLogsCompanion toCompanion(bool nullToAbsent) {
+    return FreezerBagConsumptionLogsCompanion(
+      id: Value(id),
+      productId: Value(productId),
+      sourceFreezer: Value(sourceFreezer),
+      bagsConsumed: Value(bagsConsumed),
+      reason: Value(reason),
+      consumedDate: Value(consumedDate),
+      openPackageId: openPackageId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(openPackageId),
+      cdReceiptId: cdReceiptId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cdReceiptId),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory FreezerBagConsumptionLog.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return FreezerBagConsumptionLog(
+      id: serializer.fromJson<String>(json['id']),
+      productId: serializer.fromJson<String>(json['productId']),
+      sourceFreezer: serializer.fromJson<String>(json['sourceFreezer']),
+      bagsConsumed: serializer.fromJson<int>(json['bagsConsumed']),
+      reason: serializer.fromJson<String>(json['reason']),
+      consumedDate: serializer.fromJson<String>(json['consumedDate']),
+      openPackageId: serializer.fromJson<String?>(json['openPackageId']),
+      cdReceiptId: serializer.fromJson<String?>(json['cdReceiptId']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'productId': serializer.toJson<String>(productId),
+      'sourceFreezer': serializer.toJson<String>(sourceFreezer),
+      'bagsConsumed': serializer.toJson<int>(bagsConsumed),
+      'reason': serializer.toJson<String>(reason),
+      'consumedDate': serializer.toJson<String>(consumedDate),
+      'openPackageId': serializer.toJson<String?>(openPackageId),
+      'cdReceiptId': serializer.toJson<String?>(cdReceiptId),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  FreezerBagConsumptionLog copyWith({
+    String? id,
+    String? productId,
+    String? sourceFreezer,
+    int? bagsConsumed,
+    String? reason,
+    String? consumedDate,
+    Value<String?> openPackageId = const Value.absent(),
+    Value<String?> cdReceiptId = const Value.absent(),
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => FreezerBagConsumptionLog(
+    id: id ?? this.id,
+    productId: productId ?? this.productId,
+    sourceFreezer: sourceFreezer ?? this.sourceFreezer,
+    bagsConsumed: bagsConsumed ?? this.bagsConsumed,
+    reason: reason ?? this.reason,
+    consumedDate: consumedDate ?? this.consumedDate,
+    openPackageId: openPackageId.present
+        ? openPackageId.value
+        : this.openPackageId,
+    cdReceiptId: cdReceiptId.present ? cdReceiptId.value : this.cdReceiptId,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  FreezerBagConsumptionLog copyWithCompanion(
+    FreezerBagConsumptionLogsCompanion data,
+  ) {
+    return FreezerBagConsumptionLog(
+      id: data.id.present ? data.id.value : this.id,
+      productId: data.productId.present ? data.productId.value : this.productId,
+      sourceFreezer: data.sourceFreezer.present
+          ? data.sourceFreezer.value
+          : this.sourceFreezer,
+      bagsConsumed: data.bagsConsumed.present
+          ? data.bagsConsumed.value
+          : this.bagsConsumed,
+      reason: data.reason.present ? data.reason.value : this.reason,
+      consumedDate: data.consumedDate.present
+          ? data.consumedDate.value
+          : this.consumedDate,
+      openPackageId: data.openPackageId.present
+          ? data.openPackageId.value
+          : this.openPackageId,
+      cdReceiptId: data.cdReceiptId.present
+          ? data.cdReceiptId.value
+          : this.cdReceiptId,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FreezerBagConsumptionLog(')
+          ..write('id: $id, ')
+          ..write('productId: $productId, ')
+          ..write('sourceFreezer: $sourceFreezer, ')
+          ..write('bagsConsumed: $bagsConsumed, ')
+          ..write('reason: $reason, ')
+          ..write('consumedDate: $consumedDate, ')
+          ..write('openPackageId: $openPackageId, ')
+          ..write('cdReceiptId: $cdReceiptId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    productId,
+    sourceFreezer,
+    bagsConsumed,
+    reason,
+    consumedDate,
+    openPackageId,
+    cdReceiptId,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is FreezerBagConsumptionLog &&
+          other.id == this.id &&
+          other.productId == this.productId &&
+          other.sourceFreezer == this.sourceFreezer &&
+          other.bagsConsumed == this.bagsConsumed &&
+          other.reason == this.reason &&
+          other.consumedDate == this.consumedDate &&
+          other.openPackageId == this.openPackageId &&
+          other.cdReceiptId == this.cdReceiptId &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class FreezerBagConsumptionLogsCompanion
+    extends UpdateCompanion<FreezerBagConsumptionLog> {
+  final Value<String> id;
+  final Value<String> productId;
+  final Value<String> sourceFreezer;
+  final Value<int> bagsConsumed;
+  final Value<String> reason;
+  final Value<String> consumedDate;
+  final Value<String?> openPackageId;
+  final Value<String?> cdReceiptId;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const FreezerBagConsumptionLogsCompanion({
+    this.id = const Value.absent(),
+    this.productId = const Value.absent(),
+    this.sourceFreezer = const Value.absent(),
+    this.bagsConsumed = const Value.absent(),
+    this.reason = const Value.absent(),
+    this.consumedDate = const Value.absent(),
+    this.openPackageId = const Value.absent(),
+    this.cdReceiptId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  FreezerBagConsumptionLogsCompanion.insert({
+    required String id,
+    required String productId,
+    this.sourceFreezer = const Value.absent(),
+    required int bagsConsumed,
+    this.reason = const Value.absent(),
+    required String consumedDate,
+    this.openPackageId = const Value.absent(),
+    this.cdReceiptId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       productId = Value(productId),
+       bagsConsumed = Value(bagsConsumed),
+       consumedDate = Value(consumedDate);
+  static Insertable<FreezerBagConsumptionLog> custom({
+    Expression<String>? id,
+    Expression<String>? productId,
+    Expression<String>? sourceFreezer,
+    Expression<int>? bagsConsumed,
+    Expression<String>? reason,
+    Expression<String>? consumedDate,
+    Expression<String>? openPackageId,
+    Expression<String>? cdReceiptId,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (productId != null) 'product_id': productId,
+      if (sourceFreezer != null) 'source_freezer': sourceFreezer,
+      if (bagsConsumed != null) 'bags_consumed': bagsConsumed,
+      if (reason != null) 'reason': reason,
+      if (consumedDate != null) 'consumed_date': consumedDate,
+      if (openPackageId != null) 'open_package_id': openPackageId,
+      if (cdReceiptId != null) 'cd_receipt_id': cdReceiptId,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  FreezerBagConsumptionLogsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? productId,
+    Value<String>? sourceFreezer,
+    Value<int>? bagsConsumed,
+    Value<String>? reason,
+    Value<String>? consumedDate,
+    Value<String?>? openPackageId,
+    Value<String?>? cdReceiptId,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return FreezerBagConsumptionLogsCompanion(
+      id: id ?? this.id,
+      productId: productId ?? this.productId,
+      sourceFreezer: sourceFreezer ?? this.sourceFreezer,
+      bagsConsumed: bagsConsumed ?? this.bagsConsumed,
+      reason: reason ?? this.reason,
+      consumedDate: consumedDate ?? this.consumedDate,
+      openPackageId: openPackageId ?? this.openPackageId,
+      cdReceiptId: cdReceiptId ?? this.cdReceiptId,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (productId.present) {
+      map['product_id'] = Variable<String>(productId.value);
+    }
+    if (sourceFreezer.present) {
+      map['source_freezer'] = Variable<String>(sourceFreezer.value);
+    }
+    if (bagsConsumed.present) {
+      map['bags_consumed'] = Variable<int>(bagsConsumed.value);
+    }
+    if (reason.present) {
+      map['reason'] = Variable<String>(reason.value);
+    }
+    if (consumedDate.present) {
+      map['consumed_date'] = Variable<String>(consumedDate.value);
+    }
+    if (openPackageId.present) {
+      map['open_package_id'] = Variable<String>(openPackageId.value);
+    }
+    if (cdReceiptId.present) {
+      map['cd_receipt_id'] = Variable<String>(cdReceiptId.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FreezerBagConsumptionLogsCompanion(')
+          ..write('id: $id, ')
+          ..write('productId: $productId, ')
+          ..write('sourceFreezer: $sourceFreezer, ')
+          ..write('bagsConsumed: $bagsConsumed, ')
+          ..write('reason: $reason, ')
+          ..write('consumedDate: $consumedDate, ')
+          ..write('openPackageId: $openPackageId, ')
+          ..write('cdReceiptId: $cdReceiptId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -10268,6 +11387,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     this,
   );
   late final $AppSettingsTable appSettings = $AppSettingsTable(this);
+  late final $FreezerBagConsumptionLogsTable freezerBagConsumptionLogs =
+      $FreezerBagConsumptionLogsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -10290,6 +11411,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     industrialPerdaEntries,
     inventoryAudits,
     appSettings,
+    freezerBagConsumptionLogs,
   ];
 }
 
@@ -10427,6 +11549,31 @@ final class $$ProductsTableReferences
     ).filter((f) => f.productId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_perdaEntriesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $FreezerBagConsumptionLogsTable,
+    List<FreezerBagConsumptionLog>
+  >
+  _freezerBagConsumptionLogsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.freezerBagConsumptionLogs,
+        aliasName: 'products__id__freezer_bag_consumption_logs__product_id',
+      );
+
+  $$FreezerBagConsumptionLogsTableProcessedTableManager
+  get freezerBagConsumptionLogsRefs {
+    final manager = $$FreezerBagConsumptionLogsTableTableManager(
+      $_db,
+      $_db.freezerBagConsumptionLogs,
+    ).filter((f) => f.productId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _freezerBagConsumptionLogsRefsTable($_db),
+    );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -10674,6 +11821,33 @@ class $$ProductsTableFilterComposer
                 $removeJoinBuilderFromRootComposer,
           ),
     );
+    return f(composer);
+  }
+
+  Expression<bool> freezerBagConsumptionLogsRefs(
+    Expression<bool> Function($$FreezerBagConsumptionLogsTableFilterComposer f)
+    f,
+  ) {
+    final $$FreezerBagConsumptionLogsTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.freezerBagConsumptionLogs,
+          getReferencedColumn: (t) => t.productId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$FreezerBagConsumptionLogsTableFilterComposer(
+                $db: $db,
+                $table: $db.freezerBagConsumptionLogs,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
     return f(composer);
   }
 }
@@ -11048,6 +12222,33 @@ class $$ProductsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> freezerBagConsumptionLogsRefs<T extends Object>(
+    Expression<T> Function($$FreezerBagConsumptionLogsTableAnnotationComposer a)
+    f,
+  ) {
+    final $$FreezerBagConsumptionLogsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.freezerBagConsumptionLogs,
+          getReferencedColumn: (t) => t.productId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$FreezerBagConsumptionLogsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.freezerBagConsumptionLogs,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$ProductsTableTableManager
@@ -11068,6 +12269,7 @@ class $$ProductsTableTableManager
             bool openPackagesRefs,
             bool fornadaEntriesRefs,
             bool perdaEntriesRefs,
+            bool freezerBagConsumptionLogsRefs,
           })
         > {
   $$ProductsTableTableManager(_$AppDatabase db, $ProductsTable table)
@@ -11215,6 +12417,7 @@ class $$ProductsTableTableManager
                 openPackagesRefs = false,
                 fornadaEntriesRefs = false,
                 perdaEntriesRefs = false,
+                freezerBagConsumptionLogsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -11223,6 +12426,8 @@ class $$ProductsTableTableManager
                     if (openPackagesRefs) db.openPackages,
                     if (fornadaEntriesRefs) db.fornadaEntries,
                     if (perdaEntriesRefs) db.perdaEntries,
+                    if (freezerBagConsumptionLogsRefs)
+                      db.freezerBagConsumptionLogs,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -11307,6 +12512,26 @@ class $$ProductsTableTableManager
                           referencedColumn: 'product_id',
                           typedResults: items,
                         ),
+                      if (freezerBagConsumptionLogsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Product,
+                          $ProductsTable,
+                          FreezerBagConsumptionLog,
+                          $FreezerBagConsumptionLogsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProductsTableReferences
+                              ._freezerBagConsumptionLogsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProductsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).freezerBagConsumptionLogsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'product_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -11332,6 +12557,7 @@ typedef $$ProductsTableProcessedTableManager =
         bool openPackagesRefs,
         bool fornadaEntriesRefs,
         bool perdaEntriesRefs,
+        bool freezerBagConsumptionLogsRefs,
       })
     >;
 typedef $$CdReceiptsTableCreateCompanionBuilder =
@@ -14465,6 +15691,14 @@ typedef $$IndustrialBreadsTableCreateCompanionBuilder =
       required String expiryDate,
       Value<String> status,
       Value<String?> reducedAt,
+      Value<String> batchOrigin,
+      Value<String?> receivedDate,
+      Value<int?> receivedQty,
+      Value<int?> lastCountedQty,
+      Value<DateTime?> lastCountedAt,
+      Value<int?> discountEntryQty,
+      Value<DateTime?> closedAt,
+      Value<bool> autoClosed,
       Value<DateTime> updatedAt,
       Value<int> rowid,
     });
@@ -14480,6 +15714,14 @@ typedef $$IndustrialBreadsTableUpdateCompanionBuilder =
       Value<String> expiryDate,
       Value<String> status,
       Value<String?> reducedAt,
+      Value<String> batchOrigin,
+      Value<String?> receivedDate,
+      Value<int?> receivedQty,
+      Value<int?> lastCountedQty,
+      Value<DateTime?> lastCountedAt,
+      Value<int?> discountEntryQty,
+      Value<DateTime?> closedAt,
+      Value<bool> autoClosed,
       Value<DateTime> updatedAt,
       Value<int> rowid,
     });
@@ -14540,6 +15782,46 @@ class $$IndustrialBreadsTableFilterComposer
 
   ColumnFilters<String> get reducedAt => $composableBuilder(
     column: $table.reducedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get batchOrigin => $composableBuilder(
+    column: $table.batchOrigin,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get receivedDate => $composableBuilder(
+    column: $table.receivedDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get receivedQty => $composableBuilder(
+    column: $table.receivedQty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastCountedQty => $composableBuilder(
+    column: $table.lastCountedQty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastCountedAt => $composableBuilder(
+    column: $table.lastCountedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get discountEntryQty => $composableBuilder(
+    column: $table.discountEntryQty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get closedAt => $composableBuilder(
+    column: $table.closedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get autoClosed => $composableBuilder(
+    column: $table.autoClosed,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -14608,6 +15890,46 @@ class $$IndustrialBreadsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get batchOrigin => $composableBuilder(
+    column: $table.batchOrigin,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get receivedDate => $composableBuilder(
+    column: $table.receivedDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get receivedQty => $composableBuilder(
+    column: $table.receivedQty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastCountedQty => $composableBuilder(
+    column: $table.lastCountedQty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastCountedAt => $composableBuilder(
+    column: $table.lastCountedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get discountEntryQty => $composableBuilder(
+    column: $table.discountEntryQty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get closedAt => $composableBuilder(
+    column: $table.closedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get autoClosed => $composableBuilder(
+    column: $table.autoClosed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -14656,6 +15978,44 @@ class $$IndustrialBreadsTableAnnotationComposer
 
   GeneratedColumn<String> get reducedAt =>
       $composableBuilder(column: $table.reducedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get batchOrigin => $composableBuilder(
+    column: $table.batchOrigin,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get receivedDate => $composableBuilder(
+    column: $table.receivedDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get receivedQty => $composableBuilder(
+    column: $table.receivedQty,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get lastCountedQty => $composableBuilder(
+    column: $table.lastCountedQty,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get lastCountedAt => $composableBuilder(
+    column: $table.lastCountedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get discountEntryQty => $composableBuilder(
+    column: $table.discountEntryQty,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get closedAt =>
+      $composableBuilder(column: $table.closedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get autoClosed => $composableBuilder(
+    column: $table.autoClosed,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
@@ -14708,6 +16068,14 @@ class $$IndustrialBreadsTableTableManager
                 Value<String> expiryDate = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<String?> reducedAt = const Value.absent(),
+                Value<String> batchOrigin = const Value.absent(),
+                Value<String?> receivedDate = const Value.absent(),
+                Value<int?> receivedQty = const Value.absent(),
+                Value<int?> lastCountedQty = const Value.absent(),
+                Value<DateTime?> lastCountedAt = const Value.absent(),
+                Value<int?> discountEntryQty = const Value.absent(),
+                Value<DateTime?> closedAt = const Value.absent(),
+                Value<bool> autoClosed = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => IndustrialBreadsCompanion(
@@ -14721,6 +16089,14 @@ class $$IndustrialBreadsTableTableManager
                 expiryDate: expiryDate,
                 status: status,
                 reducedAt: reducedAt,
+                batchOrigin: batchOrigin,
+                receivedDate: receivedDate,
+                receivedQty: receivedQty,
+                lastCountedQty: lastCountedQty,
+                lastCountedAt: lastCountedAt,
+                discountEntryQty: discountEntryQty,
+                closedAt: closedAt,
+                autoClosed: autoClosed,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),
@@ -14736,6 +16112,14 @@ class $$IndustrialBreadsTableTableManager
                 required String expiryDate,
                 Value<String> status = const Value.absent(),
                 Value<String?> reducedAt = const Value.absent(),
+                Value<String> batchOrigin = const Value.absent(),
+                Value<String?> receivedDate = const Value.absent(),
+                Value<int?> receivedQty = const Value.absent(),
+                Value<int?> lastCountedQty = const Value.absent(),
+                Value<DateTime?> lastCountedAt = const Value.absent(),
+                Value<int?> discountEntryQty = const Value.absent(),
+                Value<DateTime?> closedAt = const Value.absent(),
+                Value<bool> autoClosed = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => IndustrialBreadsCompanion.insert(
@@ -14749,6 +16133,14 @@ class $$IndustrialBreadsTableTableManager
                 expiryDate: expiryDate,
                 status: status,
                 reducedAt: reducedAt,
+                batchOrigin: batchOrigin,
+                receivedDate: receivedDate,
+                receivedQty: receivedQty,
+                lastCountedQty: lastCountedQty,
+                lastCountedAt: lastCountedAt,
+                discountEntryQty: discountEntryQty,
+                closedAt: closedAt,
+                autoClosed: autoClosed,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),
@@ -15809,6 +17201,7 @@ typedef $$DailyContextsTableCreateCompanionBuilder =
       required String dateIso,
       Value<String> weather,
       Value<bool> eveningSupervisorDiscount,
+      Value<bool> isChurchEvent,
       Value<bool> isAnomaly,
       Value<String?> anomalyReason,
       Value<String?> labNote,
@@ -15821,6 +17214,7 @@ typedef $$DailyContextsTableUpdateCompanionBuilder =
       Value<String> dateIso,
       Value<String> weather,
       Value<bool> eveningSupervisorDiscount,
+      Value<bool> isChurchEvent,
       Value<bool> isAnomaly,
       Value<String?> anomalyReason,
       Value<String?> labNote,
@@ -15854,6 +17248,11 @@ class $$DailyContextsTableFilterComposer
 
   ColumnFilters<bool> get eveningSupervisorDiscount => $composableBuilder(
     column: $table.eveningSupervisorDiscount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isChurchEvent => $composableBuilder(
+    column: $table.isChurchEvent,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -15907,6 +17306,11 @@ class $$DailyContextsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get isChurchEvent => $composableBuilder(
+    column: $table.isChurchEvent,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isAnomaly => $composableBuilder(
     column: $table.isAnomaly,
     builder: (column) => ColumnOrderings(column),
@@ -15948,6 +17352,11 @@ class $$DailyContextsTableAnnotationComposer
 
   GeneratedColumn<bool> get eveningSupervisorDiscount => $composableBuilder(
     column: $table.eveningSupervisorDiscount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isChurchEvent => $composableBuilder(
+    column: $table.isChurchEvent,
     builder: (column) => column,
   );
 
@@ -16001,6 +17410,7 @@ class $$DailyContextsTableTableManager
                 Value<String> dateIso = const Value.absent(),
                 Value<String> weather = const Value.absent(),
                 Value<bool> eveningSupervisorDiscount = const Value.absent(),
+                Value<bool> isChurchEvent = const Value.absent(),
                 Value<bool> isAnomaly = const Value.absent(),
                 Value<String?> anomalyReason = const Value.absent(),
                 Value<String?> labNote = const Value.absent(),
@@ -16011,6 +17421,7 @@ class $$DailyContextsTableTableManager
                 dateIso: dateIso,
                 weather: weather,
                 eveningSupervisorDiscount: eveningSupervisorDiscount,
+                isChurchEvent: isChurchEvent,
                 isAnomaly: isAnomaly,
                 anomalyReason: anomalyReason,
                 labNote: labNote,
@@ -16023,6 +17434,7 @@ class $$DailyContextsTableTableManager
                 required String dateIso,
                 Value<String> weather = const Value.absent(),
                 Value<bool> eveningSupervisorDiscount = const Value.absent(),
+                Value<bool> isChurchEvent = const Value.absent(),
                 Value<bool> isAnomaly = const Value.absent(),
                 Value<String?> anomalyReason = const Value.absent(),
                 Value<String?> labNote = const Value.absent(),
@@ -16033,6 +17445,7 @@ class $$DailyContextsTableTableManager
                 dateIso: dateIso,
                 weather: weather,
                 eveningSupervisorDiscount: eveningSupervisorDiscount,
+                isChurchEvent: isChurchEvent,
                 isAnomaly: isAnomaly,
                 anomalyReason: anomalyReason,
                 labNote: labNote,
@@ -16949,6 +18362,456 @@ typedef $$AppSettingsTableProcessedTableManager =
       AppSetting,
       PrefetchHooks Function()
     >;
+typedef $$FreezerBagConsumptionLogsTableCreateCompanionBuilder =
+    FreezerBagConsumptionLogsCompanion Function({
+      required String id,
+      required String productId,
+      Value<String> sourceFreezer,
+      required int bagsConsumed,
+      Value<String> reason,
+      required String consumedDate,
+      Value<String?> openPackageId,
+      Value<String?> cdReceiptId,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$FreezerBagConsumptionLogsTableUpdateCompanionBuilder =
+    FreezerBagConsumptionLogsCompanion Function({
+      Value<String> id,
+      Value<String> productId,
+      Value<String> sourceFreezer,
+      Value<int> bagsConsumed,
+      Value<String> reason,
+      Value<String> consumedDate,
+      Value<String?> openPackageId,
+      Value<String?> cdReceiptId,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$FreezerBagConsumptionLogsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $FreezerBagConsumptionLogsTable,
+          FreezerBagConsumptionLog
+        > {
+  $$FreezerBagConsumptionLogsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ProductsTable _productIdTable(_$AppDatabase db) => db.products
+      .createAlias('freezer_bag_consumption_logs__product_id__products__id');
+
+  $$ProductsTableProcessedTableManager get productId {
+    final $_column = $_itemColumn<String>('product_id')!;
+
+    final manager = $$ProductsTableTableManager(
+      $_db,
+      $_db.products,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_productIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$FreezerBagConsumptionLogsTableFilterComposer
+    extends Composer<_$AppDatabase, $FreezerBagConsumptionLogsTable> {
+  $$FreezerBagConsumptionLogsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceFreezer => $composableBuilder(
+    column: $table.sourceFreezer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get bagsConsumed => $composableBuilder(
+    column: $table.bagsConsumed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get consumedDate => $composableBuilder(
+    column: $table.consumedDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get openPackageId => $composableBuilder(
+    column: $table.openPackageId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cdReceiptId => $composableBuilder(
+    column: $table.cdReceiptId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ProductsTableFilterComposer get productId {
+    final $$ProductsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableFilterComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$FreezerBagConsumptionLogsTableOrderingComposer
+    extends Composer<_$AppDatabase, $FreezerBagConsumptionLogsTable> {
+  $$FreezerBagConsumptionLogsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceFreezer => $composableBuilder(
+    column: $table.sourceFreezer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get bagsConsumed => $composableBuilder(
+    column: $table.bagsConsumed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get consumedDate => $composableBuilder(
+    column: $table.consumedDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get openPackageId => $composableBuilder(
+    column: $table.openPackageId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cdReceiptId => $composableBuilder(
+    column: $table.cdReceiptId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ProductsTableOrderingComposer get productId {
+    final $$ProductsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableOrderingComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$FreezerBagConsumptionLogsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $FreezerBagConsumptionLogsTable> {
+  $$FreezerBagConsumptionLogsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get sourceFreezer => $composableBuilder(
+    column: $table.sourceFreezer,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get bagsConsumed => $composableBuilder(
+    column: $table.bagsConsumed,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get reason =>
+      $composableBuilder(column: $table.reason, builder: (column) => column);
+
+  GeneratedColumn<String> get consumedDate => $composableBuilder(
+    column: $table.consumedDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get openPackageId => $composableBuilder(
+    column: $table.openPackageId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cdReceiptId => $composableBuilder(
+    column: $table.cdReceiptId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$ProductsTableAnnotationComposer get productId {
+    final $$ProductsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$FreezerBagConsumptionLogsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $FreezerBagConsumptionLogsTable,
+          FreezerBagConsumptionLog,
+          $$FreezerBagConsumptionLogsTableFilterComposer,
+          $$FreezerBagConsumptionLogsTableOrderingComposer,
+          $$FreezerBagConsumptionLogsTableAnnotationComposer,
+          $$FreezerBagConsumptionLogsTableCreateCompanionBuilder,
+          $$FreezerBagConsumptionLogsTableUpdateCompanionBuilder,
+          (
+            FreezerBagConsumptionLog,
+            $$FreezerBagConsumptionLogsTableReferences,
+          ),
+          FreezerBagConsumptionLog,
+          PrefetchHooks Function({bool productId})
+        > {
+  $$FreezerBagConsumptionLogsTableTableManager(
+    _$AppDatabase db,
+    $FreezerBagConsumptionLogsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$FreezerBagConsumptionLogsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$FreezerBagConsumptionLogsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$FreezerBagConsumptionLogsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> productId = const Value.absent(),
+                Value<String> sourceFreezer = const Value.absent(),
+                Value<int> bagsConsumed = const Value.absent(),
+                Value<String> reason = const Value.absent(),
+                Value<String> consumedDate = const Value.absent(),
+                Value<String?> openPackageId = const Value.absent(),
+                Value<String?> cdReceiptId = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => FreezerBagConsumptionLogsCompanion(
+                id: id,
+                productId: productId,
+                sourceFreezer: sourceFreezer,
+                bagsConsumed: bagsConsumed,
+                reason: reason,
+                consumedDate: consumedDate,
+                openPackageId: openPackageId,
+                cdReceiptId: cdReceiptId,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String productId,
+                Value<String> sourceFreezer = const Value.absent(),
+                required int bagsConsumed,
+                Value<String> reason = const Value.absent(),
+                required String consumedDate,
+                Value<String?> openPackageId = const Value.absent(),
+                Value<String?> cdReceiptId = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => FreezerBagConsumptionLogsCompanion.insert(
+                id: id,
+                productId: productId,
+                sourceFreezer: sourceFreezer,
+                bagsConsumed: bagsConsumed,
+                reason: reason,
+                consumedDate: consumedDate,
+                openPackageId: openPackageId,
+                cdReceiptId: cdReceiptId,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $FreezerBagConsumptionLogsTable,
+                    FreezerBagConsumptionLog
+                  >(table),
+                  $$FreezerBagConsumptionLogsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({productId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (productId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.productId,
+                                referencedTable:
+                                    $$FreezerBagConsumptionLogsTableReferences
+                                        ._productIdTable(db),
+                                referencedColumn:
+                                    $$FreezerBagConsumptionLogsTableReferences
+                                        ._productIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$FreezerBagConsumptionLogsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $FreezerBagConsumptionLogsTable,
+      FreezerBagConsumptionLog,
+      $$FreezerBagConsumptionLogsTableFilterComposer,
+      $$FreezerBagConsumptionLogsTableOrderingComposer,
+      $$FreezerBagConsumptionLogsTableAnnotationComposer,
+      $$FreezerBagConsumptionLogsTableCreateCompanionBuilder,
+      $$FreezerBagConsumptionLogsTableUpdateCompanionBuilder,
+      (FreezerBagConsumptionLog, $$FreezerBagConsumptionLogsTableReferences),
+      FreezerBagConsumptionLog,
+      PrefetchHooks Function({bool productId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -16990,4 +18853,9 @@ class $AppDatabaseManager {
       $$InventoryAuditsTableTableManager(_db, _db.inventoryAudits);
   $$AppSettingsTableTableManager get appSettings =>
       $$AppSettingsTableTableManager(_db, _db.appSettings);
+  $$FreezerBagConsumptionLogsTableTableManager get freezerBagConsumptionLogs =>
+      $$FreezerBagConsumptionLogsTableTableManager(
+        _db,
+        _db.freezerBagConsumptionLogs,
+      );
 }

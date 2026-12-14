@@ -1,0 +1,2819 @@
+===== FILE: lib\presentation\shared\daily_context_strip.dart =====
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import '../../core/calendar/sp_holidays_calendar.dart';
+import '../../core/theme/app_theme.dart';
+import '../../data/database/app_database.dart';
+import '../../domain/services/daily_context_service.dart';
+import '../../domain/services/production_service.dart';
+import 'ui_kit.dart';
+
+class DailyContextStrip extends ConsumerStatefulWidget {
+  final bool compact;
+
+  const DailyContextStrip({
+    super.key,
+    this.compact = false,
+  });
+
+  @override
+  ConsumerState<DailyContextStrip> createState() => _DailyContextStripState();
+}
+
+class _DailyContextStripState extends ConsumerState<DailyContextStrip> {
+  int _dayOffset = 0; // 0 = Hoje, 1 = Ontem, 2..4 = últimos 5 dias
+  bool _expanded = false;
+  final _noteCtrl = TextEditingController();
+  String _loadedNoteDateIso = '';
+
+  @override
+  void dispose() {
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+ DateTime _selectedDate() => DateTime.now().subtract(Duration(days: _dayOffset));
+
+  String _dayChipLabel(int offset, DateTime now) {
+    if (offset == 0) return 'Hoje';
+    if (offset == 1) return 'Ontem';
+    final dt = now.subtract(Duration(days: offset));
+    final dow = DateFormat('EEE', 'pt_BR').format(dt).replaceAll('.', '');
+    return '$dow${DateFormat('dd/MM').format(dt)}';
+  }
+
+  bool _hasCustomContext(DailyContext? ctx) {
+    if (ctx == null) return false;
+    return ctx.weather != kWeatherNormal ||
+        ctx.eveningSupervisorDiscount ||
+        ctx.isAnomaly ||
+        (ctx.labNote != null && ctx.labNote!.trim().isNotEmpty);
+  }
+
+  (Color, Color, IconData) _weatherStyle(String weather) => switch (weather) {
+        kWeatherChuva => (AppColors.weatherChuva, AppColors.weatherChuvaSoft, Icons.grain),
+        kWeatherTempestade => (
+            AppColors.weatherTempestade,
+            AppColors.weatherTempestadeSoft,
+            Icons.thunderstorm_outlined,
+          ),
+        kWeatherFerias => (
+            AppColors.calendarFerias,
+            AppColors.calendarFeriasSoft,
+            Icons.beach_access_outlined,
+          ),
+        _ => (AppColors.weatherNormal, AppColors.weatherNormalSoft, Icons.wb_sunny_outlined),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final selectedDt = _selectedDate();
+    final dateIso = formatIsoDate(selectedDt);
+    final specialDay = SpHolidaysCalendar.getSpecialDay(selectedDt);
+    final allContexts = ref.watch(allDailyContextsStreamProvider).valueOrNull ?? [];
+    final ctxMap = {for (final c in allContexts) c.dateIso: c};
+    final ctx = ctxMap[dateIso];
+
+    final weather = ctx?.weather ?? kWeatherNormal;
+    final eveningDiscount = ctx?.eveningSupervisorDiscount ?? false;
+    final isAnomaly = ctx?.isAnomaly ?? false;
+    final anomalyReason = ctx?.anomalyReason;
+    final labNote = ctx?.labNote ?? '';
+
+    if (_loadedNoteDateIso != dateIso) {
+      _loadedNoteDateIso = dateIso;
+      _noteCtrl.text = labNote;
+    }
+
+    final (wColor, wBg, wIcon) = _weatherStyle(weather);
+    final weatherLabel = kWeatherLabels[weather] ?? 'Normal';
+
+    return Card(
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: widget.compact ? 12 : 16,
+          vertical: widget.compact ? 10 : 12,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Cabeçalho com título, resumo atual e botão expandir
+            InkWell(
+              onTap: () => setState(() => _expanded = !_expanded),
+              borderRadius: BorderRadius.circular(8),
+              child: Row(
+                children: [
+                  Icon(wIcon, size: 18, color: wColor),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'Diário da Padaria',
+                    style: AppTextStyles.itemPrimary,
+                  ),
+                  const Spacer(),
+                  AppStatusBadge(label: weatherLabel, color: wColor, backgroundColor: wBg, fontSize: 11),
+                  if (specialDay != null) ...[
+                    const SizedBox(width: 6),
+                    const AppStatusBadge(
+                      label: 'Feriado SP',
+                      color: AppColors.calendarFeriado,
+                      backgroundColor: AppColors.calendarFeriadoSoft,
+                      fontSize: 10.5,
+                    ),
+                  ],
+                  if (eveningDiscount) ...[
+                    const SizedBox(width: 6),
+                    const AppStatusBadge(
+                      label: 'Desc. Noturno',
+                      color: AppColors.info,
+                      backgroundColor: AppColors.infoSoft,
+                      fontSize: 10.5,
+                    ),
+                  ],
+                  if (isAnomaly) ...[
+                    const SizedBox(width: 6),
+                    const AppStatusBadge(
+                      label: 'Atípico',
+                      color: AppColors.danger,
+                      backgroundColor: AppColors.dangerSoft,
+                      fontSize: 10.5,
+                    ),
+                  ],
+                  const SizedBox(width: 4),
+                  Icon(
+                    _expanded ? Icons.expand_less : Icons.expand_more,
+                    size: 20,
+                    color: AppColors.textMuted,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+
+            // Seletor horizontal de 5 dias (Hoje, Ontem + 3 dias anteriores)
+            SizedBox(
+              height: 36,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: 5,
+                separatorBuilder: (_, _) => const SizedBox(width: 6),
+                itemBuilder: (_, offset) {
+                  final dt = now.subtract(Duration(days: offset));
+                  final iso = formatIsoDate(dt);
+                  final selected = _dayOffset == offset;
+                  final dayCtx = ctxMap[iso];
+                  final hasData = _hasCustomContext(dayCtx) || SpHolidaysCalendar.isSpecialDay(dt);
+                  final dotColor = selected
+                      ? Colors.white
+                      : (dayCtx != null && dayCtx.weather != kWeatherNormal)
+                          ? _weatherStyle(dayCtx.weather).$1
+                          : SpHolidaysCalendar.isSpecialDay(dt)
+                              ? AppColors.calendarFeriado
+                              : AppColors.diaRed;
+                  return ChoiceChip(
+                    visualDensity: VisualDensity.compact,
+                    label: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_dayChipLabel(offset, now), style: const TextStyle(fontSize: 11.5)),
+                        if (hasData) ...[
+                          const SizedBox(width: 5),
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+                          ),
+                        ],
+                      ],
+                    ),
+                    selected: selected,
+                    onSelected: (_) => setState(() {
+                      _dayOffset = offset;
+                      _expanded = true;
+                    }),
+                  );
+                },
+              ),
+            ),
+
+            // Painel expansível de edição do contexto daquele dia
+            if (_expanded) ...[
+              const Divider(height: 18),
+              if (specialDay != null) ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: AppStatusBadge(
+                    icon: Icons.event_outlined,
+                    label: '${specialDay.typeLabel}:${specialDay.name}',
+                    color: AppColors.calendarFeriado,
+                    backgroundColor: AppColors.calendarFeriadoSoft,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text('Clima / Contexto:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  ...kWeatherLabels.entries.map((e) {
+                    final (c, bg, ic) = _weatherStyle(e.key);
+                    final isSel = weather == e.key;
+                    return ChoiceChip(
+                      visualDensity: VisualDensity.compact,
+                      showCheckmark: false,
+                      selectedColor: c,
+                      backgroundColor: bg,
+                      side: BorderSide(color: c.withValues(alpha: 0.4)),
+                      avatar: Icon(ic, size: 15, color: isSel ? Colors.white : c),
+                      label: Text(
+                        e.value,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: isSel ? Colors.white : c,
+                        ),
+                      ),
+                      selected: isSel,
+                      onSelected: (_) => ref.read(dailyContextServiceProvider).saveContext(
+                            dateIso: dateIso,
+                            weather: e.key,
+                          ),
+                    );
+                  }),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 12,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  FilterChip(
+                    visualDensity: VisualDensity.compact,
+                    label: const Text('Desconto Noturno (24h)', style: TextStyle(fontSize: 12)),
+                    selected: eveningDiscount,
+                    onSelected: (v) => ref.read(dailyContextServiceProvider).saveContext(
+                          dateIso: dateIso,
+                          eveningDiscount: v,
+                        ),
+                  ),
+                  FilterChip(
+                    visualDensity: VisualDensity.compact,
+                    label: const Text('Dia Atípico / Anomalia', style: TextStyle(fontSize: 12)),
+                    selected: isAnomaly,
+                    onSelected: (v) => ref.read(dailyContextServiceProvider).saveContext(
+                          dateIso: dateIso,
+                          isAnomaly: v,
+                          anomalyReason: v ? (anomalyReason ?? kAnomalyReasons.first) : null,
+                          clearAnomalyReason: !v,
+                        ),
+                  ),
+                ],
+              ),
+              if (isAnomaly) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: kAnomalyReasons.map((reason) {
+                    return ChoiceChip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text(reason, style: const TextStyle(fontSize: 11.5)),
+                      selected: anomalyReason == reason,
+                      onSelected: (_) => ref.read(dailyContextServiceProvider).saveContext(
+                            dateIso: dateIso,
+                            isAnomaly: true,
+                            anomalyReason: reason,
+                          ),
+                    );
+                  }).toList(),
+                ),
+              ],
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _noteCtrl,
+                      decoration: const InputDecoration(
+                        hintText: 'Nota do dia (ex: forno atrasou, dia de pagamento)...',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: () async {
+                      await ref.read(dailyContextServiceProvider).saveContext(
+                            dateIso: dateIso,
+                            labNote: _noteCtrl.text,
+                            updateLabNote: true,
+                          );
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Diário do dia salvo.'),
+                            backgroundColor: AppColors.success,
+                          ),
+                        );
+                      }
+                    },
+                    child: const Text('Salvar'),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+===== FILE: lib\presentation\android\dashboard\android_dashboard_screen.dart =====
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../domain/services/alerts_service.dart';
+import '../../../domain/services/cleaning_service.dart';
+import '../../../domain/services/production_service.dart';
+import '../../shared/daily_context_strip.dart';
+import '../../shared/expiring_soon_card.dart';
+import '../../shared/ui_kit.dart';
+
+class AndroidDashboardScreen extends ConsumerWidget {
+  final ValueChanged<int> onOpenPadariaFpTab; // 0 = Fornada, 1 = Perda, 2 = Venda
+  final VoidCallback onOpenIndustrial;
+  final VoidCallback onOpenInventory;
+  final VoidCallback onOpenInventoryAudit;
+  final VoidCallback onOpenCleaning;
+  final VoidCallback onOpenAlerts;
+
+  const AndroidDashboardScreen({
+    super.key,
+    required this.onOpenPadariaFpTab,
+    required this.onOpenIndustrial,
+    required this.onOpenInventory,
+    required this.onOpenInventoryAudit,
+    required this.onOpenCleaning,
+    required this.onOpenAlerts,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = DateTime.now();
+    final todayIso = formatIsoDate(now);
+    final yesterdayIso = formatIsoDate(now.subtract(const Duration(days: 1)));
+    final dayFmt = DateFormat('dd/MM (EEE)', 'pt_BR');
+    final shortFmt = DateFormat('dd/MM');
+
+    final yesterdayVenda = ref.watch(vendaSummaryByDateProvider(yesterdayIso)).valueOrNull ?? [];
+    final todayFornada = ref.watch(fornadaByDateProvider(todayIso)).valueOrNull ?? [];
+    final todaySessions = ref.watch(sessionsByDateProvider(todayIso)).valueOrNull ?? [];
+    final liveAlerts = ref.watch(liveAlertsProvider).valueOrNull ?? [];
+    final invAlertsCount = ref.watch(inventoryAlertsProvider).length;
+    final expAlertsCount = ref.watch(expirationAlertsProvider).length;
+    final latestProd = ref.watch(painelLatestProductionProvider);
+    final allTasks = ref.watch(cleaningTasksStreamProvider).valueOrNull ?? [];
+    final allLogs = ref.watch(allCleaningLogsStreamProvider).valueOrNull ?? [];
+    final cleaningService = ref.read(cleaningServiceProvider);
+
+    final yFornada = yesterdayVenda.fold<int>(0, (s, e) => s + e.fornadaPacks);
+    final yPerda = yesterdayVenda.fold<int>(0, (s, e) => s + e.perdaPacks);
+    final yVenda = yesterdayVenda.fold<int>(0, (s, e) => s + e.vendaPacks);
+    final yLossPct = yFornada > 0 ? (yPerda / yFornada) * 100.0 : 0.0;
+
+    final tPacks = todayFornada.fold<int>(0, (s, e) => s + e.retailPacksQty);
+    final tBandejas = todayFornada.fold<int>(0, (s, e) => s + e.bandejasQty);
+
+    final criticalCount = liveAlerts.where((a) => a.severity == AlertSeverity.critico).length;
+
+    final dailyTasks = allTasks.where((t) => t.frequency == 'diaria').toList();
+    final dailyDone = dailyTasks.where((t) {
+      final log = cleaningService.findRelevantLog(task: t, allLogs: allLogs, selectedDate: now);
+      return log?.status == kCleaningStatusDone;
+    }).length;
+    final cleanProgress = dailyTasks.isEmpty ? 0.0 : dailyDone / dailyTasks.length;
+
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        WeeklyAuditReminderBanner(onOpenAudit: onOpenInventoryAudit),
+
+        const DailyContextStrip(compact: true),
+        const SizedBox(height: 10),
+
+        // 2x2 Grid de KPIs (Camada 2 & 4 + Números Tabulares)
+        Row(
+          children: [
+            Expanded(
+              child: _MobileKpiCard(
+                title: 'VENDA ONTEM',
+                value: '$yVenda pct',
+                subtitle: yFornada == 0
+                    ? 'Sem fornada'
+                    : 'Perda: ${yLossPct.toStringAsFixed(1).replaceAll('.', ',')}%',
+                icon: Icons.point_of_sale_outlined,
+                color: yLossPct > 15 ? AppColors.metricPerda : AppColors.metricVenda,
+                bgColor: yLossPct > 15 ? AppColors.metricPerdaSoft : AppColors.metricVendaSoft,
+                onTap: () => onOpenPadariaFpTab(2),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _MobileKpiCard(
+                title: 'FORNADA HOJE',
+                value: '$tPacks pct',
+                subtitle: '${todaySessions.length} sess. • ${tBandejas}b PF',
+                icon: Icons.local_fire_department_outlined,
+                color: AppColors.metricFornada,
+                bgColor: AppColors.metricFornadaSoft,
+                onTap: () => onOpenPadariaFpTab(0),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _MobileKpiCard(
+                title: 'ALERTAS',
+                value: '${liveAlerts.length}',
+                subtitle: '$invAlertsCount est. • $expAlertsCount val.',
+                icon: Icons.notifications_active_outlined,
+                color: criticalCount > 0 ? AppColors.danger : AppColors.warning,
+                bgColor: criticalCount > 0 ? AppColors.dangerSoft : AppColors.warningSoft,
+                onTap: onOpenAlerts,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _MobileKpiCard(
+                title: 'POP-14 HOJE',
+                value: '$dailyDone/${dailyTasks.length}',
+                subtitle: dailyDone == dailyTasks.length && dailyTasks.isNotEmpty
+                    ? '100% concluído'
+                    : 'Diária pendente',
+                icon: Icons.cleaning_services_outlined,
+                color: dailyDone == dailyTasks.length && dailyTasks.isNotEmpty
+                    ? AppColors.success
+                    : AppColors.info,
+                bgColor: dailyDone == dailyTasks.length && dailyTasks.isNotEmpty
+                    ? AppColors.successSoft
+                    : AppColors.infoSoft,
+                progress: cleanProgress,
+                onTap: onOpenCleaning,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        // Meta Mensal ≤ 15% + Perda Ind. do Mês (desde 07/12)
+        MonthLossGoalCard(
+          onOpenVenda: () => onOpenPadariaFpTab(2),
+          onOpenIndustrial: onOpenIndustrial,
+        ),
+        const SizedBox(height: 12),
+
+        ExpiringSoonCard(
+          onOpenIndustrial: onOpenIndustrial,
+          onOpenInventory: onOpenInventory,
+        ),
+        const SizedBox(height: 12),
+
+        // Últimas 2 Vendas & Perdas
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.history_outlined, size: 18, color: AppColors.info),
+                    const SizedBox(width: 6),
+                    const Expanded(
+                      child: Text('Últimas 2 Vendas & Perdas', style: AppTextStyles.sectionTitle),
+                    ),
+                    TextButton(
+                      onPressed: () => onOpenPadariaFpTab(2),
+                      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                      child: const Text('Venda'),
+                    ),
+                  ],
+                ),
+                const Divider(height: 12),
+                const Text('VENDAS RECENTES', style: AppTextStyles.microHeader),
+                const SizedBox(height: 6),
+                if (latestProd.latestTwoVendas.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 6),
+                    child: Text('Nenhuma venda calculada ainda.', style: AppTextStyles.bodySecondary),
+                  )
+                else
+                  ...latestProd.latestTwoVendas.map((recap) {
+                    final dt = parseIsoDate(recap.dateIso);
+                    final pctTxt = '${recap.lossPercent.toStringAsFixed(1).replaceAll('.', ',')}%';
+                    final lossColor = recap.lossPercent == 0
+                        ? AppColors.metricVenda
+                        : recap.lossPercent <= 15
+                            ? AppColors.info
+                            : AppColors.metricPerda;
+                    return InkWell(
+                      onTap: () => onOpenPadariaFpTab(2),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(dayFmt.format(dt), style: AppTextStyles.itemPrimary.copyWith(fontSize: 13.5)),
+                                  Text(
+                                    'Fornada: ${recap.fornadaPacks} • Perda: ${recap.perdaPacks} pct',
+                                    style: AppTextStyles.bodySecondary,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              '${recap.vendaPacks} pct',
+                              style: AppTextStyles.metricNumber(
+                                fontSize: 13.5,
+                                color: AppColors.metricVenda,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            AppStatusBadge(
+                              label: pctTxt,
+                              color: lossColor,
+                              backgroundColor: lossColor.withValues(alpha: 0.12),
+                              fontSize: 10.5,
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                const Divider(height: 16),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text('ÚLTIMAS 2 PERDAS REGISTRADAS', style: AppTextStyles.microHeader),
+                    ),
+                    InkWell(
+                      onTap: () => onOpenPadariaFpTab(1),
+                      child: const Text(
+                        'Ver Perdas',
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.diaRed),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                if (latestProd.latestTwoPerdas.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 6),
+                    child: Text('Nenhuma perda registrada.', style: AppTextStyles.bodySecondary),
+                  )
+                else
+                  ...latestProd.latestTwoPerdas.map((rec) {
+                    final e = rec.entry;
+                    final prod = rec.product;
+                    final isPF = isPaoFrancesProduct(prod);
+                    final uppTxt = (isPF && e.unitsPerPack != null) ? ' • ${e.unitsPerPack} un./emb.' : '';
+                    return InkWell(
+                      onTap: () => onOpenPadariaFpTab(1),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    prod?.name ?? 'Produto',
+                                    style: AppTextStyles.itemPrimary.copyWith(fontSize: 13.5),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  Text(
+                                    '${shortFmt.format(parseIsoDate(e.loggedDate))} • ${e.cause}$uppTxt',
+                                    style: AppTextStyles.bodySecondary,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              '-${e.retailPacksQty} pct',
+                              style: AppTextStyles.metricNumber(
+                                fontSize: 13,
+                                color: AppColors.metricPerda,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Ações Rápidas de Piso (1 único CTA vermelho + botões tonais/contorno)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Ações Rápidas', style: AppTextStyles.sectionTitle),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () => onOpenPadariaFpTab(0),
+                        icon: const Icon(Icons.local_fire_department, size: 18),
+                        label: const Text('Fornada'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: AppTonalButton(
+                        label: 'Perda',
+                        icon: Icons.delete_outline,
+                        color: AppColors.metricPerda,
+                        backgroundColor: AppColors.metricPerdaSoft,
+                        onPressed: () => onOpenPadariaFpTab(1),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: onOpenIndustrial,
+                        icon: const Icon(Icons.bakery_dining_outlined, size: 18),
+                        label: const Text('Industriais'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: onOpenInventory,
+                        icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                        label: const Text('Inventário'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Top 5 Alertas Prioritários
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.priority_high, size: 18, color: AppColors.diaRed),
+                    const SizedBox(width: 6),
+                    const Expanded(
+                      child: Text('Alertas Prioritários', style: AppTextStyles.sectionTitle),
+                    ),
+                    if (liveAlerts.isNotEmpty)
+                      TextButton(
+                        onPressed: onOpenAlerts,
+                        child: const Text('Ver todos'),
+                      ),
+                  ],
+                ),
+                const Divider(height: 12),
+                if (liveAlerts.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Center(
+                      child: Text('Nenhum alerta pendente no momento.', style: AppTextStyles.bodySecondary),
+                    ),
+                  )
+                else
+                  ...liveAlerts.take(5).map((alert) {
+                    final color = switch (alert.severity) {
+                      AlertSeverity.critico => AppColors.danger,
+                      AlertSeverity.urgente => AppColors.urgentOrange,
+                      AlertSeverity.atencao => AppColors.warning,
+                      AlertSeverity.aviso => AppColors.info,
+                    };
+                    final domainTag = alert.isInventoryAlert
+                        ? 'Estoque'
+                        : alert.isExpirationAlert
+                            ? 'Validade'
+                            : 'Rotina';
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      onTap: onOpenAlerts,
+                      leading: Icon(Icons.circle, size: 10, color: color),
+                      title: Text(
+                        alert.title,
+                        style: AppTextStyles.itemPrimary.copyWith(fontSize: 13),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        '[$domainTag] ${alert.detail}',
+                        style: AppTextStyles.bodySecondary,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: const Icon(Icons.chevron_right, size: 18, color: AppColors.textMuted),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MobileKpiCard extends StatelessWidget {
+  final String title;
+  final String value;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+  final Color bgColor;
+  final double? progress;
+  final VoidCallback onTap;
+
+  const _MobileKpiCard({
+    required this.title,
+    required this.value,
+    required this.subtitle,
+    required this.icon,
+    required this.color,
+    required this.bgColor,
+    this.progress,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(7)),
+                    child: Icon(icon, color: color, size: 16),
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: AppTextStyles.microHeader.copyWith(fontSize: 10),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(value, style: AppTextStyles.heroKpi(color: color, compact: true)),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: AppTextStyles.bodySecondary.copyWith(fontSize: 11.5),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (progress != null) ...[
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 5,
+                    backgroundColor: AppColors.background,
+                    color: color,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+===== FILE: lib\presentation\windows\analytics\analytics_screen.dart =====
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../domain/services/alerts_service.dart';
+import '../../../domain/services/analytics_service.dart';
+import '../../../domain/services/daily_context_service.dart';
+import '../../../domain/services/inventory_service.dart';
+import '../../../domain/services/production_service.dart';
+import '../../shared/ui_kit.dart';
+
+class AnalyticsScreen extends ConsumerStatefulWidget {
+  const AnalyticsScreen({super.key});
+
+  @override
+  ConsumerState<AnalyticsScreen> createState() => _AnalyticsScreenState();
+}
+
+class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> with SingleTickerProviderStateMixin {
+  late final TabController _tabController;
+  int _periodDays = 30;
+  bool _showWeeklyAverages = false;
+  String _weatherCategory = 'Todas';
+
+  static const List<Color> _causeColors = [
+    AppColors.metricPerda,
+    AppColors.warning,
+    AppColors.info,
+    AppColors.weatherTempestade,
+    AppColors.calendarFerias,
+    AppColors.metricFornada,
+    AppColors.urgentOrange,
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 6, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  Color _lossColor(double pct) {
+    if (pct == 0) return AppColors.metricVenda;
+    if (pct <= 10) return AppColors.info;
+    if (pct <= 15) return AppColors.warning;
+    return AppColors.metricPerda;
+  }
+
+  Color _lossBg(double pct) {
+    if (pct == 0) return AppColors.metricVendaSoft;
+    if (pct <= 10) return AppColors.infoSoft;
+    if (pct <= 15) return AppColors.warningSoft;
+    return AppColors.metricPerdaSoft;
+  }
+
+  /// Camada 3: Cor exata de Clima / Calendário (mesma cor na legenda, faixa de fundo e pino)
+  (Color fg, Color soft) _contextPalette(String weatherKey, {bool isHoliday = false}) {
+    if (weatherKey == kWeatherTempestade) {
+      return (AppColors.weatherTempestade, AppColors.weatherTempestadeSoft);
+    }
+    if (weatherKey == kWeatherChuva) {
+      return (AppColors.weatherChuva, AppColors.weatherChuvaSoft);
+    }
+    if (weatherKey == kWeatherFerias) {
+      return (AppColors.calendarFerias, AppColors.calendarFeriasSoft);
+    }
+    if (isHoliday) {
+      return (AppColors.calendarFeriado, AppColors.calendarFeriadoSoft);
+    }
+    return (AppColors.weatherNormal, AppColors.weatherNormalSoft);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final snapshotAsync = ref.watch(analyticsSnapshotProvider(_periodDays));
+    final dayZeroFmt = DateFormat('dd/MM/yyyy');
+
+    return snapshotAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, _) => Center(child: Text('Erro ao calcular análises: $e')),
+      data: (snap) => Column(
+        children: [
+          // Barra de Período + Selo Dia Zero + KPIs Gerais (Camada 2 + Tabular)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                children: [
+                  const Icon(Icons.date_range_outlined, size: 18, color: AppColors.diaRed),
+                  const SizedBox(width: 8),
+                  const Text('Período:', style: AppTextStyles.itemPrimary),
+                  const SizedBox(width: 10),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final d in [7, 14, 30, 90])
+                        ChoiceChip(
+                          label: Text('${d}d'),
+                          selected: _periodDays == d,
+                          onSelected: (_) => setState(() => _periodDays = d),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(width: 10),
+                  AppStatusBadge(
+                    icon: Icons.flag_outlined,
+                    label: 'Base desde ${dayZeroFmt.format(snap.effectiveStartDate)}',
+                    color: AppColors.textSecondary,
+                    backgroundColor: AppColors.surfaceSubtle,
+                    fontSize: 11,
+                  ),
+                  const Spacer(),
+                  _miniKpi('FORNADA', '${snap.totalFornada} pct', AppColors.metricFornada),
+                  const SizedBox(width: 18),
+                  _miniKpi('VENDA', '${snap.totalVenda} pct', AppColors.metricVenda),
+                  const SizedBox(width: 18),
+                  _miniKpi(
+                    'PERDA',
+                    '${snap.totalPerda} (${snap.overallLossPercent.toStringAsFixed(1).replaceAll('.', ',')}%)',
+                    _lossColor(snap.overallLossPercent),
+                  ),
+                  const SizedBox(width: 18),
+                  _miniKpi(
+                    'POP-14',
+                    '${snap.overallCleaningCompliance.toStringAsFixed(0)}%',
+                    snap.overallCleaningCompliance >= 90 ? AppColors.success : AppColors.warning,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // Abas da Central de Análises
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: TabBar(
+              controller: _tabController,
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              labelColor: AppColors.diaRed,
+              unselectedLabelColor: AppColors.textSecondary,
+              indicatorColor: AppColors.diaRed,
+              tabs: const [
+                Tab(icon: Icon(Icons.show_chart, size: 18), text: 'Tendência & Clima'),
+                Tab(icon: Icon(Icons.grid_on_outlined, size: 18), text: 'Mapa de Calor & Semana'),
+                Tab(icon: Icon(Icons.pie_chart_outline, size: 18), text: 'Perdas (3 Vias)'),
+                Tab(icon: Icon(Icons.bakery_dining_outlined, size: 18), text: 'Industriais (DV)'),
+                Tab(icon: Icon(Icons.kitchen_outlined, size: 18), text: '3 Freezers & Ruptura'),
+                Tab(icon: Icon(Icons.cleaning_services_outlined, size: 18), text: 'POP-14'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              children: [
+                _buildTrendAndWeatherTab(snap),
+                _buildHeatmapAndWeeklyTab(snap),
+                _buildLossDiagnosticsTab(snap),
+                _buildIndustrialHorizonTab(snap),
+                _buildFreezersAndBurnRateTab(snap),
+                _buildCleaningComplianceTab(snap),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// ABA 1: Tendência Diária (4 camadas sem colisão, eixo % à direita, faixas de Clima/Feriado/Férias) + Clima
+  Widget _buildTrendAndWeatherTab(AnalyticsSnapshot snap) {
+    final trend = snap.dailyTrend;
+    final hasTrendData = trend.any((t) => t.fornada > 0 || t.perda > 0);
+
+    double rawMaxFornada = 10.0;
+    double rawMaxLossPct = 0.0;
+    for (final t in trend) {
+      if (t.fornada > rawMaxFornada) rawMaxFornada = t.fornada.toDouble();
+      if (t.lossPercent > rawMaxLossPct) rawMaxLossPct = t.lossPercent;
+    }
+    // Arredonda o teto de Fornada em múltiplos de 20 (ou 10) para grade limpa
+    final step = rawMaxFornada > 40 ? 20.0 : 10.0;
+    final maxFornada = (((rawMaxFornada * 1.18) / step).ceil() * step).clamp(20.0, 9999.0);
+
+    // Escala dedicada para o eixo direito de % Perda (40%, 60% ou 100%)
+    final double lossAxisMax = rawMaxLossPct <= 35.0
+        ? 40.0
+        : rawMaxLossPct <= 55.0
+            ? 60.0
+            : 100.0;
+    final meta15Y = (15.0 / lossAxisMax) * maxFornada;
+
+    // Faixas verticais translúcidas por dia (Chuva / Tempestade / Férias / Feriado SP)
+    final verticalBands = <VerticalRangeAnnotation>[];
+    for (int i = 0; i < trend.length; i++) {
+      final pt = trend[i];
+      if (pt.weather != kWeatherNormal || pt.isHoliday) {
+        final (_, softBg) = _contextPalette(pt.weather, isHoliday: pt.isHoliday);
+        verticalBands.add(
+          VerticalRangeAnnotation(
+            x1: i - 0.42,
+            x2: i + 0.42,
+            color: softBg.withValues(alpha: 0.72),
+          ),
+        );
+      }
+    }
+
+    final weatherPoints = snap.weatherByCategory[_weatherCategory] ?? snap.weatherByCategory['Todas'] ?? [];
+    double maxWeatherY = 10.0;
+    for (final w in weatherPoints) {
+      if (w.avgVenda > maxWeatherY) maxWeatherY = w.avgVenda;
+      if (w.avgPerda > maxWeatherY) maxWeatherY = w.avgPerda;
+    }
+    maxWeatherY = (maxWeatherY * 1.25).ceilToDouble();
+
+    return ListView(
+      children: [
+        // 1. Gráfico de Tendência Diária — Métricas (Camada 2) separadas de Clima & Calendário (Camada 3)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppSectionHeader(
+                  title: 'Tendência Diária — Fornada vs. % Perda (${trend.length} dia[s] desde ${DateFormat('dd/MM').format(snap.effectiveStartDate)})',
+                  subtitle: 'Linhas mostram produção e % de perda (eixo direito). Faixas verticais e pinos destacam Clima, Feriado SP e Férias.',
+                ),
+                const SizedBox(height: 12),
+
+                // Legenda em 2 blocos claros: Métricas (esq) | Clima & Calendário (dir)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Wrap(
+                    spacing: 14,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('MÉTRICAS', style: AppTextStyles.microHeader),
+                          SizedBox(width: 8),
+                          AppLegendPill(
+                            label: 'Fornada (pct)',
+                            color: AppColors.metricFornada,
+                            backgroundColor: AppColors.metricFornadaSoft,
+                            style: AppLegendStyle.solidLine,
+                          ),
+                          SizedBox(width: 6),
+                          AppLegendPill(
+                            label: '% Perda (eixo dir.)',
+                            color: AppColors.metricPerda,
+                            backgroundColor: AppColors.metricPerdaSoft,
+                            style: AppLegendStyle.dashedLine,
+                          ),
+                          SizedBox(width: 6),
+                          AppLegendPill(
+                            label: 'Meta 15%',
+                            color: AppColors.metricGoalLine,
+                            backgroundColor: AppColors.surface,
+                            style: AppLegendStyle.dashedLine,
+                          ),
+                        ],
+                      ),
+                      Container(width: 1, height: 18, color: AppColors.border),
+                      const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('CLIMA & CALENDÁRIO', style: AppTextStyles.microHeader),
+                          SizedBox(width: 8),
+                          AppLegendPill(
+                            label: 'Normal',
+                            color: AppColors.weatherNormal,
+                            backgroundColor: AppColors.weatherNormalSoft,
+                          ),
+                          SizedBox(width: 6),
+                          AppLegendPill(
+                            label: 'Chuva',
+                            color: AppColors.weatherChuva,
+                            backgroundColor: AppColors.weatherChuvaSoft,
+                          ),
+                          SizedBox(width: 6),
+                          AppLegendPill(
+                            label: 'Tempestade',
+                            color: AppColors.weatherTempestade,
+                            backgroundColor: AppColors.weatherTempestadeSoft,
+                          ),
+                          SizedBox(width: 6),
+                          AppLegendPill(
+                            label: 'Feriado SP',
+                            color: AppColors.calendarFeriado,
+                            backgroundColor: AppColors.calendarFeriadoSoft,
+                          ),
+                          SizedBox(width: 6),
+                          AppLegendPill(
+                            label: 'Férias',
+                            color: AppColors.calendarFerias,
+                            backgroundColor: AppColors.calendarFeriasSoft,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+
+                SizedBox(
+                  height: 245,
+                  child: !hasTrendData
+                      ? const Center(
+                          child: Text(
+                            'Lance Fornadas e Perdas a partir de 07/12/2026 para visualizar a tendência diária.',
+                            style: AppTextStyles.bodySecondary,
+                          ),
+                        )
+                      : LineChart(
+                          LineChartData(
+                            minX: -0.5,
+                            maxX: (trend.length - 1) + 0.5,
+                            minY: 0,
+                            maxY: maxFornada,
+                            rangeAnnotations: RangeAnnotations(
+                              verticalRangeAnnotations: verticalBands,
+                            ),
+                            extraLinesData: ExtraLinesData(
+                              horizontalLines: [
+                                HorizontalLine(
+                                  y: meta15Y,
+                                  color: AppColors.metricGoalLine.withValues(alpha: 0.75),
+                                  strokeWidth: 1.3,
+                                  dashArray: [6, 4],
+                                  label: HorizontalLineLabel(
+                                    show: true,
+                                    alignment: Alignment.topRight,
+                                    padding: const EdgeInsets.only(right: 4, bottom: 2),
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textMuted,
+                                    ),
+                                    labelResolver: (_) => 'Meta 15%',
+                                  ),
+                                ),
+                              ],
+                            ),
+                            gridData: FlGridData(
+                              show: true,
+                              drawVerticalLine: false,
+                              horizontalInterval: maxFornada / 4,
+                              getDrawingHorizontalLine: (_) =>
+                                  const FlLine(color: AppColors.border, strokeWidth: 1),
+                            ),
+                            borderData: FlBorderData(
+                              show: true,
+                              border: const Border(
+                                bottom: BorderSide(color: AppColors.border),
+                                left: BorderSide(color: AppColors.border),
+                                right: BorderSide(color: AppColors.border),
+                              ),
+                            ),
+                            lineTouchData: LineTouchData(
+                              touchTooltipData: LineTouchTooltipData(
+                                getTooltipColor: (_) => AppColors.sidebarBg,
+                                getTooltipItems: (spots) {
+                                  return spots.map((s) {
+                                    final idx = s.x.round();
+                                    if (idx < 0 || idx >= trend.length) return null;
+                                    final pt = trend[idx];
+                                    final dt = DateFormat('dd/MM (EEE)', 'pt_BR').format(pt.date);
+                                    if (s.barIndex == 0) {
+                                      final tags = <String>[
+                                        kWeatherLabels[pt.weather] ?? 'Normal',
+                                        if (pt.isHoliday) pt.holidayName ?? 'Feriado SP',
+                                        if (pt.hasPromo) 'Promo/Desc.',
+                                        if (pt.eveningDiscount) 'Desc. Noturno',
+                                        if (pt.isAnomaly) 'Anomalia',
+                                      ];
+                                      return LineTooltipItem(
+                                        '$dt\nFornada: ${pt.fornada} pct • Venda: ${pt.venda} pct\n${tags.join(" • ")}',
+                                        const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      );
+                                    }
+                                    return LineTooltipItem(
+                                      'Perda: ${pt.perda} pct (${pt.lossPercent.toStringAsFixed(1).replaceAll('.', ',')}%)',
+                                      const TextStyle(
+                                        color: Color(0xFFFDA4AF),
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    );
+                                  }).toList();
+                                },
+                              ),
+                            ),
+                            titlesData: FlTitlesData(
+                              topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                              leftTitles: AxisTitles(
+                                axisNameWidget: const Text(
+                                  'Fornada (pct)',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.metricFornada,
+                                  ),
+                                ),
+                                axisNameSize: 18,
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  reservedSize: 36,
+                                  interval: maxFornada / 4,
+                                  getTitlesWidget: (v, _) => Text(
+                                    v.round().toString(),
+                                    style: AppTextStyles.codePill(
+                                      color: AppColors.metricFornada,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              rightTitles: AxisTitles(
+                                axisNameWidget: const Text(
+                                  '% Perda',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.metricPerda,
+                                  ),
+                                ),
+                                axisNameSize: 18,
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  reservedSize: 40,
+                                  interval: maxFornada / 4,
+                                  getTitlesWidget: (v, _) {
+                                    final pct = (v / maxFornada) * lossAxisMax;
+                                    return Padding(
+                                      padding: const EdgeInsets.only(left: 6),
+                                      child: Text(
+                                        '${pct.round()}%',
+                                        style: AppTextStyles.codePill(
+                                          color: AppColors.metricPerda,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              bottomTitles: AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  reservedSize: 30,
+                                  interval: 1,
+                                  getTitlesWidget: (v, _) {
+                                    if ((v - v.round()).abs() > 0.01) return const SizedBox.shrink();
+                                    final idx = v.round();
+                                    if (idx < 0 || idx >= trend.length) return const SizedBox.shrink();
+                                    final stepLbl = trend.length > 16 ? 3 : (trend.length > 10 ? 2 : 1);
+                                    if (idx % stepLbl != 0 && idx != trend.length - 1) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    final pt = trend[idx];
+                                    final isContext = pt.weather != kWeatherNormal || pt.isHoliday;
+                                    final (ctxColor, _) = _contextPalette(pt.weather, isHoliday: pt.isHoliday);
+                                    return Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Text(
+                                        DateFormat('dd/MM').format(pt.date),
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: isContext ? FontWeight.w800 : FontWeight.w500,
+                                          color: isContext ? ctxColor : AppColors.textSecondary,
+                                          fontFeatures: AppTextStyles.tabular,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                            lineBarsData: [
+                              // Linha 1: Fornada (pct) — Deep Slate com pontos pintados na cor exata do Clima/Calendário
+                              LineChartBarData(
+                                isCurved: true,
+                                preventCurveOverShooting: true,
+                                color: AppColors.metricFornada,
+                                barWidth: 2.6,
+                                belowBarData: BarAreaData(
+                                  show: true,
+                                  color: AppColors.metricFornada.withValues(alpha: 0.06),
+                                ),
+                                dotData: FlDotData(
+                                  show: true,
+                                  getDotPainter: (spot, _, _, idx) {
+                                    final pt = trend[idx];
+                                    final isContext = pt.weather != kWeatherNormal || pt.isHoliday;
+                                    final (ctxColor, _) = _contextPalette(pt.weather, isHoliday: pt.isHoliday);
+                                    final dotColor = pt.isAnomaly
+                                        ? AppColors.danger
+                                        : isContext
+                                            ? ctxColor
+                                            : AppColors.weatherNormal;
+                                    return FlDotCirclePainter(
+                                      radius: isContext || pt.isAnomaly ? 5.2 : 3.2,
+                                      color: dotColor,
+                                      strokeColor: Colors.white,
+                                      strokeWidth: 1.8,
+                                    );
+                                  },
+                                ),
+                                spots: List.generate(
+                                  trend.length,
+                                  (i) => FlSpot(i.toDouble(), trend[i].fornada.toDouble()),
+                                ),
+                              ),
+
+                              // Linha 2: % Perda — Coral-Rose tracejado no eixo direito (0..lossAxisMax%)
+                              LineChartBarData(
+                                isCurved: true,
+                                preventCurveOverShooting: true,
+                                color: AppColors.metricPerda,
+                                barWidth: 2.2,
+                                dashArray: [6, 4],
+                                dotData: FlDotData(
+                                  show: trend.length <= 14,
+                                  getDotPainter: (spot, _, _, idx) => FlDotCirclePainter(
+                                    radius: 2.6,
+                                    color: AppColors.metricPerda,
+                                    strokeColor: Colors.white,
+                                    strokeWidth: 1.2,
+                                  ),
+                                ),
+                                spots: List.generate(
+                                  trend.length,
+                                  (i) => FlSpot(
+                                    i.toDouble(),
+                                    (trend[i].lossPercent.clamp(0.0, lossAxisMax) / lossAxisMax) * maxFornada,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                ),
+
+                // Notas recentes do Diário da Padaria
+                if (trend.any((t) => (t.labNote ?? '').isNotEmpty || t.isAnomaly)) ...[
+                  const Divider(height: 22),
+                  const Text('NOTAS & EVENTOS NO DIÁRIO DA PADARIA', style: AppTextStyles.microHeader),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: trend
+                        .where((t) => (t.labNote ?? '').isNotEmpty || t.isAnomaly)
+                        .toList()
+                        .reversed
+                        .take(8)
+                        .map((t) {
+                      final dt = DateFormat('dd/MM').format(t.date);
+                      final detail = [
+                        if (t.isAnomaly) t.anomalyReason ?? 'Anomalia',
+                        if ((t.labNote ?? '').isNotEmpty) t.labNote!,
+                      ].join(' — ');
+                      return AppStatusBadge(
+                        label: '$dt: $detail',
+                        color: t.isAnomaly ? AppColors.danger : AppColors.textPrimary,
+                        backgroundColor: t.isAnomaly ? AppColors.dangerSoft : AppColors.surfaceSubtle,
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 2. Impacto do Clima & Contexto (Normal vs Chuva vs Tempestade vs Férias)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppSectionHeader(
+                  title: 'Impacto do Clima & Calendário — Normal × Chuva × Tempestade × Férias',
+                  subtitle: 'Média diária de Venda (Esmeralda) e Perda (Coral) por contexto registrado no Diário.',
+                  trailing: const Wrap(
+                    spacing: 6,
+                    children: [
+                      AppLegendPill(
+                        label: 'Venda média',
+                        color: AppColors.metricVenda,
+                        backgroundColor: AppColors.metricVendaSoft,
+                      ),
+                      AppLegendPill(
+                        label: 'Perda média',
+                        color: AppColors.metricPerda,
+                        backgroundColor: AppColors.metricPerdaSoft,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: ['Todas', ...kProductCategories]
+                        .map(
+                          (cat) => Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              visualDensity: VisualDensity.compact,
+                              label: Text(cat, style: const TextStyle(fontSize: 12)),
+                              selected: _weatherCategory == cat,
+                              onSelected: (_) => setState(() => _weatherCategory = cat),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: SizedBox(
+                        height: 210,
+                        child: BarChart(
+                          BarChartData(
+                            maxY: maxWeatherY,
+                            gridData: FlGridData(
+                              show: true,
+                              drawVerticalLine: false,
+                              getDrawingHorizontalLine: (_) =>
+                                  const FlLine(color: AppColors.border, strokeWidth: 1),
+                            ),
+                            borderData: FlBorderData(show: false),
+                            titlesData: FlTitlesData(
+                              topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                              rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                              leftTitles: AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  reservedSize: 36,
+                                  getTitlesWidget: (v, _) => Text(
+                                    v.toInt().toString(),
+                                    style: AppTextStyles.codePill(color: AppColors.textMuted, fontSize: 11),
+                                  ),
+                                ),
+                              ),
+                              bottomTitles: AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  reservedSize: 28,
+                                  getTitlesWidget: (v, _) {
+                                    final idx = v.toInt();
+                                    if (idx < 0 || idx >= weatherPoints.length) return const SizedBox.shrink();
+                                    final pt = weatherPoints[idx];
+                                    final (ctxColor, _) = _contextPalette(pt.weatherKey);
+                                    return Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Text(
+                                        pt.label,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 12,
+                                          color: ctxColor,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                            barGroups: List.generate(weatherPoints.length, (i) {
+                              final pt = weatherPoints[i];
+                              return BarChartGroupData(
+                                x: i,
+                                barsSpace: 8,
+                                barRods: [
+                                  BarChartRodData(
+                                    toY: pt.avgVenda,
+                                    color: AppColors.metricVenda,
+                                    width: 22,
+                                    borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
+                                  ),
+                                  BarChartRodData(
+                                    toY: pt.avgPerda,
+                                    color: AppColors.metricPerda,
+                                    width: 22,
+                                    borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
+                                  ),
+                                ],
+                              );
+                            }),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 18),
+                    Expanded(
+                      flex: 2,
+                      child: Column(
+                        children: weatherPoints.map((pt) {
+                          final (ctxColor, ctxSoft) = _contextPalette(pt.weatherKey);
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: ctxSoft.withValues(alpha: 0.45),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: ctxColor.withValues(alpha: 0.25)),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 4,
+                                  height: 32,
+                                  decoration: BoxDecoration(
+                                    color: ctxColor,
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${pt.label} (${pt.daysCount} dia[s])',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13,
+                                          color: ctxColor,
+                                        ),
+                                      ),
+                                      Text(
+                                        pt.daysCount > 0
+                                            ? 'Média: ${pt.avgVenda.toStringAsFixed(1).replaceAll('.', ',')} venda • ${pt.avgPerda.toStringAsFixed(1).replaceAll('.', ',')} perda'
+                                            : 'Sem dias registrados',
+                                        style: AppTextStyles.bodySecondary,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                AppStatusBadge(
+                                  label: '${pt.lossPercent.toStringAsFixed(1).replaceAll('.', ',')}%',
+                                  color: _lossColor(pt.lossPercent),
+                                  backgroundColor: _lossBg(pt.lossPercent),
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// ABA 2: Mapa de Calor (Produto x Dia da Semana) + Padrão Semanal
+  Widget _buildHeatmapAndWeeklyTab(AnalyticsSnapshot snap) {
+    final points = snap.weekdayPattern;
+    double maxY = 10.0;
+    for (final pt in points) {
+      final v = _showWeeklyAverages ? pt.avgVenda : pt.totalVenda.toDouble();
+      final l = _showWeeklyAverages ? pt.avgPerda : pt.totalPerda.toDouble();
+      if (v > maxY) maxY = v;
+      if (l > maxY) maxY = l;
+    }
+    maxY = (maxY * 1.2).ceilToDouble();
+
+    return ListView(
+      children: [
+        // 1. Mapa de Calor de Perda (Produto x Dia da Semana)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppSectionHeader(
+                  title: 'Mapa de Calor de Perda — Produto × Dia da Semana (Top 15)',
+                  subtitle: 'Identifica vazamentos específicos de cada dia da semana por produto (desde ${DateFormat('dd/MM').format(snap.effectiveStartDate)}).',
+                  trailing: const Wrap(
+                    spacing: 6,
+                    children: [
+                      AppStatusBadge(label: '0%', color: AppColors.metricVenda, backgroundColor: AppColors.metricVendaSoft, fontSize: 10.5),
+                      AppStatusBadge(label: '≤10%', color: AppColors.info, backgroundColor: AppColors.infoSoft, fontSize: 10.5),
+                      AppStatusBadge(label: '≤15%', color: AppColors.warning, backgroundColor: AppColors.warningSoft, fontSize: 10.5),
+                      AppStatusBadge(label: '>15%', color: AppColors.metricPerda, backgroundColor: AppColors.metricPerdaSoft, fontSize: 10.5),
+                    ],
+                  ),
+                ),
+                const Divider(height: 18),
+                if (snap.heatmapRows.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 28),
+                    child: Center(
+                      child: Text(
+                        'Lance Fornadas e Perdas para preencher o Mapa de Calor.',
+                        style: AppTextStyles.bodySecondary,
+                      ),
+                    ),
+                  )
+                else
+                  Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          children: [
+                            const Expanded(
+                              flex: 4,
+                              child: Text('PRODUTO', style: AppTextStyles.microHeader),
+                            ),
+                            for (final lbl in kWeekdayShortLabels)
+                              Expanded(
+                                child: Text(
+                                  lbl.toUpperCase(),
+                                  textAlign: TextAlign.center,
+                                  style: AppTextStyles.microHeader,
+                                ),
+                              ),
+                            const SizedBox(
+                              width: 58,
+                              child: Text(
+                                'TOTAL',
+                                textAlign: TextAlign.right,
+                                style: AppTextStyles.microHeader,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ...snap.heatmapRows.map((row) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                flex: 4,
+                                child: Row(
+                                  children: [
+                                    AppCodeChip(code: row.product.scaleCode, fontSize: 11),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        row.product.name,
+                                        style: AppTextStyles.itemPrimary.copyWith(fontSize: 13),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              for (int d = 1; d <= 7; d++)
+                                Expanded(
+                                  child: Builder(
+                                    builder: (_) {
+                                      final cell = row.byWeekday[d];
+                                      final pct = cell?.lossPercent;
+                                      return Tooltip(
+                                        message: pct == null
+                                            ? '${kWeekdayShortLabels[d - 1]}: Sem fornada'
+                                            : '${kWeekdayShortLabels[d - 1]}: Fornada ${cell!.fornada} • Perda ${cell.perda} (${pct.toStringAsFixed(1)}%)',
+                                        child: Container(
+                                          margin: const EdgeInsets.symmetric(horizontal: 2),
+                                          padding: const EdgeInsets.symmetric(vertical: 5),
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            color: pct == null ? AppColors.surfaceSubtle : _lossBg(pct),
+                                            borderRadius: BorderRadius.circular(5),
+                                          ),
+                                          child: Text(
+                                            pct == null ? '—' : '${pct.toStringAsFixed(0)}%',
+                                            style: AppTextStyles.metricNumber(
+                                              fontSize: 11,
+                                              color: pct == null ? AppColors.textMuted : _lossColor(pct),
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              SizedBox(
+                                width: 58,
+                                child: Text(
+                                  '${row.overallLossPercent.toStringAsFixed(1).replaceAll('.', ',')}%',
+                                  textAlign: TextAlign.right,
+                                  style: AppTextStyles.metricNumber(
+                                    fontSize: 12,
+                                    color: _lossColor(row.overallLossPercent),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 2. Gráfico Padrão Semanal (Venda vs Perda)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppSectionHeader(
+                  title: _showWeeklyAverages
+                      ? 'Média Diária por Dia da Semana'
+                      : 'Acumulado por Dia da Semana (desde ${DateFormat('dd/MM').format(snap.effectiveStartDate)})',
+                  subtitle: 'Esmeralda: Venda (Fornada − Perda)  •  Coral: Perda',
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Acumulado'),
+                        selected: !_showWeeklyAverages,
+                        onSelected: (_) => setState(() => _showWeeklyAverages = false),
+                      ),
+                      const SizedBox(width: 6),
+                      ChoiceChip(
+                        label: const Text('Média / Dia'),
+                        selected: _showWeeklyAverages,
+                        onSelected: (_) => setState(() => _showWeeklyAverages = true),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  height: 210,
+                  child: snap.totalFornada == 0
+                      ? const Center(
+                          child: Text(
+                            'Lance Fornadas e Perdas para visualizar o Padrão Semanal.',
+                            style: AppTextStyles.bodySecondary,
+                          ),
+                        )
+                      : BarChart(
+                          BarChartData(
+                            maxY: maxY,
+                            barTouchData: BarTouchData(enabled: true),
+                            gridData: FlGridData(
+                              show: true,
+                              drawVerticalLine: false,
+                              getDrawingHorizontalLine: (_) =>
+                                  const FlLine(color: AppColors.border, strokeWidth: 1),
+                            ),
+                            borderData: FlBorderData(show: false),
+                            titlesData: FlTitlesData(
+                              topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                              rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                              leftTitles: AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  reservedSize: 38,
+                                  getTitlesWidget: (val, _) => Text(
+                                    val.toInt().toString(),
+                                    style: AppTextStyles.codePill(color: AppColors.textMuted, fontSize: 11),
+                                  ),
+                                ),
+                              ),
+                              bottomTitles: AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  reservedSize: 28,
+                                  getTitlesWidget: (val, _) {
+                                    final idx = val.toInt();
+                                    if (idx < 0 || idx >= points.length) return const SizedBox.shrink();
+                                    return Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Text(
+                                        points[idx].label,
+                                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                            barGroups: List.generate(points.length, (i) {
+                              final pt = points[i];
+                              final v = _showWeeklyAverages ? pt.avgVenda : pt.totalVenda.toDouble();
+                              final l = _showWeeklyAverages ? pt.avgPerda : pt.totalPerda.toDouble();
+                              return BarChartGroupData(
+                                x: i,
+                                barsSpace: 6,
+                                barRods: [
+                                  BarChartRodData(
+                                    toY: v,
+                                    color: AppColors.metricVenda,
+                                    width: 16,
+                                    borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                                  ),
+                                  BarChartRodData(
+                                    toY: l,
+                                    color: AppColors.metricPerda,
+                                    width: 16,
+                                    borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                                  ),
+                                ],
+                              );
+                            }),
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// ABA 3: Diagnóstico de Perdas 3 Vias (Demanda vs Execução vs Qualidade CD/Marca)
+  Widget _buildLossDiagnosticsTab(AnalyticsSnapshot snap) {
+    final w3 = snap.threeWayWaste;
+    final brands = snap.wasteByBrand.take(8).toList();
+    double maxBrandY = 5.0;
+    for (final b in brands) {
+      if (b.total > maxBrandY) maxBrandY = b.total.toDouble();
+    }
+    maxBrandY = (maxBrandY * 1.2).ceilToDouble();
+
+    return ListView(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _wasteBucketCard(
+                title: 'Erro de Demanda (Previsão)',
+                subtitle: 'Causa: Vencida',
+                packs: w3.demandPacks,
+                pct: w3.demandPct,
+                color: AppColors.warning,
+                bg: AppColors.warningSoft,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _wasteBucketCard(
+                title: 'Erro de Execução (Forno / Processo)',
+                subtitle: 'Queimada, Crua, Queda, Equipamento quebrado',
+                packs: w3.executionPacks,
+                pct: w3.executionPct,
+                color: AppColors.metricPerda,
+                bg: AppColors.metricPerdaSoft,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _wasteBucketCard(
+                title: 'Qualidade CD / Marca',
+                subtitle: 'Defeito de fabricação (rastreio CD)',
+                packs: w3.cdQualityPacks,
+                pct: w3.cdQualityPct,
+                color: AppColors.info,
+                bg: AppColors.infoSoft,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+
+        if (brands.isNotEmpty) ...[
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const AppSectionHeader(
+                    title: 'Perdas por Marca — Demanda × Execução × Qualidade CD',
+                    subtitle: 'Âmbar: Vencida (Demanda)  •  Coral: Execução/Forno  •  Azul: Defeito de Fabricação (CD)',
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    height: 190,
+                    child: BarChart(
+                      BarChartData(
+                        maxY: maxBrandY,
+                        gridData: FlGridData(
+                          show: true,
+                          drawVerticalLine: false,
+                          getDrawingHorizontalLine: (_) =>
+                              const FlLine(color: AppColors.border, strokeWidth: 1),
+                        ),
+                        borderData: FlBorderData(show: false),
+                        titlesData: FlTitlesData(
+                          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                          leftTitles: AxisTitles(
+                            sideTitles: SideTitles(
+                              showTitles: true,
+                              reservedSize: 34,
+                              getTitlesWidget: (v, _) => Text(
+                                v.toInt().toString(),
+                                style: AppTextStyles.codePill(color: AppColors.textMuted, fontSize: 11),
+                              ),
+                            ),
+                          ),
+                          bottomTitles: AxisTitles(
+                            sideTitles: SideTitles(
+                              showTitles: true,
+                              reservedSize: 28,
+                              getTitlesWidget: (v, _) {
+                                final idx = v.toInt();
+                                if (idx < 0 || idx >= brands.length) return const SizedBox.shrink();
+                                final name = brands[idx].brand;
+                                final short = name.length > 10 ? '${name.substring(0, 9)}.' : name;
+                                return Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Text(short,
+                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                        barGroups: List.generate(brands.length, (i) {
+                          final b = brands[i];
+                          final dEnd = b.demandPacks.toDouble();
+                          final eEnd = dEnd + b.executionPacks.toDouble();
+                          final cEnd = eEnd + b.cdQualityPacks.toDouble();
+                          return BarChartGroupData(
+                            x: i,
+                            barRods: [
+                              BarChartRodData(
+                                toY: cEnd,
+                                width: 26,
+                                borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                                rodStackItems: [
+                                  BarChartRodStackItem(0, dEnd, AppColors.warning),
+                                  BarChartRodStackItem(dEnd, eEnd, AppColors.metricPerda),
+                                  BarChartRodStackItem(eEnd, cEnd, AppColors.info),
+                                ],
+                              ),
+                            ],
+                          );
+                        }),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 2,
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Perdas por Causa', style: AppTextStyles.sectionTitle),
+                      const Divider(height: 18),
+                      if (snap.causeBreakdown.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 40),
+                          child: Center(
+                            child: Text(
+                              'Nenhuma perda registrada neste período.',
+                              style: AppTextStyles.bodySecondary,
+                            ),
+                          ),
+                        )
+                      else ...[
+                        SizedBox(
+                          height: 190,
+                          child: PieChart(
+                            PieChartData(
+                              sectionsSpace: 2,
+                              centerSpaceRadius: 38,
+                              sections: List.generate(snap.causeBreakdown.length, (i) {
+                                final item = snap.causeBreakdown[i];
+                                final color = _causeColors[i % _causeColors.length];
+                                return PieChartSectionData(
+                                  value: item.packs.toDouble(),
+                                  color: color,
+                                  radius: 50,
+                                  title: '${item.sharePercent.toStringAsFixed(0)}%',
+                                  titleStyle: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                  ),
+                                );
+                              }),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        ...List.generate(snap.causeBreakdown.length, (index) {
+                          final item = snap.causeBreakdown[index];
+                          final color = _causeColors[index % _causeColors.length];
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 11,
+                                  height: 11,
+                                  decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(item.cause,
+                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                                ),
+                                Text(
+                                  '${item.packs} pct (${item.sharePercent.toStringAsFixed(1).replaceAll('.', ',')}%)',
+                                  style: AppTextStyles.metricNumber(fontSize: 12),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              flex: 3,
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Ranking de Produtos por % Perda', style: AppTextStyles.sectionTitle),
+                      const Divider(height: 18),
+                      if (snap.productDiagnostics.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 40),
+                          child: Center(
+                            child: Text(
+                              'Nenhum dado de produção/perda neste período.',
+                              style: AppTextStyles.bodySecondary,
+                            ),
+                          ),
+                        )
+                      else
+                        ...snap.productDiagnostics.take(15).map((row) {
+                          return Column(
+                            children: [
+                              ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                leading: AppCodeChip(code: row.product.scaleCode, fontSize: 11),
+                                title: Text(
+                                  '${row.product.name} (${row.product.brand})',
+                                  style: AppTextStyles.itemPrimary.copyWith(fontSize: 13.5),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                subtitle: Text(
+                                  'Fornada: ${row.fornadaPacks} • Venda: ${row.vendaPacks} • Perda: ${row.perdaPacks}'
+                                  '${row.perdaPacks > 0 ? " • Principal: ${row.topCause}" : ""}',
+                                  style: AppTextStyles.bodySecondary,
+                                ),
+                                trailing: AppStatusBadge(
+                                  label: '${row.lossPercent.toStringAsFixed(1).replaceAll('.', ',')}%',
+                                  color: _lossColor(row.lossPercent),
+                                  backgroundColor: _lossBg(row.lossPercent),
+                                ),
+                              ),
+                              const Divider(height: 1),
+                            ],
+                          );
+                        }),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// ABA 4: Horizonte DV & Taxa de Resgate — Pães Industriais
+  Widget _buildIndustrialHorizonTab(AnalyticsSnapshot snap) {
+    final ind = snap.industrialHorizon;
+    double maxY = 5.0;
+    for (final b in ind.liveBuckets) {
+      if (b.unitsCount > maxY) maxY = b.unitsCount.toDouble();
+    }
+    maxY = (maxY * 1.25).ceilToDouble();
+
+    Color bucketColor(String key) => switch (key) {
+          'vencido' => AppColors.danger,
+          'd0_2' => AppColors.urgentOrange,
+          'd3_5' => AppColors.weatherChuva,
+          'd6_10' => AppColors.info,
+          _ => AppColors.success,
+        };
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 3,
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AppSectionHeader(
+                    title: 'Horizonte de Validade (DV) — Prateleira Atual',
+                    subtitle: 'Total na prateleira: ${ind.totalActiveBatches} lote(s) • ${ind.totalActiveUnits} unidade(s)',
+                  ),
+                  const SizedBox(height: 20),
+                  Expanded(
+                    child: ind.totalActiveUnits == 0
+                        ? const AppEmptyState(
+                            icon: Icons.bakery_dining_outlined,
+                            title: 'Nenhum pão industrial ativo na prateleira',
+                            subtitle: 'Registre lotes em Pães Industriais ou pelo Scanner Android.',
+                          )
+                        : BarChart(
+                            BarChartData(
+                              maxY: maxY,
+                              gridData: FlGridData(
+                                show: true,
+                                drawVerticalLine: false,
+                                getDrawingHorizontalLine: (_) =>
+                                    const FlLine(color: AppColors.border, strokeWidth: 1),
+                              ),
+                              borderData: FlBorderData(show: false),
+                              titlesData: FlTitlesData(
+                                topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                                rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                                leftTitles: AxisTitles(
+                                  sideTitles: SideTitles(
+                                    showTitles: true,
+                                    reservedSize: 36,
+                                    getTitlesWidget: (v, _) => Text(
+                                      v.toInt().toString(),
+                                      style: AppTextStyles.codePill(color: AppColors.textMuted, fontSize: 11),
+                                    ),
+                                  ),
+                                ),
+                                bottomTitles: AxisTitles(
+                                  sideTitles: SideTitles(
+                                    showTitles: true,
+                                    reservedSize: 32,
+                                    getTitlesWidget: (v, _) {
+                                      final idx = v.toInt();
+                                      if (idx < 0 || idx >= ind.liveBuckets.length) return const SizedBox.shrink();
+                                      return Padding(
+                                        padding: const EdgeInsets.only(top: 6),
+                                        child: Text(
+                                          ind.liveBuckets[idx].label,
+                                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                              barGroups: List.generate(ind.liveBuckets.length, (i) {
+                                final b = ind.liveBuckets[i];
+                                return BarChartGroupData(
+                                  x: i,
+                                  barRods: [
+                                    BarChartRodData(
+                                      toY: b.unitsCount.toDouble(),
+                                      color: bucketColor(b.key),
+                                      width: 34,
+                                      borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                                    ),
+                                  ],
+                                );
+                              }),
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          flex: 2,
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Taxa de Resgate — Fluxo de Desconto (desde ${DateFormat('dd/MM').format(snap.effectiveStartDate)})',
+                    style: AppTextStyles.sectionTitle,
+                  ),
+                  const Divider(height: 18),
+                  if (ind.discountedBatchesPeriod == 0)
+                    const Expanded(
+                      child: Center(
+                        child: Text(
+                          'Nenhum lote entrou em Preço Reduzido / Vendido neste período.',
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.bodySecondary,
+                        ),
+                      ),
+                    )
+                  else ...[
+                    Center(
+                      child: Column(
+                        children: [
+                          Text(
+                            '${ind.rescueRatePercent.toStringAsFixed(0)}%',
+                            style: TextStyle(
+                              fontSize: 40,
+                              fontWeight: FontWeight.w800,
+                              fontFeatures: AppTextStyles.tabular,
+                              color: ind.rescueRatePercent >= 70 ? AppColors.success : AppColors.warning,
+                            ),
+                          ),
+                          const Text('das unidades reduzidas foram vendidas sem perda',
+                              style: AppTextStyles.bodySecondary),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    _statRow('Lotes no Fluxo de Desconto', '${ind.discountedBatchesPeriod}'),
+                    _statRow('Unidades Iniciais', '${ind.discountedInitialUnits} un'),
+                    _statRow('Vendidas / Resgatadas', '${ind.discountedRescuedUnits} un', color: AppColors.success),
+                    _statRow('Retiradas / Perda', '${ind.discountedRetiredUnits} un', color: AppColors.danger),
+                    const SizedBox(height: 14),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: (ind.rescueRatePercent / 100.0).clamp(0.0, 1.0),
+                        minHeight: 10,
+                        backgroundColor: AppColors.dangerSoft,
+                        color: AppColors.success,
+                      ),
+                    ),
+                  ],
+                  const Divider(height: 24),
+                  const Text('RESUMO POR FAIXA DE DV', style: AppTextStyles.microHeader),
+                  const SizedBox(height: 8),
+                  ...ind.liveBuckets.map(
+                    (b) => Padding(
+                      padding: const EdgeInsets.only(bottom: 5),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(color: bucketColor(b.key), borderRadius: BorderRadius.circular(3)),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(b.label, style: const TextStyle(fontSize: 12.5))),
+                          Text(
+                            '${b.unitsCount} un (${b.batchCount} lote[s])',
+                            style: AppTextStyles.metricNumber(fontSize: 12.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// ABA 5: Mapa dos 3 Freezers + Pacotes Abertos + Linha do Tempo de Ruptura
+  Widget _buildFreezersAndBurnRateTab(AnalyticsSnapshot snap) {
+    final cats = snap.freezerByCategory;
+    double maxCatY = 5.0;
+    for (final c in cats) {
+      if (c.total > maxCatY) maxCatY = c.total.toDouble();
+    }
+    maxCatY = (maxCatY * 1.2).ceilToDouble();
+
+    return ListView(
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 3,
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const AppSectionHeader(
+                        title: 'Mapa dos 3 Freezers por Categoria',
+                        subtitle: 'Ardósia: Freezer Padaria  •  Azul: Reserva Branco  •  Esmeralda: Reserva Vidro',
+                      ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        height: 210,
+                        child: BarChart(
+                          BarChartData(
+                            maxY: maxCatY,
+                            gridData: FlGridData(
+                              show: true,
+                              drawVerticalLine: false,
+                              getDrawingHorizontalLine: (_) =>
+                                  const FlLine(color: AppColors.border, strokeWidth: 1),
+                            ),
+                            borderData: FlBorderData(show: false),
+                            titlesData: FlTitlesData(
+                              topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                              rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                              leftTitles: AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  reservedSize: 34,
+                                  getTitlesWidget: (v, _) => Text(
+                                    v.toInt().toString(),
+                                    style: AppTextStyles.codePill(color: AppColors.textMuted, fontSize: 11),
+                                  ),
+                                ),
+                              ),
+                              bottomTitles: AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  reservedSize: 28,
+                                  getTitlesWidget: (v, _) {
+                                    final idx = v.toInt();
+                                    if (idx < 0 || idx >= cats.length) return const SizedBox.shrink();
+                                    final raw = cats[idx].category;
+                                    final short = raw.length > 9 ? '${raw.substring(0, 8)}.' : raw;
+                                    return Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Text(short,
+                                          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700)),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                            barGroups: List.generate(cats.length, (i) {
+                              final c = cats[i];
+                              final pEnd = c.padariaQty.toDouble();
+                              final bEnd = pEnd + c.brancoQty.toDouble();
+                              final vEnd = bEnd + c.vidroQty.toDouble();
+                              return BarChartGroupData(
+                                x: i,
+                                barRods: [
+                                  BarChartRodData(
+                                    toY: vEnd,
+                                    width: 24,
+                                    borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                                    rodStackItems: [
+                                      BarChartRodStackItem(0, pEnd, AppColors.metricFornada),
+                                      BarChartRodStackItem(pEnd, bEnd, AppColors.info),
+                                      BarChartRodStackItem(bEnd, vEnd, AppColors.metricVenda),
+                                    ],
+                                  ),
+                                ],
+                              );
+                            }),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              flex: 2,
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Transferências & Pós-Aberto', style: AppTextStyles.sectionTitle),
+                      const Divider(height: 16),
+                      if (snap.falseShortageProducts.isNotEmpty) ...[
+                        const Text(
+                          'Falsa Falta (0 na Padaria, mas há na Reserva):',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.warning),
+                        ),
+                        const SizedBox(height: 6),
+                        ...snap.falseShortageProducts.take(5).map(
+                              (pr) => Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: Text(
+                                  '• ${pr.name}: Branco ${pr.qtyReservaBranco} | Vidro ${pr.qtyReservaVidro}',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ),
+                            ),
+                        const Divider(height: 16),
+                      ],
+                      Text(
+                        'PACOTES ABERTOS ATIVOS (${snap.agingOpenBags.length})',
+                        style: AppTextStyles.microHeader,
+                      ),
+                      const SizedBox(height: 8),
+                      if (snap.agingOpenBags.isEmpty)
+                        const Text('Nenhum pacote aberto no momento.', style: AppTextStyles.bodySecondary)
+                      else
+                        ...snap.agingOpenBags.take(6).map((info) {
+                          final expired = info.daysUntilExpiry < 0;
+                          final color = expired
+                              ? AppColors.danger
+                              : info.isWarning
+                                  ? AppColors.warning
+                                  : AppColors.success;
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 5),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${info.product.name} (${info.daysOpen}d aberto)',
+                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                AppStatusBadge(
+                                  label: expired ? 'VENCIDO' : 'Vence ${info.daysUntilExpiry}d',
+                                  color: color,
+                                  backgroundColor: expired
+                                      ? AppColors.dangerSoft
+                                      : info.isWarning
+                                          ? AppColors.warningSoft
+                                          : AppColors.successSoft,
+                                  fontSize: 10.5,
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const AppSectionHeader(
+                  title: 'Linha do Tempo de Ruptura & Burn-Rate',
+                  subtitle: 'Itens em janela de reposição (14d Consumíveis • 10d Produtos), ordenados pelos que acabam primeiro.',
+                ),
+                const Divider(height: 16),
+                if (snap.stockoutTimeline.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Center(
+                      child: Text(
+                        'Nenhum produto ou consumível em risco de ruptura no momento.',
+                        style: AppTextStyles.bodySecondary,
+                      ),
+                    ),
+                  )
+                else
+                  ...snap.stockoutTimeline.map((item) {
+                    final maxLead = item.itemType == 'consumable'
+                        ? kConsumableFirstAlertDays.toDouble()
+                        : kProductFirstAlertDays.toDouble();
+                    final days = (item.daysRemainingEst ?? 0.0).clamp(0.0, maxLead);
+                    final fill = (days / maxLead).clamp(0.0, 1.0);
+                    final color = switch (item.severity) {
+                      AlertSeverity.critico => AppColors.danger,
+                      AlertSeverity.urgente => AppColors.urgentOrange,
+                      AlertSeverity.atencao => AppColors.warning,
+                      AlertSeverity.aviso => AppColors.info,
+                    };
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceSubtle,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(item.title, style: AppTextStyles.itemPrimary.copyWith(fontSize: 13.5)),
+                              ),
+                              Text(
+                                item.daysRemainingEst != null
+                                    ? '~${item.daysRemainingEst!.toStringAsFixed(1).replaceAll('.', ',')} dias'
+                                    : item.severity.stageLabel,
+                                style: AppTextStyles.metricNumber(fontSize: 12, color: color),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(item.detail, style: AppTextStyles.bodySecondary),
+                          const SizedBox(height: 6),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: fill == 0 ? 0.03 : fill,
+                              minHeight: 7,
+                              backgroundColor: AppColors.surface,
+                              color: color,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// ABA 6: Conformidade de Limpeza POP-14
+  Widget _buildCleaningComplianceTab(AnalyticsSnapshot snap) {
+    final brFmt = DateFormat('dd/MM/yyyy');
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 3,
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Taxa de Conformidade POP-14 (desde ${brFmt.format(snap.effectiveStartDate)})',
+                    style: AppTextStyles.sectionTitle,
+                  ),
+                  const Divider(height: 18),
+                  Expanded(
+                    child: ListView.separated(
+                      itemCount: snap.cleaningStats.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 12),
+                      itemBuilder: (context, index) {
+                        final stat = snap.cleaningStats[index];
+                        final pct = stat.compliancePercent;
+                        final color = pct >= 90
+                            ? AppColors.success
+                            : pct >= 70
+                                ? AppColors.warning
+                                : AppColors.danger;
+
+                        return Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceSubtle,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Text(stat.label, style: AppTextStyles.itemPrimary),
+                                  const Spacer(),
+                                  Text(
+                                    stat.evaluatedCount > 0
+                                        ? '${pct.toStringAsFixed(0)}% concluído no prazo'
+                                        : 'Sem registros no período',
+                                    style: AppTextStyles.metricNumber(fontSize: 12.5, color: color),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Concluídas: ${stat.doneCount}  •  Atrasadas: ${stat.delayedCount}  •  Folga: ${stat.dayOffCount}',
+                                style: AppTextStyles.bodySecondary,
+                              ),
+                              const SizedBox(height: 8),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(4),
+                                child: LinearProgressIndicator(
+                                  value: stat.evaluatedCount > 0 ? (pct / 100.0) : 0.0,
+                                  minHeight: 8,
+                                  backgroundColor: AppColors.surface,
+                                  color: color,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          flex: 2,
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Ocorrências de Atraso (POP-14)', style: AppTextStyles.sectionTitle),
+                  const Divider(height: 18),
+                  Expanded(
+                    child: snap.recentDelayLogs.isEmpty
+                        ? const Center(
+                            child: Text(
+                              'Nenhum atraso de limpeza registrado neste período.',
+                              textAlign: TextAlign.center,
+                              style: AppTextStyles.bodySecondary,
+                            ),
+                          )
+                        : ListView.separated(
+                            itemCount: snap.recentDelayLogs.length,
+                            separatorBuilder: (_, _) => const Divider(height: 1),
+                            itemBuilder: (context, index) {
+                              final log = snap.recentDelayLogs[index];
+                              final task = snap.taskMap[log.taskId];
+                              return ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(
+                                  '${task?.equipment ?? "Tarefa"} • ${brFmt.format(parseIsoDate(log.scheduledDate))}',
+                                  style: AppTextStyles.itemPrimary.copyWith(fontSize: 13),
+                                ),
+                                subtitle: Text(
+                                  log.delayNote ?? 'Sem observação registrada.',
+                                  style: const TextStyle(fontSize: 12, color: AppColors.warning),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _wasteBucketCard({
+    required String title,
+    required String subtitle,
+    required int packs,
+    required double pct,
+    required Color color,
+    required Color bg,
+  }) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(title, style: AppTextStyles.itemPrimary)),
+                AppStatusBadge(
+                  label: '${pct.toStringAsFixed(1).replaceAll('.', ',')}%',
+                  color: color,
+                  backgroundColor: bg,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text('$packs pct', style: AppTextStyles.heroKpi(color: color, compact: true)),
+            const SizedBox(height: 4),
+            Text(subtitle, style: AppTextStyles.bodySecondary),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _statRow(String label, String value, {Color? color}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: AppTextStyles.bodySecondary)),
+          Text(value, style: AppTextStyles.metricNumber(color: color ?? AppColors.textPrimary)),
+        ],
+      ),
+    );
+  }
+
+  Widget _miniKpi(String label, String value, Color color) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(label, style: AppTextStyles.microHeader.copyWith(fontSize: 10)),
+        const SizedBox(height: 2),
+        Text(value, style: AppTextStyles.metricNumber(color: color, fontSize: 13.5)),
+      ],
+    );
+  }
+}

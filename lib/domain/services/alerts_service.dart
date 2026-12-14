@@ -30,7 +30,6 @@ bool isStockAlertType(String itemType) => itemType == 'product' || itemType == '
 bool isValidityAlertType(String itemType) => !isStockAlertType(itemType);
 
 /// 4 Estágios de Alerta e Aviso (do mais grave para o inicial)
-/// Stage 4: Crítico | Stage 3: Urgente | Stage 2: Atenção | Stage 1: Aviso
 enum AlertSeverity { critico, urgente, atencao, aviso }
 
 /// Domínio do alerta (pipelines distintos: Estoque/Pedidos vs Validades/Vencimento vs Rotina)
@@ -52,8 +51,6 @@ extension AlertSeverityMeta on AlertSeverity {
       };
 }
 
-/// Calcula o estágio (1..4) para Consumíveis a partir de 14 dias:
-/// 14–10d: Aviso | 9–5d: Atenção | 4–2d: Urgente | <=1d: Crítico
 AlertSeverity classifyConsumableStage(double daysRemaining) {
   if (daysRemaining <= 1.0) return AlertSeverity.critico;
   if (daysRemaining <= 4.0) return AlertSeverity.urgente;
@@ -61,8 +58,6 @@ AlertSeverity classifyConsumableStage(double daysRemaining) {
   return AlertSeverity.aviso;
 }
 
-/// Calcula o estágio (1..4) para Produtos da Padaria a partir de 10 dias:
-/// 10–7d: Aviso | 6–4d: Atenção | 3–2d: Urgente | <=1d: Crítico
 AlertSeverity classifyProductStage(double daysRemaining) {
   if (daysRemaining <= 1.0) return AlertSeverity.critico;
   if (daysRemaining <= 3.0) return AlertSeverity.urgente;
@@ -80,7 +75,7 @@ class DetectedAlert {
   final int priorityTier; // 1 ou 2
   final double? daysRemainingEst;
   final bool canSendToOrderPipeline;
-  final String category; // Categoria do produto/consumível ou módulo de validade
+  final String category;
   final String? pipelineStatus; // null, 'aviso', 'pedido'
   final String? pipelineAlertId;
 
@@ -117,7 +112,6 @@ final alertsServiceProvider = Provider<AlertsService>((ref) {
   return AlertsService(db);
 });
 
-/// Histórico de abertura de consumíveis (para cálculo de Burn-Rate)
 final consumableOpenLogsStreamProvider = StreamProvider<List<ConsumableOpenLog>>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final query = db.select(db.consumableOpenLogs)
@@ -125,7 +119,6 @@ final consumableOpenLogsStreamProvider = StreamProvider<List<ConsumableOpenLog>>
   return query.watch();
 });
 
-/// Pipeline persistido de pedidos/alertas (Aviso, Pedido, Resolvido)
 final stockAlertsStreamProvider = StreamProvider<List<StockAlert>>((ref) {
   final db = ref.watch(appDatabaseProvider);
   final query = db.select(db.stockAlerts)
@@ -133,11 +126,10 @@ final stockAlertsStreamProvider = StreamProvider<List<StockAlert>>((ref) {
   return query.watch();
 });
 
-/// Motor reativo unificado de Alertas:
-/// - Respeita resoluções manuais (`Forçar Resolução` e `Recebido`) até que o estoque mude ou o item seja reaberto
-/// - Reflete estado ativo do pipeline (`Aviso` / `Pedido`) alterando nível/cor no painel de Estoque
-/// - Carrega `category` de cada produto e consumível para filtragem direta por categoria
-/// - Exclui Pães Industriais marcados como `vendido` ou `retirado`
+/// Motor reativo unificado de Alertas (v3.0.0):
+/// - Usa Rendimento empírico (productYieldMapProvider) para previsão real de ruptura de Produtos da Padaria
+/// - Em Pães Industriais, apenas lotes <= 3d e vencidos (janela 48h) entram no contador global de Alertas;
+///   avisos de 10d, 7d e 5d ficam organizados em Pães Industriais -> Perto de Vencimento sem poluir o badge
 final liveAlertsProvider = Provider<AsyncValue<List<DetectedAlert>>>((ref) {
   final productsAsync = ref.watch(productsStreamProvider);
   final consumablesAsync = ref.watch(consumablesStreamProvider);
@@ -148,6 +140,7 @@ final liveAlertsProvider = Provider<AsyncValue<List<DetectedAlert>>>((ref) {
   final tasksAsync = ref.watch(cleaningTasksStreamProvider);
   final cleaningLogsAsync = ref.watch(allCleaningLogsStreamProvider);
   final savedAlertsAsync = ref.watch(stockAlertsStreamProvider);
+  final yieldMap = ref.watch(productYieldMapProvider);
 
   if (productsAsync.isLoading ||
       consumablesAsync.isLoading ||
@@ -166,7 +159,6 @@ final liveAlertsProvider = Provider<AsyncValue<List<DetectedAlert>>>((ref) {
   final cleaningLogs = cleaningLogsAsync.valueOrNull ?? [];
   final savedAlerts = savedAlertsAsync.valueOrNull ?? [];
 
-  // Mapa do registro mais recente no pipeline por (itemType|itemId)
   final latestByKey = <String, StockAlert>{};
   for (final sa in savedAlerts) {
     final key = '${sa.itemType}|${sa.itemId}';
@@ -176,18 +168,15 @@ final liveAlertsProvider = Provider<AsyncValue<List<DetectedAlert>>>((ref) {
   bool isSuppressedByResolution(StockAlert? latest, DateTime itemUpdatedAt) {
     if (latest == null || latest.status != kAlertStatusResolvido) return false;
     final resolvedRef = latest.resolvedAt ?? latest.updatedAt;
-    // Permanece resolvido enquanto o estoque/item não for alterado após a resolução
     return !itemUpdatedAt.isAfter(resolvedRef.add(const Duration(seconds: 2)));
   }
 
   AlertSeverity effectiveSeverityForPipeline(AlertSeverity raw, StockAlert? latest) {
     if (latest == null) return raw;
     if (latest.status == kAlertStatusPedido) {
-      // Pedido já solicitado ao gerente/CD: reduz nível visual de alerta
       return AlertSeverity.aviso;
     }
     if (latest.status == kAlertStatusAviso && raw == AlertSeverity.critico) {
-      // Em acompanhamento (Aviso): reduz de Crítico para Atenção
       return AlertSeverity.atencao;
     }
     return raw;
@@ -217,7 +206,7 @@ final liveAlertsProvider = Provider<AsyncValue<List<DetectedAlert>>>((ref) {
 
   final alerts = <DetectedAlert>[];
 
-  // 1. Produtos da Padaria — Estoque / Pedido (1º alerta em 10 dias • 4 estágios)
+  // 1. Produtos da Padaria — Estoque / Pedido (usa Rendimento real quando disponível; fallback 1..4 pct)
   for (final p in products.where((e) => e.isActive)) {
     final latest = latestByKey['product|${p.id}'];
     if (isSuppressedByResolution(latest, p.updatedAt)) continue;
@@ -226,6 +215,7 @@ final liveAlertsProvider = Provider<AsyncValue<List<DetectedAlert>>>((ref) {
     final wasRecentlyBaked = bakedProductIds.contains(p.id);
     final activePipeStatus =
         (latest != null && latest.status != kAlertStatusResolvido) ? latest.status : null;
+    final yInfo = yieldMap[p.id];
 
     if (totalSealed == 0 && wasRecentlyBaked) {
       alerts.add(
@@ -242,7 +232,33 @@ final liveAlertsProvider = Provider<AsyncValue<List<DetectedAlert>>>((ref) {
           pipelineAlertId: activePipeStatus != null ? latest?.id : null,
         ),
       );
+    } else if (totalSealed > 0 &&
+        yInfo != null &&
+        yInfo.hasReliableYield &&
+        yInfo.avgDailyPacksBaked > 0) {
+      // Previsão empírica dinâmica: (pacotes fechados * rendimento real) / média diária assada
+      final estDays = (totalSealed * yInfo.packsPerBag!) / yInfo.avgDailyPacksBaked;
+      if (estDays <= kProductFirstAlertDays) {
+        final daysTxt = estDays.toStringAsFixed(1).replaceAll('.', ',');
+        final rendTxt = yInfo.packsPerBag!.toStringAsFixed(1).replaceAll('.', ',');
+        alerts.add(
+          DetectedAlert(
+            itemId: p.id,
+            itemType: 'product',
+            title: '${p.scaleCode} • ${p.name} (${p.brand})',
+            detail: 'Restam $totalSealed pct fechado(s) (~${daysTxt}d • Rend.: $rendTxt emb./pct) • '
+                'Padaria: ${p.qtyPadariaFechados}, Branco: ${p.qtyReservaBranco}, Vidro: ${p.qtyReservaVidro}.',
+            severity: effectiveSeverityForPipeline(classifyProductStage(estDays), latest),
+            priorityTier: 1,
+            daysRemainingEst: estDays,
+            category: p.category,
+            pipelineStatus: activePipeStatus,
+            pipelineAlertId: activePipeStatus != null ? latest?.id : null,
+          ),
+        );
+      }
     } else if (totalSealed > 0 && totalSealed <= 4) {
+      // Fallback inicial enquanto acumula dados de rendimento
       final estDays = switch (totalSealed) {
         1 => 1.0,
         2 => 3.0,
@@ -412,50 +428,34 @@ final liveAlertsProvider = Provider<AsyncValue<List<DetectedAlert>>>((ref) {
     }
   }
 
-  // 4. Pães Industriais — Validade DV (exclui 'vendido' e 'retirado')
+  // 4. Pães Industriais — Somente Urgente (<=3d), Crítico (<=1d) e Vencidos (48h) sobem ao badge global
   for (final b in industrial.where((e) => !isIndustrialBatchClosed(e.status))) {
+    final stage = classifyIndustrialWarning(b, now: now);
+    if (!stage.incrementsGlobalAlertBadge) continue;
+
     final exp = parseIsoDate(b.expiryDate);
     final days = exp.difference(today).inDays;
-    if (days < 0) {
-      alerts.add(
-        DetectedAlert(
-          itemId: b.id,
-          itemType: 'industrial',
-          title: 'Pão Industrial VENCIDO — ${b.name}',
-          detail:
-              'DV ${brFmt.format(exp)} (${days.abs()}d atrás) • ${b.quantity} un. Retirar e encerrar (Vendido ou Perda Ind.).',
-          severity: AlertSeverity.critico,
-          priorityTier: 1,
-          daysRemainingEst: 0,
-          canSendToOrderPipeline: false,
-          category: b.brand.isNotEmpty ? b.brand : 'Pães Industriais',
-        ),
-      );
-    } else if (days <= 3) {
-      final sev = days == 0
-          ? AlertSeverity.critico
-          : days <= 2
-              ? AlertSeverity.urgente
-              : AlertSeverity.atencao;
-      final stepHint = switch (b.status) {
-        kIndustrialStatusCarrinho => 'No Carrinho Desconto — aplicar Preço Reduzido.',
-        kIndustrialStatusReduzido => 'Em Preço Reduzido — encerrar como Vendido (0 perda) ou Perda.',
-        _ => 'Mover para o Carrinho de Desconto Próximo de Vencimento.',
-      };
-      alerts.add(
-        DetectedAlert(
-          itemId: b.id,
-          itemType: 'industrial',
-          title: 'DV Próximo — ${b.name}',
-          detail: 'DV ${brFmt.format(exp)} (${days == 0 ? "Vence hoje" : "em ${days}d"}) • ${b.quantity} un. $stepHint',
-          severity: sev,
-          priorityTier: 1,
-          daysRemainingEst: days.toDouble(),
-          canSendToOrderPipeline: false,
-          category: b.brand.isNotEmpty ? b.brand : 'Pães Industriais',
-        ),
-      );
-    }
+    final sev = stage == IndustrialWarningStage.urgente3d ? AlertSeverity.urgente : AlertSeverity.critico;
+    final stepName = kIndustrialPipelineLabels[b.status] ?? b.status;
+    final whenTxt = days < 0
+        ? 'Venceu há ${days.abs()}d (fecha auto em 48h)'
+        : days == 0
+            ? 'Vence hoje'
+            : 'em ${days}d';
+
+    alerts.add(
+      DetectedAlert(
+        itemId: b.id,
+        itemType: 'industrial',
+        title: days < 0 ? 'Pão Industrial VENCIDO — ${b.name}' : 'DV ${stage.shortLabel} — ${b.name}',
+        detail: 'DV ${brFmt.format(exp)} ($whenTxt) • ${b.quantity} un. • Etapa: $stepName. ${stage.actionPrompt}.',
+        severity: sev,
+        priorityTier: 1,
+        daysRemainingEst: days < 0 ? 0.0 : days.toDouble(),
+        canSendToOrderPipeline: false,
+        category: b.brand.isNotEmpty ? b.brand : 'Pães Industriais',
+      ),
+    );
   }
 
   // 5. Alarme Semanal Recorrente — Lavagem do Recipiente de Óleo (Domínio Rotina)
@@ -491,7 +491,6 @@ final liveAlertsProvider = Provider<AsyncValue<List<DetectedAlert>>>((ref) {
     }
   }
 
-  // Ordena: não tratados primeiro -> Severidade (Crítico -> Urgente -> Atenção -> Aviso) -> dias restantes
   alerts.sort((a, b) {
     if (a.isHandledInPipeline != b.isHandledInPipeline) {
       return a.isHandledInPipeline ? 1 : -1;
@@ -506,19 +505,16 @@ final liveAlertsProvider = Provider<AsyncValue<List<DetectedAlert>>>((ref) {
   return AsyncValue.data(alerts);
 });
 
-/// Somente Alertas de Estoque & Reposição (Produtos + Consumíveis — Pipeline de Pedidos)
 final inventoryAlertsProvider = Provider<List<DetectedAlert>>((ref) {
   final all = ref.watch(liveAlertsProvider).valueOrNull ?? [];
   return all.where((a) => a.isInventoryAlert).toList();
 });
 
-/// Somente Alertas de Validade / Vencimento (Pães Industriais DV + Pós-Aberto)
 final expirationAlertsProvider = Provider<List<DetectedAlert>>((ref) {
   final all = ref.watch(liveAlertsProvider).valueOrNull ?? [];
   return all.where((a) => a.isExpirationAlert).toList();
 });
 
-/// Somente Alertas de Rotina (Lavagem Semanal de Óleo)
 final routineAlertsProvider = Provider<List<DetectedAlert>>((ref) {
   final all = ref.watch(liveAlertsProvider).valueOrNull ?? [];
   return all.where((a) => a.isRoutineAlert).toList();
@@ -553,17 +549,15 @@ class AlertsService {
       return (kAlertStatusResolvido, formatted, now);
     }
 
-    // Aviso ou Pedido (em aberto)
     return (selectedState, null, null);
   }
 
-  /// Cria ou atualiza um alerta no Pipeline com escolha direta do estado
   Future<void> upsertPipelineAlert({
     required String itemId,
     required String itemType,
     required String message,
     double? daysRemainingEst,
-    required String selectedState, // aviso, pedido, recebido (auto-resolve), resolvido (forçado)
+    required String selectedState,
     String? resolutionReason,
   }) async {
     final now = DateTime.now();
@@ -609,7 +603,6 @@ class AlertsService {
         );
   }
 
-  /// Edita qualquer item em qualquer fase do Pipeline (Aviso, Pedido ou Resolvidos)
   Future<void> updatePipelineEntry({
     required String alertId,
     required String selectedState,
@@ -634,7 +627,6 @@ class AlertsService {
     );
   }
 
-  /// Reabre um item de Resolvidos de volta para Aviso/Ativo
   Future<void> reopenAlert(String alertId) async {
     await (db.update(db.stockAlerts)..where((t) => t.id.equals(alertId))).write(
       StockAlertsCompanion(
@@ -646,7 +638,6 @@ class AlertsService {
     );
   }
 
-  /// Atalho: marca como Recebido -> resolve automaticamente
   Future<void> markReceivedAndResolve(String alertId, {String? note}) async {
     final now = DateTime.now();
     final (resolvedStatus, resolvedReason, resolvedAt) = _resolveStateTransition(
@@ -664,7 +655,6 @@ class AlertsService {
     );
   }
 
-  /// Atalho: força resolução com justificativa obrigatória
   Future<void> forceResolve(String alertId, {required String reason}) async {
     final now = DateTime.now();
     final (resolvedStatus, resolvedReason, resolvedAt) = _resolveStateTransition(
@@ -682,12 +672,10 @@ class AlertsService {
     );
   }
 
-  /// Exclui um item do Pipeline ou de Resolvidos
   Future<void> deleteAlert(String alertId) async {
     await (db.delete(db.stockAlerts)..where((t) => t.id.equals(alertId))).go();
   }
 
-  /// Limpa todos os itens da seção Resolvidos
   Future<void> clearResolved() async {
     await (db.delete(db.stockAlerts)..where((t) => t.status.equals(kAlertStatusResolvido))).go();
   }

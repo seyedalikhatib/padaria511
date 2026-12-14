@@ -2,6 +2,311 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/theme/app_theme.dart';
 
+/// Exibe SnackBar flutuante com botão DESFAZER por 30 segundos para ações rápidas de piso
+void showUndoSnackBar(
+  BuildContext context, {
+  required String message,
+  required Future<void> Function() onUndo,
+  String undoConfirmedMessage = 'Ação desfeita.',
+  Color backgroundColor = AppColors.sidebarBg,
+  Duration duration = const Duration(seconds: 30),
+}) {
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(
+        message,
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Colors.white),
+      ),
+      backgroundColor: backgroundColor,
+      behavior: SnackBarBehavior.floating,
+      duration: duration,
+      margin: const EdgeInsets.fromLTRB(
+        AppLayout.mobileHorizontalPadding,
+        0,
+        AppLayout.mobileHorizontalPadding,
+        12,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      action: SnackBarAction(
+        label: 'DESFAZER',
+        textColor: const Color(0xFFFDE047),
+        onPressed: () async {
+          HapticFeedback.mediumImpact();
+          await onUndo();
+          messenger.hideCurrentSnackBar();
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(undoConfirmedMessage),
+              backgroundColor: AppColors.info,
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        },
+      ),
+    ),
+  );
+}
+
+/// Barra visual compacta de 4 etapas para o fluxo de Pães Industriais
+/// (0=Prateleira, 1=App Interno, 2=Carrinho+Desconto, 3=Etiquetado)
+class AppPipelineProgress extends StatelessWidget {
+  final int currentStep; // 0..3
+  final List<String> stepLabels;
+  final Color activeColor;
+
+  const AppPipelineProgress({
+    super.key,
+    required this.currentStep,
+    this.stepLabels = const [
+      'Prateleira',
+      'App Interno',
+      'Carrinho + Desc.',
+      'Etiquetado',
+    ],
+    this.activeColor = AppColors.info,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final safeStep = currentStep.clamp(0, stepLabels.length - 1);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (int i = 0; i < stepLabels.length; i++) ...[
+          Tooltip(
+            message: stepLabels[i],
+            child: Container(
+              width: i == safeStep ? 11 : 8,
+              height: i == safeStep ? 11 : 8,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: i <= safeStep ? activeColor : AppColors.border,
+                border: i == safeStep
+                    ? Border.all(color: activeColor.withValues(alpha: 0.35), width: 2.5)
+                    : null,
+              ),
+            ),
+          ),
+          if (i < stepLabels.length - 1)
+            Container(
+              width: 14,
+              height: 2,
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              color: i < safeStep ? activeColor : AppColors.border,
+            ),
+        ],
+        const SizedBox(width: 8),
+        Text(
+          stepLabels[safeStep],
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: activeColor,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Pílula compacta de status da Última Sincronização para barras superiores (Windows & Android)
+class AppSyncStatusPill extends StatelessWidget {
+  final String label;
+  final bool isSyncing;
+  final bool needsAttention; // true = mudanças pendentes ou >12h sem sincronizar
+  final bool darkSurface; // true na AppBar vermelha do Android
+  final VoidCallback? onTap;
+
+  const AppSyncStatusPill({
+    super.key,
+    required this.label,
+    required this.isSyncing,
+    required this.needsAttention,
+    this.darkSurface = false,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final Color fg;
+    final Color bg;
+    final Color border;
+
+    if (darkSurface) {
+      fg = needsAttention ? const Color(0xFFFEF08A) : Colors.white;
+      bg = needsAttention
+          ? const Color(0xFF78350F).withValues(alpha: 0.55)
+          : Colors.white.withValues(alpha: 0.16);
+      border = needsAttention
+          ? const Color(0xFFFDE047).withValues(alpha: 0.65)
+          : Colors.white.withValues(alpha: 0.28);
+    } else {
+      fg = needsAttention ? AppColors.warning : AppColors.textSecondary;
+      bg = needsAttention ? AppColors.warningSoft : AppColors.surfaceSubtle;
+      border = needsAttention ? AppColors.warning.withValues(alpha: 0.45) : AppColors.border;
+    }
+
+    return InkWell(
+      onTap: isSyncing ? null : onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isSyncing)
+              SizedBox(
+                width: 13,
+                height: 13,
+                child: CircularProgressIndicator(strokeWidth: 2, color: fg),
+              )
+            else
+              Icon(
+                needsAttention ? Icons.cloud_upload_outlined : Icons.cloud_done_outlined,
+                size: 15,
+                color: fg,
+              ),
+            const SizedBox(width: 6),
+            Text(
+              isSyncing ? 'Sincronizando...' : label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: fg,
+                fontFeatures: AppTextStyles.tabular,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Estrutura adaptativa de BottomSheet otimizada para OnePlus 12R (bordas curvas 20:9 + barra de gestos):
+/// mantém o botão principal fixado acima do teclado sem precisar fechar o teclado antes.
+class AppBottomSheetShell extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final Widget child;
+  final Widget? footer;
+
+  const AppBottomSheetShell({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    required this.child,
+    this.footer,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final maxHeight = MediaQuery.of(context).size.height * 0.88;
+
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: bottomInset),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Alça superior + Cabeçalho
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppLayout.mobileHorizontalPadding,
+                  10,
+                  AppLayout.mobileHorizontalPadding,
+                  10,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 38,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 10),
+                        decoration: BoxDecoration(
+                          color: AppColors.border,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(title, style: AppTextStyles.sectionTitle.copyWith(fontSize: 16)),
+                              if (subtitle != null && subtitle!.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(subtitle!, style: AppTextStyles.bodySecondary),
+                              ],
+                            ],
+                          ),
+                        ),
+                        if (trailing != null) ...[
+                          const SizedBox(width: 8),
+                          trailing!,
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+
+              // Conteúdo rolável com margem segura de 16dp nas bordas curvas
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppLayout.mobileHorizontalPadding,
+                    14,
+                    AppLayout.mobileHorizontalPadding,
+                    14,
+                  ),
+                  child: child,
+                ),
+              ),
+
+              // Rodapé fixo acima do teclado e da barra de gestos
+              if (footer != null) ...[
+                const Divider(height: 1),
+                Container(
+                  color: AppColors.surface,
+                  padding: const EdgeInsets.fromLTRB(
+                    AppLayout.mobileHorizontalPadding,
+                    10,
+                    AppLayout.mobileHorizontalPadding,
+                    14,
+                  ),
+                  child: footer!,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Selo visual padronizado para status, clima, promoção e validade (Windows & Android)
 class AppStatusBadge extends StatelessWidget {
   final String label;
@@ -458,7 +763,7 @@ class AppThumbStepper extends StatelessWidget {
             children: [
               SizedBox(
                 width: 44,
-                height: 42,
+                height: 44,
                 child: IconButton(
                   padding: EdgeInsets.zero,
                   onPressed: value > min ? () => _update(value - 1) : null,
@@ -480,7 +785,7 @@ class AppThumbStepper extends StatelessWidget {
               ),
               SizedBox(
                 width: 44,
-                height: 42,
+                height: 44,
                 child: IconButton(
                   padding: EdgeInsets.zero,
                   onPressed: value < max ? () => _update(value + 1) : null,

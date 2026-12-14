@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,8 @@ import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../data/database/app_database.dart';
+import '../../data/database/database_provider.dart';
 import 'sync_engine_service.dart';
 
 /// Remove espaços, quebras de linha, prefixos http(s):// e barras extras (comum ao copiar do WhatsApp)
@@ -67,6 +70,133 @@ class DriveSyncSummary {
   });
 }
 
+/// Estado local da pílula "Última Sincronização" nas barras superiores (Windows & Android)
+class SyncStatusState {
+  final DateTime? lastSyncedAt;
+  final bool hasUnsyncedChanges;
+  final bool isSyncing;
+
+  const SyncStatusState({
+    this.lastSyncedAt,
+    this.hasUnsyncedChanges = false,
+    this.isSyncing = false,
+  });
+
+  bool get isStale {
+    if (lastSyncedAt == null) return true;
+    return DateTime.now().difference(lastSyncedAt!).inHours >= 12;
+  }
+
+  bool get needsAttention => hasUnsyncedChanges || isStale;
+
+  String get shortLabel {
+    if (lastSyncedAt == null) return 'Sem sync';
+    final now = DateTime.now();
+    final sameDay = lastSyncedAt!.year == now.year &&
+        lastSyncedAt!.month == now.month &&
+        lastSyncedAt!.day == now.day;
+    final formatted =
+        sameDay ? DateFormat('HH:mm').format(lastSyncedAt!) : DateFormat('dd/MM').format(lastSyncedAt!);
+    return hasUnsyncedChanges ? 'Pendente • $formatted' : 'Sync: $formatted';
+  }
+
+  SyncStatusState copyWith({
+    DateTime? lastSyncedAt,
+    bool? hasUnsyncedChanges,
+    bool? isSyncing,
+  }) {
+    return SyncStatusState(
+      lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
+      hasUnsyncedChanges: hasUnsyncedChanges ?? this.hasUnsyncedChanges,
+      isSyncing: isSyncing ?? this.isSyncing,
+    );
+  }
+}
+
+class SyncStatusNotifier extends StateNotifier<SyncStatusState> {
+  final AppDatabase db;
+  StreamSubscription<Object>? _tableSub;
+  bool _suppressTableEvents = false;
+
+  SyncStatusNotifier(this.db) : super(const SyncStatusState()) {
+    _loadMeta();
+    _tableSub = db.tableUpdates().listen((_) {
+      if (_suppressTableEvents) return;
+      if (!state.hasUnsyncedChanges) {
+        state = state.copyWith(hasUnsyncedChanges: true);
+        _saveMeta(lastSyncedAt: state.lastSyncedAt, hasUnsyncedChanges: true);
+      }
+    });
+  }
+
+  Future<File> _metaFile() async {
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = Directory(p.join(docs.path, 'padaria_511', 'data'));
+    if (!await dir.exists()) await dir.create(recursive: true);
+    return File(p.join(dir.path, 'sync_meta.json'));
+  }
+
+  Future<void> _loadMeta() async {
+    try {
+      final f = await _metaFile();
+      if (!await f.exists()) return;
+      final map = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+      final rawTs = map['lastSyncedAt']?.toString();
+      final ts = rawTs != null && rawTs.isNotEmpty ? DateTime.tryParse(rawTs)?.toLocal() : null;
+      final dirty = map['hasUnsyncedChanges'] == true;
+      if (mounted) {
+        state = state.copyWith(lastSyncedAt: ts, hasUnsyncedChanges: dirty);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveMeta({DateTime? lastSyncedAt, required bool hasUnsyncedChanges}) async {
+    try {
+      final f = await _metaFile();
+      await f.writeAsString(
+        jsonEncode({
+          'lastSyncedAt': lastSyncedAt?.toUtc().toIso8601String(),
+          'hasUnsyncedChanges': hasUnsyncedChanges,
+        }),
+      );
+    } catch (_) {}
+  }
+
+  void beginSync() {
+    _suppressTableEvents = true;
+    state = state.copyWith(isSyncing: true);
+  }
+
+  Future<void> finishSync({required bool success, DateTime? syncedAt}) async {
+    if (success && syncedAt != null) {
+      await _saveMeta(lastSyncedAt: syncedAt, hasUnsyncedChanges: false);
+      if (mounted) {
+        state = SyncStatusState(
+          lastSyncedAt: syncedAt,
+          hasUnsyncedChanges: false,
+          isSyncing: false,
+        );
+      }
+    } else if (mounted) {
+      state = state.copyWith(isSyncing: false);
+    }
+    Future<void>.delayed(const Duration(milliseconds: 350), () {
+      _suppressTableEvents = false;
+    });
+  }
+
+  @override
+  void dispose() {
+    _tableSub?.cancel();
+    super.dispose();
+  }
+}
+
+final syncStatusProvider = StateNotifierProvider<SyncStatusNotifier, SyncStatusState>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  return SyncStatusNotifier(db);
+});
+
 /// Cliente HTTP simples com Bearer Token (usado no Android após GoogleSignIn v7 authorizeScopes)
 class _BearerHttpClient extends http.BaseClient {
   final String accessToken;
@@ -89,7 +219,7 @@ class _BearerHttpClient extends http.BaseClient {
 
 final googleDriveSyncServiceProvider = Provider<GoogleDriveSyncService>((ref) {
   final engine = ref.watch(syncEngineServiceProvider);
-  return GoogleDriveSyncService(engine);
+  return GoogleDriveSyncService(engine, ref);
 });
 
 class GoogleDriveSyncService {
@@ -100,9 +230,10 @@ class GoogleDriveSyncService {
   static const String _latestFileName = 'latest_sync.json';
 
   final SyncEngineService syncEngine;
+  final Ref ref;
   String? _initializedAndroidServerClientId;
 
-  GoogleDriveSyncService(this.syncEngine);
+  GoogleDriveSyncService(this.syncEngine, this.ref);
 
   Future<Directory> _dataDir() async {
     final docs = await getApplicationDocumentsDirectory();
@@ -195,9 +326,7 @@ class GoogleDriveSyncService {
           (raw['scopes'] as List).map((e) => e.toString()).toList(),
         );
         return auth.autoRefreshingClient(clientId, creds, http.Client());
-      } catch (_) {
-        // Se o token salvo estiver corrompido, solicita login novamente
-      }
+      } catch (_) {}
     }
 
     final authClient = await auth.clientViaUserConsent(
@@ -226,12 +355,10 @@ class GoogleDriveSyncService {
     final config = await loadOAuthConfig();
 
     if (Platform.isAndroid || Platform.isIOS) {
-      // Modo Fallback: usa o mesmo Client ID + Client Secret do Windows via navegador (sem Credential Manager)
       if (config.androidUseBrowserOAuth) {
         return _authenticateViaBrowserLoopback(config);
       }
 
-      // Modo Nativo (Google Sign-In v7 com Web Client ID sanitizado)
       final serverClientId = sanitizeGoogleClientId(config.androidServerClientId);
       if (serverClientId.isEmpty) {
         throw StateError(
@@ -298,87 +425,88 @@ class GoogleDriveSyncService {
     }
   }
 
-  /// Sincronização 1-Clique:
-  /// 1. Garante pasta isolada padaria_511_data/{sync, backups}
-  /// 2. Baixa latest_sync.json (se existir) e mescla por UUID + updatedAt
-  /// 3. Salva snapshot diário backup_YYYY-MM-DD.json
-  /// 4. Envia o latest_sync.json mesclado de volta ao Drive
-  /// 5. No Windows, remove backups com mais de 30 dias do Drive
+  /// Sincronização 1-Clique com atualização automática da pílula de status
   Future<DriveSyncSummary> syncNow({bool pruneOldDriveBackups = true}) async {
-    final httpClient = await _obtainAuthenticatedClient();
+    final statusNotifier = ref.read(syncStatusProvider.notifier);
+    statusNotifier.beginSync();
+    var succeeded = false;
+    DateTime? finishedAt;
+
     try {
-      final api = drive.DriveApi(httpClient);
-      final rootId = await _ensureFolder(api, _rootFolderName);
-      final syncFolderId = await _ensureFolder(api, _syncSubfolder, parentId: rootId);
-      final backupsFolderId = await _ensureFolder(api, _backupsSubfolder, parentId: rootId);
+      final httpClient = await _obtainAuthenticatedClient();
+      try {
+        final api = drive.DriveApi(httpClient);
+        final rootId = await _ensureFolder(api, _rootFolderName);
+        final syncFolderId = await _ensureFolder(api, _syncSubfolder, parentId: rootId);
+        final backupsFolderId = await _ensureFolder(api, _backupsSubfolder, parentId: rootId);
 
-      // 1. Puxa e mescla latest_sync.json se existir
-      int mergedCount = 0;
-      final existingLatest = await _findFile(api, _latestFileName, syncFolderId);
-      if (existingLatest?.id != null) {
-        final downloaded = await api.files.get(
-          existingLatest!.id!,
-          downloadOptions: drive.DownloadOptions.fullMedia,
-        );
-        if (downloaded is drive.Media) {
-          final remoteJson = await utf8.decoder.bind(downloaded.stream).join();
-          if (remoteJson.trim().isNotEmpty) {
-            final mergeResult = await syncEngine.mergeSyncJson(remoteJson);
-            mergedCount = mergeResult.insertedOrUpdated;
+        int mergedCount = 0;
+        final existingLatest = await _findFile(api, _latestFileName, syncFolderId);
+        if (existingLatest?.id != null) {
+          final downloaded = await api.files.get(
+            existingLatest!.id!,
+            downloadOptions: drive.DownloadOptions.fullMedia,
+          );
+          if (downloaded is drive.Media) {
+            final remoteJson = await utf8.decoder.bind(downloaded.stream).join();
+            if (remoteJson.trim().isNotEmpty) {
+              final mergeResult = await syncEngine.mergeSyncJson(remoteJson);
+              mergedCount = mergeResult.insertedOrUpdated;
+            }
           }
         }
-      }
 
-      // 2. Gera snapshot consolidado após o merge
-      final mergedJson = await syncEngine.buildSyncJson();
+        final mergedJson = await syncEngine.buildSyncJson();
 
-      // 3. Atualiza latest_sync.json
-      await _uploadJsonFile(
-        api,
-        name: _latestFileName,
-        parentId: syncFolderId,
-        jsonContent: mergedJson,
-        existingFileId: existingLatest?.id,
-      );
-
-      // 4. Salva backup diário em backups/backup_YYYY-MM-DD.json
-      final todayStamp = DateFormat('yyyy-MM-dd').format(DateTime.now());
-      final backupName = 'backup_$todayStamp.json';
-      final existingBackup = await _findFile(api, backupName, backupsFolderId);
-      await _uploadJsonFile(
-        api,
-        name: backupName,
-        parentId: backupsFolderId,
-        jsonContent: mergedJson,
-        existingFileId: existingBackup?.id,
-      );
-
-      // 5. No Windows: mantém apenas a janela móvel de 30 dias em backups/ no Drive
-      int cleaned = 0;
-      if (pruneOldDriveBackups && Platform.isWindows) {
-        final cutoff = DateTime.now().toUtc().subtract(const Duration(days: 30));
-        final listed = await api.files.list(
-          q: "'$backupsFolderId' in parents and trashed = false",
-          spaces: 'drive',
-          $fields: 'files(id, name, modifiedTime)',
+        await _uploadJsonFile(
+          api,
+          name: _latestFileName,
+          parentId: syncFolderId,
+          jsonContent: mergedJson,
+          existingFileId: existingLatest?.id,
         );
-        for (final f in listed.files ?? <drive.File>[]) {
-          final mod = f.modifiedTime;
-          if (f.id != null && mod != null && mod.isBefore(cutoff)) {
-            await api.files.delete(f.id!);
-            cleaned++;
+
+        final todayStamp = DateFormat('yyyy-MM-dd').format(DateTime.now());
+        final backupName = 'backup_$todayStamp.json';
+        final existingBackup = await _findFile(api, backupName, backupsFolderId);
+        await _uploadJsonFile(
+          api,
+          name: backupName,
+          parentId: backupsFolderId,
+          jsonContent: mergedJson,
+          existingFileId: existingBackup?.id,
+        );
+
+        int cleaned = 0;
+        if (pruneOldDriveBackups && Platform.isWindows) {
+          final cutoff = DateTime.now().toUtc().subtract(const Duration(days: 30));
+          final listed = await api.files.list(
+            q: "'$backupsFolderId' in parents and trashed = false",
+            spaces: 'drive',
+            $fields: 'files(id, name, modifiedTime)',
+          );
+          for (final f in listed.files ?? <drive.File>[]) {
+            final mod = f.modifiedTime;
+            if (f.id != null && mod != null && mod.isBefore(cutoff)) {
+              await api.files.delete(f.id!);
+              cleaned++;
+            }
           }
         }
-      }
 
-      return DriveSyncSummary(
-        pulledAndMerged: mergedCount,
-        backupsCleaned: cleaned,
-        uploadedNewSnapshot: true,
-        syncedAt: DateTime.now(),
-      );
+        finishedAt = DateTime.now();
+        succeeded = true;
+        return DriveSyncSummary(
+          pulledAndMerged: mergedCount,
+          backupsCleaned: cleaned,
+          uploadedNewSnapshot: true,
+          syncedAt: finishedAt,
+        );
+      } finally {
+        httpClient.close();
+      }
     } finally {
-      httpClient.close();
+      await statusNotifier.finishSync(success: succeeded, syncedAt: finishedAt);
     }
   }
 }
